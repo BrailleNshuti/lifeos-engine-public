@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Change: `lifeos cockpit` now opens on one whole-life overview instead of the study desk. It puts active tasks from every lane, long-term targets, weekly health/hours/proofs, Top 3, bets, deadlines and daily logging on the first screen; study and project work remain one click away. The newly exposed `now.md` lists are HTML-escaped. `tests/test_cockpit.py`.
 - New (round 7 item 22): `selfcheck` now validates predictions, experiments, vocabulary and decision records as well as the ledger, tasks, ratings and waiting list; it names bad headers, short rows, dates, kinds and decision front matter without changing the files. `tests/test_selfcheck.py`.
 - Fix (round 7 item 23): `task new` now refuses private command-line text before creating a file, matching the MCP tool; a CLI regression also proves `task close` leaves its task unchanged when the proof contains a secret. `tests/test_cli.py`.
 - Test (round 7 item 21): seeded properties cover date-distance wording, Sunday report filenames and ISO week boundaries across New Year. `tests/test_seeded_properties.py`.

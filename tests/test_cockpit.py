@@ -99,6 +99,9 @@ def test_cockpit_config_text_cannot_break_out_of_the_page(home):
     for field in ("esc(pf.owner)", "esc(pf.focus ||", "esc(pf.horizon)", "esc(t.title)", "esc(t.when)", "esc(t.detail)",
                   "esc(a.label)", "esc(a.id)"):
         assert field in template, field
+    for line in ("${esc(x)}</span><span class=\"pill copper\">Top 3", "${esc(x)}</span><span class=\"pill mint\">Bet",
+                 "${esc(x)}</span><span class=\"pill clay\">Deadline"):
+        assert line in template
 
 
 def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsys):
@@ -109,7 +112,11 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert html_path.exists()
     html = html_path.read_text(encoding="utf-8")
     assert "Braille × LifeOS · cockpit" in html
-    assert "Private Study Atelier" in html
+    assert "LifeOS · one place" in html
+    assert 'class="nav on" data-tab="today"' in html
+    assert "location.hash.replace('#','') || 'today'" in html
+    assert "Active work across your life" in html
+    assert "Long-term direction" in html
     assert 'data-tab="learning"' in html and 'data-tab="study"' in html
     assert 'data-tab="practice"' in html and 'data-tab="exam"' in html and 'data-tab="mastery"' in html
     assert "#projects" in html and "#reflect" in html and "#system" in html
