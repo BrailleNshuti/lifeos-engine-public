@@ -6,6 +6,10 @@
     {"title": "Example Language Certificate (made up)", "when": "Spring 2030", "detail": "Invented notes for the demo"},
     {"title": "Example Cloud Practitioner (made up)", "when": "Summer 2030", "detail": "Invented notes for the demo"}
   ],
+  "courses": [
+    {"code": "DEMO-101", "title": "Example Algorithms (made up)", "focus": "Graphs and trees"},
+    {"code": "DEMO-202", "title": "Example Distributed Systems (made up)", "focus": "Replication basics"}
+  ],
   "areas": [
     {"id": "study", "label": "study"},
     {"id": "lab", "label": "side project"},
