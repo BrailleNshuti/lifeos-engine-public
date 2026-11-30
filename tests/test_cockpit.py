@@ -42,7 +42,7 @@ def home(tmp_path, demo):
 def test_cockpit_without_config_shows_neutral_defaults(home):
     (home / "cockpit.json").unlink()
     profile = cockpit.build_cockpit_data(home)["profile"]
-    assert profile["targets"] == [] and profile["owner"] == "" and profile["horizon"] == ""
+    assert profile["targets"] == [] and profile["courses"] == [] and profile["owner"] == "" and profile["horizon"] == ""
     assert [a["id"] for a in profile["areas"]] == ["study", "lab", "work"]
 
 
@@ -50,10 +50,12 @@ def test_cockpit_reads_targets_and_labels_from_the_data_home(home):
     (home / "cockpit.json").write_text(json.dumps({
         "owner": "Sam", "focus": "Made-up focus line", "horizon": "Demo milestone (2030-01-01)",
         "targets": [{"title": "Example Cloud Practitioner (made up)", "when": "Spring 2030", "detail": "Invented notes"}],
+        "courses": [{"code": "DEMO-101", "title": "Example Algorithms", "focus": "Graphs and trees"}],
         "areas": [{"id": "study", "label": "made-up study"}],
     }), encoding="utf-8")
     data = cockpit.build_cockpit_data(home)
     assert data["profile"]["targets"][0]["title"] == "Example Cloud Practitioner (made up)"
+    assert data["profile"]["courses"] == [{"code": "DEMO-101", "title": "Example Algorithms", "focus": "Graphs and trees"}]
     assert data["profile"]["areas"] == [{"id": "study", "label": "made-up study"}]
     assert "Example Cloud Practitioner (made up)" in cockpit.render_cockpit_html(home)
 
@@ -61,9 +63,10 @@ def test_cockpit_reads_targets_and_labels_from_the_data_home(home):
 def test_cockpit_broken_config_falls_back_to_defaults(home):
     (home / "cockpit.json").write_text("{not json", encoding="utf-8")
     assert cockpit.build_cockpit_data(home)["profile"]["targets"] == []
-    (home / "cockpit.json").write_text(json.dumps({"targets": "nope", "areas": [1, {"label": "no id"}]}), encoding="utf-8")
+    (home / "cockpit.json").write_text(json.dumps({"targets": "nope", "courses": [1, {"code": "missing title"}], "areas": [1, {"label": "no id"}]}), encoding="utf-8")
     profile = cockpit.build_cockpit_data(home)["profile"]
-    assert profile["targets"] == [] and [a["id"] for a in profile["areas"]] == ["study", "lab", "work"]
+    assert profile["targets"] == [] and profile["courses"] == []
+    assert [a["id"] for a in profile["areas"]] == ["study", "lab", "work"]
 
 
 def test_cockpit_areas_are_limited_to_loggable_ids(home):
@@ -90,6 +93,7 @@ def test_cockpit_config_text_cannot_break_out_of_the_page(home):
     (home / "cockpit.json").write_text(json.dumps({
         "owner": evil, "focus": evil, "horizon": evil,
         "targets": [{"title": evil, "when": evil, "detail": evil}],
+        "courses": [{"code": evil, "title": evil, "focus": evil}],
         "areas": [{"id": "study", "label": evil}]}), encoding="utf-8")
     html = cockpit.render_cockpit_html(home)
     assert "</script><script>alert(1)" not in html
@@ -97,8 +101,11 @@ def test_cockpit_config_text_cannot_break_out_of_the_page(home):
     assert "</" not in data_block.replace(r"<\/", "")  # every closing sequence in the data is escaped
     template = cockpit_page.COCKPIT_HTML_TEMPLATE
     for field in ("esc(pf.owner)", "esc(pf.focus ||", "esc(pf.horizon)", "esc(t.title)", "esc(t.when)", "esc(t.detail)",
+                  "esc(course.code)", "esc(course.title)", "esc(course.focus)",
                   "esc(a.label)", "esc(a.id)"):
         assert field in template, field
+    for line in ("<p>${esc(r.detail)}</p>", "${esc(x)}</span><span class=\"pill clay\">Deadline"):
+        assert line in template
 
 
 def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsys):
@@ -109,7 +116,12 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert html_path.exists()
     html = html_path.read_text(encoding="utf-8")
     assert "Braille × LifeOS · cockpit" in html
-    assert "Private Study Atelier" in html
+    assert "LifeOS · one place" in html
+    assert 'class="nav on" data-tab="today"' in html
+    assert "location.hash.replace('#','') || 'today'" in html
+    assert "Daily Compass" in html
+    assert "Recommended next moves" in html
+    assert "Your courses" in html
     assert 'data-tab="learning"' in html and 'data-tab="study"' in html
     assert 'data-tab="practice"' in html and 'data-tab="exam"' in html and 'data-tab="mastery"' in html
     assert "#projects" in html and "#reflect" in html and "#system" in html
