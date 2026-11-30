@@ -64,13 +64,15 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 <div class="shell">
   <aside class="rail">
     <div class="brand">
-      <span class="eyebrow">Private Study Atelier</span>
+      <span class="eyebrow">LifeOS · one place</span>
       <b>Braille · LifeOS</b>
       <span class="mono" id="week-badge"></span>
       <div class="rail-tools"><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     </div>
+    <div class="grp">Your life</div>
+    <button class="nav on" data-tab="today"><span>00 · Life Overview</span><span class="mono">now</span></button>
     <div class="grp">Study Atelier</div>
-    <button class="nav on" data-tab="learning"><span>01 · Study Desk</span><span class="mono">today</span></button>
+    <button class="nav" data-tab="learning"><span>01 · Study Desk</span><span class="mono">today</span></button>
     <button class="nav" data-tab="study"><span>02 · Source Library</span><span class="mono" id="nav-source-count"></span></button>
     <button class="nav" data-tab="practice"><span>03 · Recall Studio</span><span class="mono" id="nav-recall-count"></span></button>
     <button class="nav" data-tab="exam"><span>04 · Exam Forge</span><span class="mono" id="nav-exam-count"></span></button>
@@ -89,7 +91,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 <script>
 const DATA = __LIFEOS_DATA_JSON__;
 const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
-let state = { tab: (location.hash.replace('#','') || 'learning'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+new Date().toISOString().slice(0,10)) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
+let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+new Date().toISOString().slice(0,10)) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
 if(localStorage.getItem('lifeos_theme') === 'night') document.body.classList.add('night');
 
 function esc(value){
@@ -245,9 +247,12 @@ function renderToday(){
   const w = DATA.week;
   const pf = DATA.profile || {};
   const h = w.health || {};
-  const top3 = (DATA.now.top3 || []).map(x => `<li><span>${x}</span><span class="pill copper">Top 3</span></li>`).join('');
-  const bets = (DATA.now.bets || []).map(x => `<li><span>${x}</span><span class="pill mint">Bet</span></li>`).join('');
-  const dls = (DATA.now.deadlines || []).map(x => `<li><span>${x}</span><span class="pill clay">Deadline</span></li>`).join('');
+  const active = (DATA.tasks || []).filter(t => !['done','archived'].includes(t.status)).slice(0, 8)
+    .map(t => `<li><span><b>${esc(t.goal)}</b><br><span class="mono">${esc(t.id)}${t.due ? ' · due '+esc(t.due) : ''}</span></span><span class="pill">${esc(t.lane)}</span></li>`).join('');
+  const targets = (pf.targets || []).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
+  const top3 = (DATA.now.top3 || []).map(x => `<li><span>${esc(x)}</span><span class="pill copper">Top 3</span></li>`).join('');
+  const bets = (DATA.now.bets || []).map(x => `<li><span>${esc(x)}</span><span class="pill mint">Bet</span></li>`).join('');
+  const dls = (DATA.now.deadlines || []).map(x => `<li><span>${esc(x)}</span><span class="pill clay">Deadline</span></li>`).join('');
   return `
     <section class="hero">
       <div class="eyebrow">Law 1 · Proof or it didn’t happen · Law 4 · Hard thing first</div>
@@ -264,6 +269,19 @@ function renderToday(){
       <div class="card stat"><span class="eyebrow">Net AI Time Saved</span><div class="n">${w.net_hours_saved} h</div><div class="l">${w.ledger_lines} ledger lines</div></div>
       <div class="card stat"><span class="eyebrow">Focused Hours</span><div class="n">${w.total_hours || 0} h</div><div class="l">hours.csv this week</div></div>
       <div class="card stat"><span class="eyebrow">Health (${h.days || 0} d)</span><div class="n">${h.sleep_avg || '—'} h</div><div class="l">Gym ${h.gym_days || 0} d · Energy ${h.energy_avg || '—'}/5</div></div>
+    </div>
+    <div class="grid c2" style="margin-top:16px">
+      <div class="card">
+        <span class="eyebrow">Active work across your life</span>
+        <h3>What is open now</h3>
+        <ul class="list">${active || '<li><span>Nothing active. Add only the next real outcome.</span></li>'}</ul>
+        <button class="btn" onclick="setTab('projects')">Open all tasks</button>
+      </div>
+      <div class="card">
+        <span class="eyebrow">Long-term direction</span>
+        <h3>Your targets</h3>
+        <ul class="list">${targets || '<li><span>Add targets to cockpit.json in your LifeOS home.</span></li>'}</ul>
+      </div>
     </div>
     <div class="grid c2" style="margin-top:16px">
       <div class="card">
@@ -883,7 +901,8 @@ async function submitNewTask(){
 
 function render(){
   const el = document.getElementById('view');
-  if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
+  if(state.tab === 'today') el.innerHTML = renderToday();
+  else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
   else if(state.tab === 'study') el.innerHTML = renderStudy();
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();
   else if(state.tab === 'exam') el.innerHTML = renderExam();
