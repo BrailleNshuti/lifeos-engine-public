@@ -53,6 +53,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 .project-card summary{cursor:pointer;list-style:none}.project-card summary::-webkit-details-marker{display:none}.project-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.steps{counter-reset:build-step;list-style:none;margin:0;padding:0;display:grid;gap:8px}.steps li{counter-increment:build-step;padding:10px 12px 10px 40px;border-top:1px solid var(--line);position:relative;font-size:.84rem}.steps li::before{content:counter(build-step);position:absolute;left:10px;color:var(--ochre);font-family:var(--font-mono)}.interview{border-top:4px solid var(--blue)}.rubric{display:grid;gap:7px}.rubric label{display:flex;gap:8px;align-items:flex-start;font-size:.82rem;color:var(--mute)}
 .channel-grid{display:grid;gap:13px}.channel{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:13px;align-items:start}.channel-mark{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--blue);font:750 .78rem var(--font-mono)}.channel p{margin:4px 0 0;color:var(--muted);font-size:.82rem}.permission-ladder{counter-reset:permission;list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line)}.permission-ladder li{counter-increment:permission;padding:15px;border-right:1px solid var(--line);font-size:.78rem}.permission-ladder li:last-child{border-right:0}.permission-ladder li::before{content:'0' counter(permission);display:block;color:var(--ochre);font:650 .66rem var(--font-mono);margin-bottom:7px}.reply-studio{border-top:5px solid var(--moss)}.reply-actions{display:flex;flex-wrap:wrap;gap:8px}.privacy-note{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:.78rem}.privacy-note b{color:var(--moss)}
 .journey-tabs{display:flex;gap:7px;overflow:auto;padding-bottom:8px}.journey-step{position:relative;padding:14px 14px 14px 48px;border:1px solid var(--line);border-radius:12px;margin:9px 0;background:var(--paper);cursor:pointer;color:var(--text);width:100%;text-align:left}.journey-step::before{content:attr(data-step);position:absolute;left:13px;top:13px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--paper-2);color:var(--muted);font:650 .65rem var(--font-mono)}.journey-step.complete::before{content:'✓';background:var(--moss);color:#07110F}.journey-step.current{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 12%,transparent)}.journey-step.current::before{background:var(--blue);color:#0A0C12}.journey-step small{display:block;color:var(--muted);margin-top:3px}.streak-card{background:linear-gradient(140deg,color-mix(in srgb,var(--ochre) 14%,var(--paper)),var(--paper));border-color:color-mix(in srgb,var(--ochre) 45%,var(--line))}.streak-number{font:750 3.4rem/.9 var(--font-display);color:var(--ochre)}.gap-card{border-left:4px solid var(--red)}.score-badge{font:700 1.1rem var(--font-mono);color:var(--moss)}
+.compass{display:grid;gap:18px}.compass-hero{position:relative;overflow:hidden;padding:clamp(26px,4vw,54px);border-radius:26px;background:linear-gradient(145deg,#171E31,#202B49 62%,#443C84);color:#fff;box-shadow:0 24px 60px rgba(20,28,52,.22)}.compass-hero::after{content:'';position:absolute;width:340px;height:340px;border-radius:50%;right:-150px;top:-180px;border:70px solid rgba(255,255,255,.05)}.compass-hero .eyebrow,.compass-hero .mono{color:#C9C6FF}.compass-hero h1{max-width:16ch;margin:10px 0 14px}.compass-hero p{max-width:62ch;color:#D8DEEB}.compass-focus{font:650 clamp(1.05rem,2vw,1.35rem)/1.45 var(--font-display);padding-left:14px;border-left:3px solid #FFB067}.compass-grid{display:grid;gap:16px}.recommendation{display:grid;grid-template-columns:36px 1fr;gap:12px;padding:15px 0;border-top:1px solid var(--line)}.recommendation:first-of-type{border-top:0}.recommendation-mark{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--blue);font:700 .72rem var(--font-mono)}.recommendation p{margin:3px 0 0;color:var(--muted);font-size:.82rem}.course-grid{display:grid;gap:10px}.course{padding:16px;border-radius:12px;background:var(--paper-2);border-left:4px solid var(--blue)}.course b{display:block;margin:4px 0}.pulse{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}.pulse div{background:var(--paper);padding:15px}.pulse strong{display:block;font:650 1.7rem/1 var(--font-display);margin-top:5px}.quiet-details{margin-top:2px}.quiet-details summary{cursor:pointer;color:var(--muted);font-size:.82rem}.today-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}@media (min-width:1000px){.compass-grid{grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr)}}@media (max-width:700px){.pulse{grid-template-columns:repeat(2,1fr)}.compass-hero{border-radius:18px}.today-actions .btn{flex:1 1 100%}}
 .focus-mode .rail{display:none}.focus-mode .shell{display:block}.focus-mode .main{max-width:1100px;margin:auto}.focus-mode .evidence-margin,.focus-mode .syllabus{display:none}.focus-mode .atelier{display:block}.theme-toggle{margin-left:auto}
 .toast{position:fixed;right:22px;bottom:22px;background:var(--rail);color:var(--rail-text);border-left:4px solid var(--ochre);padding:11px 16px;font-size:.82rem;display:none;z-index:99;box-shadow:var(--shadow)}
 @media (min-width:1120px){.atelier{grid-template-columns:220px minmax(0,1fr) 290px}}@media (min-width:760px) and (max-width:1119px){.atelier{grid-template-columns:190px minmax(0,1fr)}.evidence-margin{grid-column:2;position:static;border-left:0;padding-left:0}}
@@ -64,13 +65,15 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 <div class="shell">
   <aside class="rail">
     <div class="brand">
-      <span class="eyebrow">Private Study Atelier</span>
+      <span class="eyebrow">LifeOS · one place</span>
       <b>Braille · LifeOS</b>
       <span class="mono" id="week-badge"></span>
       <div class="rail-tools"><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     </div>
+    <div class="grp">Your life</div>
+    <button class="nav on" data-tab="today"><span>00 · Life Overview</span><span class="mono">now</span></button>
     <div class="grp">Study Atelier</div>
-    <button class="nav on" data-tab="learning"><span>01 · Study Desk</span><span class="mono">today</span></button>
+    <button class="nav" data-tab="learning"><span>01 · Study Desk</span><span class="mono">today</span></button>
     <button class="nav" data-tab="study"><span>02 · Source Library</span><span class="mono" id="nav-source-count"></span></button>
     <button class="nav" data-tab="practice"><span>03 · Recall Studio</span><span class="mono" id="nav-recall-count"></span></button>
     <button class="nav" data-tab="exam"><span>04 · Exam Forge</span><span class="mono" id="nav-exam-count"></span></button>
@@ -89,7 +92,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 <script>
 const DATA = __LIFEOS_DATA_JSON__;
 const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
-let state = { tab: (location.hash.replace('#','') || 'learning'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+new Date().toISOString().slice(0,10)) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
+let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+new Date().toISOString().slice(0,10)) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
 if(localStorage.getItem('lifeos_theme') === 'night') document.body.classList.add('night');
 
 function esc(value){
@@ -245,55 +248,33 @@ function renderToday(){
   const w = DATA.week;
   const pf = DATA.profile || {};
   const h = w.health || {};
-  const top3 = (DATA.now.top3 || []).map(x => `<li><span>${x}</span><span class="pill copper">Top 3</span></li>`).join('');
-  const bets = (DATA.now.bets || []).map(x => `<li><span>${x}</span><span class="pill mint">Bet</span></li>`).join('');
-  const dls = (DATA.now.deadlines || []).map(x => `<li><span>${x}</span><span class="pill clay">Deadline</span></li>`).join('');
+  const active = (DATA.tasks || []).filter(t => !['done','archived'].includes(t.status));
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const recommendations = [];
+  if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
+  if((DATA.now.top3 || []).length) recommendations.push({title:'Move the first weekly priority', detail:DATA.now.top3[0], tab:'projects'});
+  else if(active.length) recommendations.push({title:'Advance the next open outcome', detail:active[0].goal, tab:'projects'});
+  if(h.sleep_avg && h.sleep_avg < 7) recommendations.push({title:'Protect tonight’s recovery', detail:`Sleep is averaging ${h.sleep_avg} h. Choose a finish time before adding more work.`, tab:'today'});
+  else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg || 'not logged'}/5.`, tab:'today'});
+  if(recommendations.length < 3) recommendations.push({title:'Create one visible proof', detail:'Log the smallest result that makes today real.', tab:'today'});
+  const recs = recommendations.slice(0,3).map((r,i) => `<div class="recommendation"><span class="recommendation-mark">0${i+1}</span><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Open</button></div></div>`).join('');
+  const courses = (pf.courses || []).map(course => `<div class="course"><span class="mono">${esc(course.code)}</span><b>${esc(course.title)}</b>${course.focus ? `<span class="mono">Current focus · ${esc(course.focus)}</span>` : ''}</div>`).join('');
+  const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
+  const dls = (DATA.now.deadlines || []).map(x => `<li><span>${esc(x)}</span><span class="pill clay">Deadline</span></li>`).join('');
   return `
-    <section class="hero">
-      <div class="eyebrow">Law 1 · Proof or it didn’t happen · Law 4 · Hard thing first</div>
-      <h1>Are you in at 100 % on your hardest block today${pf.owner ? ', ' + esc(pf.owner) : ''}?</h1>
-      <p class="mono">${esc(pf.focus || 'Set a focus line in cockpit.json in your data home')}</p>
-      <div class="chips">
-        <button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">Yes — 100 % locked in</button>
-        <button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Low energy — protect base & sleep</button>
-        <button class="btn ${state.checkin==='exam-mode'?'primary':''}" onclick="saveCheckin('exam-mode')">Exam mode — study & Sunday review only</button>
+    <div class="compass">
+      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><p>Your whole life, reduced to what deserves attention now.</p><div class="compass-focus">${esc(pf.focus || 'Choose one result that will make today feel honest.')}</div><div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div></section>
+      <div class="pulse"><div><span class="eyebrow">Focus</span><strong>${w.total_hours || 0} h</strong></div><div><span class="eyebrow">Proofs</span><strong>${w.proofs}</strong></div><div><span class="eyebrow">Sleep</span><strong>${h.sleep_avg || '—'} h</strong></div><div><span class="eyebrow">Movement</span><strong>${h.gym_days || 0} d</strong></div></div>
+      <div class="compass-grid">
+        <section class="card"><span class="eyebrow">Recommended next moves</span><h2>Three useful moves. Not twenty obligations.</h2>${recs}</section>
+        <section class="card"><span class="eyebrow">Your courses</span><h2>Learning runway</h2><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json in your LifeOS home.</p>'}</div><button class="btn" onclick="setTab('learning')">Open Study Atelier</button></section>
       </div>
-    </section>
-    <div class="grid c4">
-      <div class="card stat"><span class="eyebrow">Weekly Proofs</span><div class="n">${w.proofs}</div><div class="l">Logged in proofs.csv</div></div>
-      <div class="card stat"><span class="eyebrow">Net AI Time Saved</span><div class="n">${w.net_hours_saved} h</div><div class="l">${w.ledger_lines} ledger lines</div></div>
-      <div class="card stat"><span class="eyebrow">Focused Hours</span><div class="n">${w.total_hours || 0} h</div><div class="l">hours.csv this week</div></div>
-      <div class="card stat"><span class="eyebrow">Health (${h.days || 0} d)</span><div class="n">${h.sleep_avg || '—'} h</div><div class="l">Gym ${h.gym_days || 0} d · Energy ${h.energy_avg || '—'}/5</div></div>
-    </div>
-    <div class="grid c2" style="margin-top:16px">
-      <div class="card">
-        <span class="eyebrow">This Week's Top 3</span>
-        <h3>Hard Thing First</h3>
-        <ul class="list">${top3}</ul>
-        <span class="eyebrow" style="margin-top:10px">Bets${pf.horizon ? ' until ' + esc(pf.horizon) : ''}</span>
-        <ul class="list">${bets}</ul>
+      <div class="grid c2">
+        <section class="card"><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><h3>What this season is building</h3><ul class="list">${direction || '<li><span>Add targets to cockpit.json in your LifeOS home.</span></li>'}</ul></section>
+        <section class="card"><span class="eyebrow">Quick capture</span><h3>Leave evidence, then move on</h3><div class="grid c2"><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"></div><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn primary" onclick="submitHours()">Log today’s proof</button></section>
       </div>
-      <div class="card">
-        <span class="eyebrow">Quick Daily Logger (store-locked & guard-checked)</span>
-        <h3>Log Hours, Health or Proof</h3>
-        <div class="grid c2">
-          <select id="q-area" class="input">${areaOptions()}</select>
-          <input id="q-hours" class="input" type="number" step="0.5" placeholder="Hours (e.g. 1.5)">
-        </div>
-        <input id="q-note" class="input" placeholder="What did you prove or practice? (max 200 chars)">
-        <button class="btn primary" onclick="submitHours()">Append to logs/hours.csv</button>
-        <hr style="border:0;border-top:1px solid var(--hair);width:100%">
-        <div class="grid c3">
-          <input id="h-sleep" class="input" type="number" step="0.5" placeholder="Sleep h (7.5)">
-          <select id="h-gym" class="input"><option value="yes">Gym: yes</option><option value="no">Gym: no</option></select>
-          <input id="h-energy" class="input" type="number" min="1" max="5" placeholder="Energy 1-5">
-        </div>
-        <button class="btn" onclick="submitHealth()">Append to logs/health.csv</button>
-      </div>
-    </div>
-    <div class="card" style="margin-top:16px">
-      <span class="eyebrow">Fixed External Deadlines (no fake self-set dates)</span>
-      <ul class="list">${dls}</ul>
+      <details class="card quiet-details"><summary>Deadlines and health log</summary><div class="grid c2"><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div><div><span class="eyebrow">Daily health check</span><input id="h-sleep" class="input" type="number" step="0.5" placeholder="Sleep hours"><select id="h-gym" class="input"><option value="yes">Moved today: yes</option><option value="no">Moved today: no</option></select><input id="h-energy" class="input" type="number" min="1" max="5" placeholder="Energy 1–5"><button class="btn" onclick="submitHealth()">Save health check</button></div></div></details>
     </div>
   `;
 }
@@ -883,7 +864,8 @@ async function submitNewTask(){
 
 function render(){
   const el = document.getElementById('view');
-  if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
+  if(state.tab === 'today') el.innerHTML = renderToday();
+  else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
   else if(state.tab === 'study') el.innerHTML = renderStudy();
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();
   else if(state.tab === 'exam') el.innerHTML = renderExam();
