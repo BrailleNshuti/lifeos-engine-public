@@ -38,7 +38,7 @@ DEFAULT_AREAS = [{"id": "study", "label": "study"}, {"id": "lab", "label": "lab"
 
 def _load_profile(home):
     """Read the owner's own labels and targets from `cockpit.json` in the data home; a missing or bad file means neutral defaults."""
-    profile = {"owner": "", "focus": "", "horizon": "", "targets": [], "areas": [dict(a) for a in DEFAULT_AREAS]}
+    profile = {"owner": "", "focus": "", "horizon": "", "targets": [], "courses": [], "areas": [dict(a) for a in DEFAULT_AREAS]}
     try:
         raw = json.loads((Path(home) / "cockpit.json").read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -53,6 +53,12 @@ def _load_profile(home):
         profile["targets"] = [
             {k: str(t.get(k, ""))[:300] for k in ("title", "when", "detail")}
             for t in targets if isinstance(t, dict) and t.get("title")
+        ][:12]
+    courses = raw.get("courses")
+    if isinstance(courses, list):
+        profile["courses"] = [
+            {k: str(course.get(k, ""))[:300] for k in ("code", "title", "focus")}
+            for course in courses if isinstance(course, dict) and course.get("title")
         ][:12]
     areas = raw.get("areas")
     if isinstance(areas, list):
