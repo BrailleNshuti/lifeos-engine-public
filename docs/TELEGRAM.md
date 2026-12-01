@@ -12,14 +12,22 @@ Hours: 06:00 plan, 09:00 top three, 07:00-21:00 one question, 22:00 graded summa
 Your own questions: `life/hourly.md`, one per line: `topic | question | answer; other answer | explanation`.
 Records: `logs/hourly.jsonl` (append-only). Data goes through Telegram's servers; keep questions and plans free of personal data.
 
-## Live replies (about a minute instead of up to an hour)
+## Live replies and a reliable hourly timer (about 15 minutes, once)
 
-A small Cloudflare Worker (`integrations/telegram-worker.js`) forwards each message you send to GitHub, which runs `lifeos telegram reply` and answers. The hourly job keeps sending the questions, plans and summary. Extra commands you can send: `next` (a question now, any hour), `/plan`, `/summary`.
+GitHub's own hourly schedule is unreliable (it can skip runs for hours). The same free Cloudflare Worker fixes both problems: it answers each message you send within about a minute, and a Cron Trigger starts the hourly check-in on time. You need: a free Cloudflare account, your bot token, your chat id, and a GitHub token made in step 1.
 
-1. **GitHub token for the Worker.** GitHub, Settings, Developer settings, Fine-grained tokens, Generate new token. Resource owner: you; Repository access: only your data repo; Permissions: Contents, Read and write. Copy it once.
-2. **Create the Worker.** In Cloudflare (free account), Workers & Pages, Create, Hello World, name it `lifeos-telegram`, Deploy, then Edit code. Replace everything with the contents of `integrations/telegram-worker.js` and Deploy.
-3. **Add four settings** (Worker, Settings, Variables and Secrets, add each as a Secret): `TELEGRAM_SECRET` (any long random text, letters and digits only; keep a copy), `TELEGRAM_CHAT_ID`, `GH_REPO` (`owner/name`), `GH_TOKEN`.
-4. **Point Telegram at the Worker.** Open this address once in your browser (fill in the three parts, no spaces): `https://api.telegram.org/bot<TOKEN>/setWebhook?url=<WORKER_URL>&secret_token=<TELEGRAM_SECRET>`. You should see `"ok":true`. To go back to hourly-only, open `.../deleteWebhook`.
-5. **Test.** Send `/start` to your bot. Within a minute it answers.
+1. **GitHub token for the Worker.** github.com, your profile picture, Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token. Name `lifeos-telegram`, expiration 1 year, Repository access: Only select repositories, choose your data repo (`lifeos`). Repository permissions: Contents, Read and write (Metadata read is added automatically). Generate, copy the token once (starts with `github_pat_`). Keep it for step 4.
+2. **Cloudflare account.** dash.cloudflare.com, sign up with your email, confirm the email. No card is needed for the free plan.
+3. **Create the Worker.** Left menu, Workers & Pages, Create, Start with Hello World, name it `lifeos-telegram`, Deploy. Click Edit code, select all, delete, paste the whole of `integrations/telegram-worker.js`, click Deploy. Copy the Worker address shown (like `https://lifeos-telegram.yourname.workers.dev`).
+4. **Four secrets.** Worker, Settings, Variables and Secrets, Add, Type: Secret, then Deploy:
+   - `TELEGRAM_SECRET`: make up 30 or more random letters and digits (no spaces). Write it down; step 6 needs it.
+   - `TELEGRAM_CHAT_ID`: your chat id (numbers only).
+   - `GH_REPO`: `BrailleNshuti/lifeos` (owner/name of your data repo).
+   - `GH_TOKEN`: the token from step 1.
+5. **Hourly timer.** Worker, Settings, Triggers, Cron Triggers, Add, enter `7 * * * *`, Add. (Times are UTC; every hour is every hour.)
+6. **Point Telegram at the Worker.** Open this once in your browser, filled in with no spaces: `https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=<WORKER_ADDRESS>&secret_token=<TELEGRAM_SECRET>`. You should see `"ok":true`. To go back to hourly-only, open `.../deleteWebhook`.
+7. **Test.** Send `/start` to your bot: it answers within a minute. In Cloudflare, Worker, Triggers, Cron Triggers also has a Test button for the timer; in GitHub, Actions, `telegram-hourly` shows a run for each.
+
+The data repo workflow must accept both event types (`telegram-update` for your messages, `telegram-tick` for the timer) and run `reply` only for the first; the shipped `telegram-hourly.yml` does.
 
 Limits: GitHub keeps one waiting run per workflow, so a burst of three or more messages inside the same 30 seconds can lose one. Every message uses about a minute of free Actions time. The Worker rejects anything without the secret header and anything not from your chat id.
