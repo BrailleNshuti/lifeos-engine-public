@@ -329,17 +329,6 @@ function renderToday(){
     </div>
   `;
 }
-function toggleGrocery(i){ const k='lifeos_groc_'+i+'_'+((DATA.life.groceries[i]||{}).item||''); localStorage.setItem(k, localStorage.getItem(k)==='1' ? '0' : '1'); render(); }
-function renderLife(){
-  const life = DATA.life || {}, days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], today = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()];
-  const split = days.map(d => `<div class="${d===today?'today':''}"><b>${d}</b>${esc((life.gym||{})[d] || '·')}</div>`).join('');
-  const sched = (life.schedule||[]).map(x => `<div class="slot"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') || '<p class="empty">Add life/week.md: one line per time, e.g. “- 05:00 Wake, water, gym bag”.</p>';
-  const meals = (life.meals||[]).map(m => `<div class="slot"><span class="t" style="min-width:110px">${esc(m.name)}</span><span>${esc(m.detail)}</span></div>`).join('') || '<p class="empty">Add life/meals.md: “- Sunday prep: rice, chicken, lentils”.</p>';
-  const groc = (life.groceries||[]).map((g,i) => { const on = localStorage.getItem('lifeos_groc_'+i+'_'+g.item) ? localStorage.getItem('lifeos_groc_'+i+'_'+g.item)==='1' : g.done; return `<label class="chk ${on?'done':''}"><input type="checkbox" ${on?'checked':''} onchange="toggleGrocery(${i})"><span>${esc(g.item)}</span></label>`; }).join('') || '<p class="empty">Add life/groceries.md: “- [ ] Eggs”.</p>';
-  return `<div class="compass"><section class="card"><span class="eyebrow">Life</span><h2>Body, food and the shape of your day.</h2><p class="mono">These are plain files in your LifeOS home (life/*.md). Edit them in any editor; this page only reads them.</p></section>
-    <div class="today-grid"><section class="card"><span class="eyebrow">Training week</span><div class="split">${split}</div><h3 style="margin-top:14px">Your day</h3>${sched}</section>
-    <div class="grid"><section class="card"><span class="eyebrow">Meals</span>${meals}</section><section class="card"><span class="eyebrow">Groceries</span>${groc}</section></div></div></div>`;
-}
 function renderTasks(){
   const lanes = ['all','personal','study','lab','work'];
   const statuses = ['all','doing','inbox','done'];

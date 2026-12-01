@@ -22,6 +22,7 @@ from .runs import summarize_runs
 from .store import atomic_write_bytes
 from . import drill, radar, scorecard, study
 from .drillui import DRILL_JS, NAV_BUTTON
+from .lifeui import LIFE_JS
 from .radarui import NAV_BUTTON as RADAR_NAV, RADAR_JS
 from .tasks import list_tasks, new_task
 from .week import week_numbers
@@ -358,7 +359,7 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
         raise ValueError(f"Cockpit export refused by privacy guard ({kinds}).")
     return (COCKPIT_HTML_TEMPLATE
             .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON + RADAR_NAV)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + RADAR_JS)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + RADAR_JS + LIFE_JS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
             .replace("__LIFEOS_WRITE_NONCE__", write_nonce))
 
