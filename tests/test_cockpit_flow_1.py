@@ -54,3 +54,10 @@ def test_laws_fall_back_to_empty_and_page_shows_the_owners_rules_only(tmp_path, 
     assert cockpit.build_cockpit_data(tmp_path)["laws"] == []
     body = fn(page(demo), "renderLoops")
     assert "DATA.laws" in body and "Twelve Laws" not in body and "Core under 2,000 tokens" not in body
+
+
+def test_today_leads_with_one_rescue_action_and_an_honest_scorecard(demo):
+    html = page(demo)
+    assert "rescueCard()" in html and "Answer the next due question without notes" in html
+    body = fn(html, "scoreCard")
+    assert "Minimum day done" in body and "Misses never carry over" in body and "Daily pack" not in body
