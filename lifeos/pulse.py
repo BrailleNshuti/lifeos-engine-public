@@ -7,6 +7,7 @@ import datetime as dt
 from pathlib import Path
 
 from .guard import private_patterns, scan_text
+from . import clock
 from .store import store_lock
 
 MAX_ANSWER = 200
@@ -47,7 +48,7 @@ def load_pulse(home):
 
 def question_for(home, now=None):
     """The slot for the current hour as (hour, question), or None outside the pulse window."""
-    now = now or dt.datetime.now()
+    now = now or clock.now()
     for hour, question in load_pulse(home):
         if hour == now.hour:
             return hour, question
@@ -71,7 +72,7 @@ def _fold(line):
 
 def render_ics(home, today=None):
     """A daily repeating calendar event with an on-time alert for every pulse hour."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     stamp = today.strftime("%Y%m%d")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//LifeOS//pulse//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:LifeOS pulse"]
     for hour, question in load_pulse(home):
@@ -87,7 +88,7 @@ def render_ics(home, today=None):
 
 def log_pulse(home, answer, now=None):
     """Append one answer line to logs/pulse.md and return it. Refuses empty, long or private text."""
-    now = now or dt.datetime.now()
+    now = now or clock.now()
     text = " ".join(str(answer or "").splitlines()).strip()
     if not text:
         raise ValueError("An answer is required.")

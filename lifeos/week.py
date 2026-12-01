@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .store import ASK_NOTE_PREFIX, atomic_write_bytes, model_call_flags, read_csv_rows, store_lock
+from . import clock
 
 ASKED = ASK_NOTE_PREFIX  # compatibility name; the contract itself lives in store.py
 
@@ -18,7 +19,7 @@ def week_bounds(week=None, today=None):
         except ValueError:
             raise ValueError(f"'{week}' is not a week. Use the form 2026-W47 (year, -W, week number 1 to 53).") from None
     else:
-        today = today or dt.date.today()
+        today = today or clock.today()
         start = today - dt.timedelta(days=today.weekday())
     return start, start + dt.timedelta(days=6)
 

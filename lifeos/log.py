@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 
 from .guard import private_patterns, scan_text
+from . import clock
 from .store import commit_transaction, recover_journal, store_lock
 
 MAX_NOTE_CHARS = 200
@@ -28,7 +29,7 @@ def _one_line(val):
 
 def _validate_date(date_val=None):
     if date_val is None:
-        return dt.date.today().isoformat()
+        return clock.today().isoformat()
     if isinstance(date_val, dt.date) and not isinstance(date_val, dt.datetime):
         return date_val.isoformat()
     if not isinstance(date_val, str) or not date_val.strip():
