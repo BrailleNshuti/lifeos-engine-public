@@ -23,7 +23,7 @@ function buildStyle(){
 }
 function shippedSet(){ try{ return new Set(JSON.parse(localStorage.getItem('lifeos_shipped_v1') || '[]')); }catch(e){ return new Set(); } }
 function toggleShipped(id){ const s = shippedSet(); if(s.has(id)) s.delete(id); else s.add(id); try{ localStorage.setItem('lifeos_shipped_v1', JSON.stringify([...s])); }catch(e){} render(); }
-function projectFold(title, body){ return `<details class="card pj-fold"><summary>${esc(title)}</summary>${body}</details>`; }
+function projectFold(title, body, open, key){ return `<details class="card pj-fold" ${open ? 'open' : ''} ${key ? `ontoggle="state.${key}=this.open"` : ''}><summary>${esc(title)}</summary>${body}</details>`; }
 function renderProjectChamber(){
   buildStyle();
   const c = DATA.project_chamber || {};
@@ -38,20 +38,20 @@ function renderProjectChamber(){
   const nextCard = next ? `<section class="card pj-next"><span class="eyebrow">Start here · ${esc(next.id)} · ${esc(next.scope || '')}</span>
       <h2>${esc(next.title)}</h2><p>${esc(next.outcome)}</p>
       <ol>${(next.procedure || []).slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
-      <div class="chips"><button class="btn primary" onclick="state.pOpen='${esc(next.id)}';render();document.getElementById('pj-${esc(next.id)}').scrollIntoView({behavior:'smooth',block:'center'})">Open the full plan</button></div></section>`
+      <div class="chips"><button class="btn primary" onclick="state.catOpen=true;state.pOpen=${esc(JSON.stringify(next.id))};render();document.getElementById(${esc(JSON.stringify('pj-' + next.id))}).scrollIntoView({behavior:'smooth',block:'center'})">Open the full plan</button></div></section>`
     : `<section class="card"><h2>${projects.length ? 'Everything here is shipped. Choose a harder track.' : 'No projects yet.'}</h2></section>`;
   const rows = shown.map(p => {
     const isDone = done.has(p.id);
     const proofs = (p.proofs || []).map(x => `<li><span>${esc(x)}</span><span class="pill mint">Evidence</span></li>`).join('');
     const qs = (p.interview_questions || []).map((q, i) => `<button class="chip" onclick="state.interviewProject=${projects.indexOf(p)};beginInterview(${projects.indexOf(p)},${i})">${esc(q)}</button>`).join('');
-    return `<details class="card pj-row ${isDone ? 'done' : ''}" id="pj-${esc(p.id)}" ${state.pOpen === p.id ? 'open' : ''} ontoggle="if(this.open){state.pOpen='${esc(p.id)}'}else if(state.pOpen==='${esc(p.id)}'){state.pOpen=''}">
+    return `<details class="card pj-row ${isDone ? 'done' : ''}" id="pj-${esc(p.id)}" ${state.pOpen === p.id ? 'open' : ''} ontoggle="if(this.open){state.pOpen=${esc(JSON.stringify(p.id))}}else if(state.pOpen===${esc(JSON.stringify(p.id))}){state.pOpen=''}">
       <summary><span class="pj-id">${esc(p.id)}</span><h3>${esc(p.title)}</h3><span class="pill ${isDone ? 'mint' : ''}">${isDone ? 'shipped' : esc(p.stage)}</span>
         <span class="pj-meta"><span class="pill copper">${esc(p.track)}</span><span class="pill">${esc(p.scope || '')}</span>${(p.skills || []).slice(0, 3).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</span></summary>
       <div class="pj-body"><div class="notice"><b>Why:</b> ${esc(p.why)}</div><p><b>Finished means:</b> ${esc(p.outcome)}</p>
         <span class="eyebrow">Steps</span><ol class="steps">${(p.procedure || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
         <span class="eyebrow">Proof to keep</span><ul class="list">${proofs}</ul>
         <span class="eyebrow">Practise explaining it</span><div class="chips">${qs}</div>
-        <div class="chips"><button class="btn ${isDone ? '' : 'primary'}" onclick="toggleShipped('${esc(p.id)}')">${isDone ? 'Undo shipped' : 'Mark shipped (I have the proof)'}</button></div></div></details>`;
+        <div class="chips"><button class="btn ${isDone ? '' : 'primary'}" onclick="toggleShipped(${esc(JSON.stringify(p.id))})">${isDone ? 'Undo shipped' : 'Mark shipped (I have the proof)'}</button></div></div></details>`;
   }).join('');
   const project = projects[Math.min(state.interviewProject, Math.max(0, projects.length - 1))] || {};
   const questions = project.interview_questions || ['What problem did you solve and why did it matter?'];
@@ -68,10 +68,10 @@ function renderProjectChamber(){
       <div><div class="eyebrow">Projects · one proof at a time</div><h1>Build what you can defend</h1>
       <p>${shipped ? shipped + ' shipped.' : 'Nothing shipped yet, so the first one counts the most.'} ${next ? 'Next: ' + esc(next.title) + '.' : ''} Region: ${esc(c.region || 'Germany / EU')}.</p></div></section>
     ${nextCard}
-    ${projectFold('Project catalogue (' + projects.length + ') · browse when you pick the next one', `    <div class="pj-filter">${tracks.map(x => `<button class="chip ${state.projectTrack === x ? 'on' : ''}" onclick="state.projectTrack='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
-    <div class="pj-filter">${stages.map(x => `<button class="chip ${state.projectStage === x ? 'on' : ''}" onclick="state.projectStage='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
-    <div class="grid" style="margin:10px 0 18px">${rows || '<div class="card empty">No projects match these filters.</div>'}</div>`)}
-    ${projectFold('Practise the recruiter conversation', room)}
+    ${projectFold('Project catalogue (' + projects.length + ') · browse when you pick the next one', `    <div class="pj-filter">${tracks.map(x => `<button class="chip ${state.projectTrack === x ? 'on' : ''}" onclick="state.projectTrack=${esc(JSON.stringify(x))};render()">${esc(x)}</button>`).join('')}</div>
+    <div class="pj-filter">${stages.map(x => `<button class="chip ${state.projectStage === x ? 'on' : ''}" onclick="state.projectStage=${esc(JSON.stringify(x))};render()">${esc(x)}</button>`).join('')}</div>
+    <div class="grid" style="margin:10px 0 18px">${rows || '<div class="card empty">No projects match these filters.</div>'}</div>`, state.catOpen, 'catOpen')}
+    ${projectFold('Practise the recruiter conversation', room, state.recOpen, 'recOpen')}
     ${projectFold('What employers ask you to prove', `<ul class="list">${signals}</ul>`)}
     ${projectFold('How to build each one (12 steps)', `<ol class="steps">${method}</ol>`)}
     ${projectFold('Evidence sources', `<ul class="list">${sources}</ul>`)}`;

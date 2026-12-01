@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Phone layout: grid items shrink (`min-width:0`), week dots wrap, no sideways scroll; the live clock moves to the top right with a Focus/theme strip at the top left; dark-mode contrast fixes; quote-safe inline handlers; escaped loops fields; toast is announced to screen readers; the project catalogue fold stays open across renders.
 - Projects: the catalogue is folded under the single "Start here" proof, so the page leads with one next step instead of nineteen projects.
 
 - Cockpit navigation: six groups (Today, Plan, Learn, Life, Direction, Review) replace the 14-item rail; the older tabs are sections inside their group; on a phone the rail is a bottom bar; a skip link, accessible names on every field and kept unsent text (check-in, note, right-now answer) when you switch tabs; the live badge is 44 px tall.

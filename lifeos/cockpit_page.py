@@ -8,7 +8,7 @@ COCKPIT_HTML_TEMPLATE = """<!doctype html>
 <meta name="theme-color" content="#1B2821">
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LifeOS"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
 <title>Braille × LifeOS · cockpit</title>
 <style>
 html,body{max-width:100%;overflow-x:clip;-webkit-text-size-adjust:100%}body{padding-top:env(safe-area-inset-top)}.dot{cursor:pointer;background:none;font:inherit;padding:0}.dayp{margin-top:14px;padding-top:12px;border-top:1px solid var(--hair);font-size:.9rem}.dayp h3{margin:0 0 6px;font-size:1rem}.dayp p{margin:4px 0}
@@ -100,9 +100,10 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     </details>
     </div>
   </div></aside>
+  <div class="phone-tools"><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle2" onclick="toggleTheme()">Use dark</button></div>
   <main class="main" id="view"></main>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 const DATA = __LIFEOS_DATA_JSON__;
 const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
@@ -116,7 +117,8 @@ function esc(value){
 function toast(msg){
   const el = document.getElementById('toast');
   el.textContent = msg; el.style.display = 'block';
-  setTimeout(()=>{ el.style.display = 'none'; }, 3200);
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(()=>{ el.style.display = 'none'; }, 3200);
 }
 
 async function apiPost(path, payload){
@@ -151,12 +153,11 @@ function toggleTheme(){
 }
 
 function syncThemeButton(){
-  const button = document.getElementById('theme-toggle');
-  if(button){
-    const night = document.body.classList.contains('night');
-    button.textContent = night ? 'Use light' : 'Use dark';
-    button.setAttribute('aria-pressed', night ? 'true' : 'false');
-  }
+  const night = document.body.classList.contains('night');
+  ['theme-toggle', 'theme-toggle2'].forEach(id => {
+    const button = document.getElementById(id);
+    if(button){ button.textContent = night ? 'Use light' : 'Use dark'; button.setAttribute('aria-pressed', night ? 'true' : 'false'); }
+  });
 }
 
 document.querySelectorAll('.nav').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -242,10 +243,10 @@ function renderPractice(){
   const grounded = [];
   (s.banks||[]).forEach(bank=>(bank.questions||[]).forEach(question=>{ if(question.trust==='grounded') grounded.push({...question,bank_path:bank.path}); }));
   if(!q){
-    return `<section class="hero"><div class="eyebrow">Recall Studio · commitment before feedback</div><h1>Your memory desk is clear.</h1><p>No verified question is due. Review grounded drafts below or open a source and create a bank.</p></section><div class="atelier"><aside class="syllabus"><span class="eyebrow">Trust queue</span>${grounded.slice(0,20).map((x,i)=>`<button class="book-spine" onclick="reviewGrounded('${esc(x.bank_path)}','${esc(x.id)}',${i})">${esc(x.prompt)}</button>`).join('')||'<p class="mono">No grounded drafts yet.</p>'}</aside><section class="desk-paper work-surface" id="grounded-review"><h2>Verification is part of learning.</h2><p>Select a grounded draft. Check its prompt, exact source answer and citation before promoting it to verified.</p></section><aside class="evidence-margin"><div class="margin-note"><b>Draft</b>Unusable for scoring</div><div class="margin-note"><b>Grounded</b>Exact source span exists</div><div class="margin-note"><b>Verified</b>You checked prompt and answer</div><div class="margin-note"><b>Trusted</b>Clean practice history</div></aside></div>`;
+    return `<section class="hero"><div class="eyebrow">Recall Studio · commitment before feedback</div><h1>Your memory desk is clear.</h1><p>No verified question is due. Review grounded drafts below or open a source and create a bank.</p></section><div class="atelier"><aside class="syllabus"><span class="eyebrow">Trust queue</span>${grounded.slice(0,20).map((x,i)=>`<button class="book-spine" onclick="reviewGrounded(${esc(JSON.stringify(x.bank_path))},${esc(JSON.stringify(x.id))},${i})">${esc(x.prompt)}</button>`).join('')||'<p class="mono">No grounded drafts yet.</p>'}</aside><section class="desk-paper work-surface" id="grounded-review"><h2>Verification is part of learning.</h2><p>Select a grounded draft. Check its prompt, exact source answer and citation before promoting it to verified.</p></section><aside class="evidence-margin"><div class="margin-note"><b>Draft</b>Unusable for scoring</div><div class="margin-note"><b>Grounded</b>Exact source span exists</div><div class="margin-note"><b>Verified</b>You checked prompt and answer</div><div class="margin-note"><b>Trusted</b>Clean practice history</div></aside></div>`;
   }
   const evaluation = state.revealedAnswer?.evaluation;
-  const feedback = state.revealedAnswer ? `<div class="answer-sheet"><span class="eyebrow">Corrective feedback</span>${evaluation?.graded?`<div class="score-badge">${Math.round((evaluation.score||0)*100)}% rubric coverage</div>${(evaluation.missing_concepts||[]).length?`<p><b>Repair these ideas:</b> ${(evaluation.missing_concepts||[]).map(esc).join(' · ')}</p>`:'<p>All explicit key points were present.</p>'}`:''}<p>${esc(state.revealedAnswer.answer)}</p><span class="mono">${esc(state.revealedAnswer.citation)}</span></div>${state.revealedAnswer.recorded?`<button class="btn primary" onclick="location.reload()">Continue to the next due item</button>`:`<div class="chips"><button class="chip" onclick="ratePractice('again')">Again · missed</button><button class="chip" onclick="ratePractice('hard')">Hard · partial</button><button class="chip" onclick="ratePractice('good')">Good · correct</button><button class="chip" onclick="ratePractice('easy')">Easy · fluent</button></div>`}` : `<button class="btn primary" onclick="revealPractice('${esc(q.id)}')">Commit answer & reveal source</button>`;
+  const feedback = state.revealedAnswer ? `<div class="answer-sheet"><span class="eyebrow">Corrective feedback</span>${evaluation?.graded?`<div class="score-badge">${Math.round((evaluation.score||0)*100)}% rubric coverage</div>${(evaluation.missing_concepts||[]).length?`<p><b>Repair these ideas:</b> ${(evaluation.missing_concepts||[]).map(esc).join(' · ')}</p>`:'<p>All explicit key points were present.</p>'}`:''}<p>${esc(state.revealedAnswer.answer)}</p><span class="mono">${esc(state.revealedAnswer.citation)}</span></div>${state.revealedAnswer.recorded?`<button class="btn primary" onclick="location.reload()">Continue to the next due item</button>`:`<div class="chips"><button class="chip" onclick="ratePractice('again')">Again · missed</button><button class="chip" onclick="ratePractice('hard')">Hard · partial</button><button class="chip" onclick="ratePractice('good')">Good · correct</button><button class="chip" onclick="ratePractice('easy')">Easy · fluent</button></div>`}` : `<button class="btn primary" onclick="revealPractice(${esc(JSON.stringify(q.id))})">Commit answer & reveal source</button>`;
   return `
     <section class="hero"><div class="eyebrow">Recall Studio · ${state.practiceIndex+1} of ${due.length}</div><h1>Answer before you look.</h1><p class="mono">Source and answer remain sealed until you commit. “Good” means substantially correct without notes.</p></section>
     <div class="atelier">
@@ -288,7 +289,7 @@ function setCk(key, val){ state.ck = Object.assign({gym:null, energy:null}, stat
 async function submitPulse(){
   const answer = document.getElementById('p-answer').value;
   const res = await apiPost('/api/log', {action:'pulse', answer});
-  if(res){ toast('Saved. Next question on the hour.'); document.getElementById('p-answer').value=''; }
+  if(res){ toast('Saved. Next question on the hour.'); document.getElementById('p-answer').value=''; clearDraft('p-answer'); }
 }
 async function submitCheckin(){
   const ck = Object.assign({gym:null, energy:null}, state.ck||{});
@@ -393,7 +394,7 @@ function renderStudy(){
   const candidate = sources[state.selectedSource];
   const selected = (candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path)) ? candidate : sources.find(source=>source.path===curriculum?.steps?.[0]?.source_path) || sources[0];
   const bank = selected ? (s.banks||[]).find(b=>b.source && b.source.path===selected.path) : null;
-  const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" onclick="openJourneyStep('${esc(step.source_path)}')"><b>${esc(step.title)}</b><small>${(step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
+  const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${(step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
   return `
     <section class="hero">
       <div class="eyebrow">Learning Journey · lesson → attempt → feedback → gap repair → exam</div>
@@ -407,14 +408,14 @@ function renderStudy(){
         <div class="bar" style="margin:10px 0"><b style="width:${Number(curriculum?.progress_pct)||0}%"></b></div>
         <span class="mono">${Number(curriculum?.completed_steps)||0} / ${curriculum?.steps?.length||0} lessons proved</span>
         <div style="margin-top:12px">${steps||'<p class="mono">Add a curriculum manifest to begin.</p>'}</div>
-        <button class="btn" onclick="refreshCurriculum('${esc(curriculum?.id||'')}')">Generate missing questions</button>
+        <button class="btn" onclick="refreshCurriculum(${esc(JSON.stringify(curriculum?.id||''))})">Generate missing questions</button>
       </aside>
       <section class="work-surface desk-paper">
         ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><pre class="note-body">${esc(selected.content || selected.excerpt)}</pre>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture margin, or add Markdown under learning/sources.</p>'}
       </section>
       <aside class="evidence-margin">
         <span class="eyebrow">Lesson evidence</span>
-        ${selected ? `<div class="margin-note"><b>Path</b>${esc(selected.path)}</div><div class="margin-note"><b>Outline</b>${(selected.headings||[]).slice(0,8).map(h=>esc(h)).join('<br>') || 'No headings found'}</div><div class="margin-note"><b>Question bank</b>${bank ? bank.question_count+' questions · '+(bank.counts.verified||0)+' verified' : 'Not created yet'}</div><button class="btn primary" onclick="createQuestionBank('${esc(selected.path)}')">${bank?'Regenerate grounded bank':'Create grounded questions'}</button>` : ''}
+        ${selected ? `<div class="margin-note"><b>Path</b>${esc(selected.path)}</div><div class="margin-note"><b>Outline</b>${(selected.headings||[]).slice(0,8).map(h=>esc(h)).join('<br>') || 'No headings found'}</div><div class="margin-note"><b>Question bank</b>${bank ? bank.question_count+' questions · '+(bank.counts.verified||0)+' verified' : 'Not created yet'}</div><button class="btn primary" onclick="createQuestionBank(${esc(JSON.stringify(selected.path))})">${bank?'Regenerate grounded bank':'Create grounded questions'}</button>` : ''}
         <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
         <span class="eyebrow">Capture a note</span>
         <input id="note-title" class="input" placeholder="Title">
@@ -431,7 +432,7 @@ function renderExam(){
   const s = DATA.study_engine;
   const verified = (s.trust_counts.verified||0) + (s.trust_counts.trusted||0);
   const subjects = [...new Set((s.sources||[]).map(x=>x.subject).filter(Boolean))];
-  const exams = (s.exams||[]).map(e=>`<li><span><b>${esc(e.title)}</b><br><span class="mono">${esc(e.path)}</span></span><button class="chip" onclick="copyText('${esc(e.path)}')">Copy path</button></li>`).join('');
+  const exams = (s.exams||[]).map(e=>`<li><span><b>${esc(e.title)}</b><br><span class="mono">${esc(e.path)}</span></span><button class="chip" onclick="copyText(${esc(JSON.stringify(e.path))})">Copy path</button></li>`).join('');
   if(state.examSession){
     const session=state.examSession, q=session.questions[session.index];
     if(!q){
@@ -452,7 +453,7 @@ function renderExam(){
 }
 
 function beginInterview(projectIndex, questionIndex){
-  state.interviewProject = projectIndex; state.interviewQuestion = questionIndex; setTab('build');
+  state.interviewProject = projectIndex; state.interviewQuestion = questionIndex; state.recOpen = true; setTab('build');
 }
 
 function nextInterviewQuestion(){
@@ -636,22 +637,22 @@ function renderLoops(){
   return `
     <section class="hero">
       <div class="eyebrow">Learning reflection · Weekly inner loop & monthly Kaizen</div>
-      <h1>Reflect, Adjust, Repeat (${k.month})</h1>
+      <h1>Reflect, Adjust, Repeat (${esc(k.month)})</h1>
     </section>
     <div class="grid c2">
       <div class="card">
         <span class="eyebrow">Monthly System Health (lifeos kaizen)</span>
         <h3>5-Question Diagnostic (${k.from} to ${k.to})</h3>
         <ul class="list">
-          <li><span><b>1. Routing waste:</b> ${k.routing_waste.total_runs} runs; non-ok: ${JSON.stringify(k.routing_waste.non_ok_statuses)}</span></li>
-          <li><span><b>2. Move to Tier 0:</b> ${(k.tier0_candidates||[]).map(c=>c.task+' ('+c.count+'x)').join(', ') || 'none'}</span></li>
-          <li><span><b>3. Top leverage change:</b> ${k.top_change}</span></li>
-          <li><span><b>4. Weakest area (${wk.area}):</b> ${wk.proofs} proofs, ${wk.hours} h -> ${wk.experiment}</span></li>
+          <li><span><b>1. Routing waste:</b> ${k.routing_waste.total_runs} runs; non-ok: ${esc(JSON.stringify(k.routing_waste.non_ok_statuses))}</span></li>
+          <li><span><b>2. Move to Tier 0:</b> ${(k.tier0_candidates||[]).map(c=>esc(c.task+' ('+c.count+'x)')).join(', ') || 'none'}</span></li>
+          <li><span><b>3. Top leverage change:</b> ${esc(k.top_change)}</span></li>
+          <li><span><b>4. Weakest area (${esc(wk.area)}):</b> ${wk.proofs} proofs, ${wk.hours} h -> ${esc(wk.experiment)}</span></li>
           <li><span><b>5. Active 4-week trials:</b> ${(k.pending_trials||[]).length} in system/changes.md</span></li>
         </ul>
       </div>
       <div class="paper">
-        <span class="eyebrow" style="color:#7A4A1E">The Code · from your rules.md</span>
+        <span class="eyebrow" style="color:var(--ochre)">The Code · from your rules.md</span>
         <h2>Your rules</h2>
         ${(DATA.laws||[]).length ? `<ol style="padding-left:20px;margin:0;display:grid;gap:6px">${DATA.laws.map(l => `<li><b>${esc(l.title)}</b> ${esc(l.detail)}</li>`).join('')}</ol>` : '<p>No numbered rules found. Add a "## The Code" list to rules.md and they appear here.</p>'}
       </div>

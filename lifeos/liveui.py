@@ -19,7 +19,7 @@ LIVE_JS = r"""
   badge.onclick = () => location.reload();
   document.body.appendChild(badge);
   const typed = () => Array.from(document.querySelectorAll('textarea,input:not([type=checkbox]):not([type=radio]):not([type=button])')).some(a => (a.value || '').length > 0);
-  const note = (text, hot) => { badge.textContent = text; badge.style.background = hot ? 'var(--blue)' : 'var(--paper)'; badge.style.color = hot ? '#fff' : 'var(--text)'; };
+  const note = (text, hot) => { badge.textContent = text; badge.className = hot ? 'hot' : ''; };
   async function tick(){
     if(document.hidden) return;
     try{
