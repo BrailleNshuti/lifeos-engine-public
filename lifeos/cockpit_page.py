@@ -7,8 +7,11 @@ COCKPIT_HTML_TEMPLATE = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1B2821">
 <meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LifeOS"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
 <title>Braille × LifeOS · cockpit</title>
 <style>
+html,body{max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%}body{padding-top:env(safe-area-inset-top)}.dot{cursor:pointer;background:none;font:inherit;padding:0}.dayp{margin-top:14px;padding-top:12px;border-top:1px solid var(--hair);font-size:.9rem}.dayp h3{margin:0 0 6px;font-size:1rem}.dayp p{margin:4px 0}
 :root{
   color-scheme:light;
   --desk:#F2F5F8;--paper:#FFFFFF;--paper-2:#E9EEF4;--ink:#141A23;--muted:#536071;--faint:#778397;
@@ -257,8 +260,22 @@ function isoLocal(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padS
 function weekStrip(){
   const h = (DATA.week.health || {}), dates = h.dates || [], p = DATA.week.from.split('-').map(Number), todayIso = isoLocal(new Date());
   let cells = '', n = 0;
-  for(let i=0;i<7;i++){ const iso = isoLocal(new Date(p[0], p[1]-1, p[2]+i)), done = dates.includes(iso); if(done) n++; cells += `<div class="dot ${done?'done':''} ${iso===todayIso?'today':''}" title="${iso}">${'MTWTFSS'[i]}</div>`; }
+  for(let i=0;i<7;i++){ const iso = isoLocal(new Date(p[0], p[1]-1, p[2]+i)), done = dates.includes(iso); if(done) n++; cells += `<button class="dot ${done?'done':''} ${iso===todayIso?'today':''}" title="${iso}" aria-label="Open ${iso}" onclick="showDay('${iso}')">${'MTWTFSS'[i]}</button>`; }
   return {n, html:`<div class="week"><div class="ring" style="--p:${Math.round(n/7*100)}"><b>${n}/7</b></div><div><div class="dots">${cells}</div><p class="mono" style="margin:8px 0 0">${n ? n + ' evening' + (n===1?'':'s') + ' logged this week. Five of seven is a good week.' : 'No evening logged yet this week. One row today starts it.'}</p></div></div>`};
+}
+async function showDay(iso){
+  state.day = {date: iso, loading: true}; render();
+  try{ const r = await fetch('/api/day?date=' + iso); state.day = r.ok ? await r.json() : {date: iso, error: 'Could not load this day.'}; }
+  catch(e){ state.day = {date: iso, error: 'Open the live cockpit (not the saved page) to see a day.'}; }
+  render();
+}
+function dayPanel(){
+  const d = state.day; if(!d) return '';
+  if(d.loading) return `<div class="dayp"><p class="mono">Loading ${esc(d.date)}…</p></div>`;
+  if(d.error) return `<div class="dayp"><p>${esc(d.error)}</p></div>`;
+  const li = (label, items) => items.length ? `<p><b>${label}</b> ${items.map(esc).join(' · ')}</p>` : '';
+  const h = d.health;
+  return `<div class="dayp"><h3>${esc(d.weekday)} ${esc(d.date)}</h3>${d.gym_plan ? `<p><b>Gym plan</b> ${esc(d.gym_plan)}</p>` : ''}${li('Classes', d.classes)}${h ? `<p><b>Evening</b> sleep ${esc(h.sleep_h)} h · gym ${esc(h.gym)} · energy ${esc(h.energy)}${h.note ? ' · ' + esc(h.note) : ''}</p>` : '<p class="mono">No evening check-in for this day.</p>'}${li('Hours', d.hours.map(x => x.hours + ' h ' + x.area + (x.note ? ' (' + x.note + ')' : '')))}${li('Tasks due', d.tasks.map(x => x.id + ' ' + x.goal + ' [' + x.status + ']'))}${li('Answers', d.pulse.map(x => x.time + ' ' + x.answer))}</div>`;
 }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
 function setCk(key, val){ state.ck = Object.assign({gym:'yes', energy:null}, state.ck||{}, {[key]:val}); render(); }
@@ -296,7 +313,7 @@ function renderToday(){
   return `
     <div class="compass">
       <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div><div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div></section>
-      <section class="card"><span class="eyebrow">Your week</span>${wk.html}</section>
+      <section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>
       <div class="today-grid">
         <section class="card"><span class="eyebrow">Recommended next moves</span><h2>Three useful moves. Not twenty obligations.</h2>${recs}</section>
         <div class="grid">

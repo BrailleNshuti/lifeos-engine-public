@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- New: the cockpit installs as a full-screen app (Add to Home Screen): web manifest, home-screen icon drawn in stdlib (`lifeos/appicon.py`), iPhone safe-area padding and a fix for cards cut off at the right edge. `tests/test_dayview.py`.
+- New: tap a day in "Your week" to see that day: classes, gym plan, evening check-in, hours, hourly answers and tasks due (`lifeos/dayview.py`, `GET /api/day?date=YYYY-MM-DD`, read-only). `tests/test_dayview.py`.
 - Fix: `lifeos next` no longer asks you to rate an answer older than 7 days, so one forgotten rating cannot pin the top slot forever. `tests/test_next.py`.
 - New: the cockpit Today view shows today's classes (or the next class day) from `life/classes.md`, one line per day: `- 2026-12-04 Fri: 13:15-18:15 Module`. `tests/test_pulse_life.py`.
 - New: `lifeos cockpit --serve --allow-host NAME.ts.net` accepts one named Tailscale host (for `tailscale serve`) so the phone can use the cockpit over the private tailnet. Still bound to 127.0.0.1, other names get 403, non-`.ts.net` names are refused. Also logs the Today/Life cockpit, `lifeos pulse` (hourly question, `--ics`, `--answer`) and `life/*.md` plan files added in #166. `tests/test_cockpit.py`.
