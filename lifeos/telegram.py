@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import daily
 from .dayview import day_view
 from .guard import private_patterns, scan_text
 
@@ -49,6 +50,7 @@ def load_bank(home):
             if len(parts) == 4 and all(parts):
                 items.append({"qid": f"h{n}", "topic": parts[0], "question": parts[1][:200],
                               "answers": [a.strip().lower() for a in parts[2].split(";") if a.strip()], "why": parts[3][:300]})
+    items += [{k: v for k, v in q.items() if k != "date"} for q in daily.questions(home)]
     return items
 
 
@@ -98,7 +100,14 @@ def _pending(events):
     return pending
 
 
-def _next_question(home, events, topic=None):
+def _due_lesson(home, count, today, topic):
+    """A lesson question whose turn has come (1, 3, 7, 21 days after its lesson); oldest lesson first."""
+    due = [q for q in daily.questions(home) if topic in (None, q["topic"]) and count.get(q["qid"], 0) < len(daily.INTERVALS)
+           and (today - q["date"]).days >= daily.INTERVALS[count.get(q["qid"], 0)]]
+    return min(due, key=lambda q: (q["date"], q["qid"]), default=None)
+
+
+def _next_question(home, events, topic=None, today=None):
     bank = [q for q in load_bank(home) if topic in (None, q["topic"])]
     last, count = {}, {}
     for e in events:
@@ -106,6 +115,9 @@ def _next_question(home, events, topic=None):
             last[e["qid"]] = e["ok"]
         if e["t"] == "asked":
             count[e["qid"]] = count.get(e["qid"], 0) + 1
+    due = _due_lesson(home, count, today or dt.date.today(), topic)
+    if due:
+        return {k: v for k, v in due.items() if k != "date"}
     previous = next((e["qid"] for e in reversed(events) if e["t"] == "asked"), None)
     wrong = [q for q in bank if last.get(q["qid"]) is False and q["qid"] != previous]
     if wrong:
