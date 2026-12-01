@@ -3,7 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
-- Clock: `lifeos/clock.py` gives the cockpit, pulse, log and week one source for today; set `LIFEOS_TZ=Europe/Berlin` to pin the day to Berlin time on a machine that runs in another zone (a bad name falls back to local time).
+- Clock: `lifeos/clock.py` gives the cockpit, pulse, log and week one source for today; set `LIFEOS_TZ=Europe/Berlin` to pin the day to Berlin time on a machine that runs in another zone (a bad name, or a machine without a tz database such as plain Windows Python, falls back to local time).
 - Writes: tasks are created with exclusive create (no overwrite when two start together); pulse answers and drill results append under the store lock.
 - Phone: drill chips, radar tabs, fold headers and card links now have 44 px touch targets.
 - Scorecard: study-bank attempts count as answered questions, only study and german hours count as study, and the latest health row of a date wins in the scorecard, day view and week numbers.

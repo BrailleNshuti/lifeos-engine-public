@@ -11,6 +11,12 @@ def test_default_is_local_time(monkeypatch):
 
 
 def test_lifeos_tz_moves_the_day(monkeypatch):
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo("Pacific/Kiritimati")
+    except Exception:  # Windows Python has no tz database unless `tzdata` is installed
+        import pytest
+        pytest.skip("no tz database on this machine")
     monkeypatch.setenv("LIFEOS_TZ", "Pacific/Kiritimati")  # UTC+14
     monkeypatch.setattr(clock, "_utc_now", lambda: dt.datetime(2026, 12, 1, 23, 30, tzinfo=dt.timezone.utc))
     assert clock.today() == dt.date(2026, 12, 2) and clock.now().hour == 13
