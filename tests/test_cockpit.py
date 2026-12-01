@@ -260,3 +260,42 @@ def test_cockpit_localhost_http_handler_reads_and_logs(home):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def _get_with_host(port, host):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/state", headers={"Host": host})
+    try:
+        return urllib.request.urlopen(req).status
+    except urllib.error.HTTPError as err:
+        return err.code
+
+
+def test_cockpit_allow_host_admits_only_named_tailnet_host(home):
+    server = HTTPServer(("127.0.0.1", 0), cockpit.make_cockpit_handler(home, allow_hosts=["Laptop.tail1234.ts.net"]))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert _get_with_host(server.server_port, "laptop.tail1234.ts.net") == 200
+        assert _get_with_host(server.server_port, "other.tail1234.ts.net") == 403
+        assert _get_with_host(server.server_port, "evil.example.com") == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_cockpit_default_still_rejects_foreign_host(home):
+    server = HTTPServer(("127.0.0.1", 0), cockpit.make_cockpit_handler(home))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert _get_with_host(server.server_port, "laptop.tail1234.ts.net") == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_allow_host_validation_accepts_only_ts_net_names():
+    assert cockpit.clean_allow_host("Laptop.Tail1234.ts.net") == "laptop.tail1234.ts.net"
+    for bad in ("example.com", "ts.net", "a b.ts.net", "x.ts.net.evil.com", "*.ts.net", "", "1.2.3.4"):
+        with pytest.raises(ValueError):
+            cockpit.clean_allow_host(bad)
