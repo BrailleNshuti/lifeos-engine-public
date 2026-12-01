@@ -91,7 +91,11 @@ def week_numbers(home, week=None, today=None):
     ledger = [r for r in _rows(logs / "ledger.csv") if _in_range(r, start, end)]
     proofs = [r for r in _rows(logs / "proofs.csv") if _in_range(r, start, end)]
     hours_rows = [r for r in _rows(logs / "hours.csv") if _in_range(r, start, end)]
-    health_rows = [r for r in _rows(logs / "health.csv") if _in_range(r, start, end)]
+    latest = {}
+    for r in _rows(logs / "health.csv"):
+        if _in_range(r, start, end):
+            latest[(r.get("date") or "").strip()] = r  # one row per date: the latest check-in wins
+    health_rows = list(latest.values())
     minutes = 0
     for row in ledger:
         try:
