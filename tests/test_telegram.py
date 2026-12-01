@@ -149,3 +149,55 @@ def test_worker_forwards_only_telegram_messages_from_the_owner():
     script = Path(__file__).resolve().parent.parent / "integrations" / "telegram-worker.test.mjs"
     done = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def _answer(home, api, right, hour):
+    telegram.reply(home, api, "next", at(hour))
+    qid = [e for e in events(home) if e["t"] == "asked"][-1]["qid"]
+    q = telegram.find_question(home, qid)
+    telegram.reply(home, api, q["answers"][0] if right else "zzz", at(hour, 2))
+    return q
+
+
+def test_score_says_so_when_nothing_was_answered_and_reports_topics_after(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "/score", at(10))
+    assert "No answers yet" in api.sent[-1]
+    _answer(tmp_path, api, True, 10)
+    _answer(tmp_path, api, False, 11)
+    telegram.reply(tmp_path, api, "/score", at(12))
+    assert "1/2" in api.sent[-1] and "50%" in api.sent[-1]
+
+
+def test_weak_lists_open_mistakes_with_the_correct_answer(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "/weak", at(10))
+    assert "Nothing weak yet" in api.sent[-1]
+    q = _answer(tmp_path, api, False, 10)
+    telegram.reply(tmp_path, api, "/weak", at(11))
+    assert q["answers"][0] in api.sent[-1]
+
+
+def test_next_with_a_topic_asks_from_that_topic(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "next german", at(10))
+    assert "Question (german)" in api.sent[-1]
+    telegram.reply(tmp_path, api, "next nonsense", at(10, 5))
+    assert "No topic" in api.sent[-1]
+
+
+def test_notes_lists_todays_notes_and_a_question_is_not_saved_as_a_note(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "gym done, felt strong", at(10))
+    assert api.sent[-1] == "Noted."
+    telegram.reply(tmp_path, api, "what did you note ?", at(10, 5))
+    assert "/notes" in api.sent[-1] and "Noted." not in api.sent[-1]
+    telegram.reply(tmp_path, api, "/notes", at(10, 6))
+    assert "gym done, felt strong" in api.sent[-1] and "what did you note" not in api.sent[-1]
+
+
+def test_voice_notes_get_a_clear_answer_instead_of_silence(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "/voice", at(10))
+    assert "type" in api.sent[-1].lower() and "voice" in api.sent[-1].lower()
+    assert not (tmp_path / "logs" / "hourly.jsonl").exists()
