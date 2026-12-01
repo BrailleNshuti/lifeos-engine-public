@@ -1,0 +1,41 @@
+// Cloudflare Worker: forwards your Telegram messages to GitHub so the engine answers within about a minute.
+// It checks a secret header from Telegram and your own chat id, then starts the `telegram-update` workflow.
+// Settings (Cloudflare dashboard, Settings, Variables and Secrets):
+//   TELEGRAM_SECRET  random text you also give Telegram when you set the webhook
+//   TELEGRAM_CHAT_ID your chat id (numbers only)
+//   GH_REPO          owner/name of your data repo
+//   GH_TOKEN         fine-grained GitHub token for that repo only, with Contents: read and write
+const MAX_TEXT = 400;
+
+function same(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export async function handle(request, env, doFetch = fetch) {
+  if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+  if (!same(request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "", env.TELEGRAM_SECRET || "-")) {
+    return new Response("unauthorized", { status: 401 });
+  }
+  let update;
+  try { update = await request.json(); } catch { return new Response("ok"); }
+  const message = update && update.message;
+  if (!message || String((message.chat || {}).id) !== String(env.TELEGRAM_CHAT_ID) || typeof message.text !== "string") {
+    return new Response("ok");
+  }
+  const text = message.text.trim().slice(0, MAX_TEXT);
+  if (!text) return new Response("ok");
+  const res = await doFetch(`https://api.github.com/repos/${env.GH_REPO}/dispatches`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json",
+      "User-Agent": "lifeos-telegram-worker", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }),
+  });
+  return new Response(res.ok ? "ok" : "forward failed", { status: res.ok ? 200 : 502 });
+}
+
+export default { fetch: (request, env) => handle(request, env) };

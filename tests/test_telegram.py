@@ -98,3 +98,54 @@ def test_a_second_morning_message_lists_the_top_three(tmp_path):
     api = Fake()
     telegram.tick(tmp_path, api, 42, at(9))
     assert any("Top 3" in s for s in api.sent)
+
+
+def test_a_failing_poll_does_not_stop_the_hourly_question(tmp_path):
+    class Broken(Fake):
+        def updates(self, offset):
+            raise OSError("webhook is set")
+
+    api = Broken()
+    telegram.tick(tmp_path, api, 42, at(10))
+    assert len(api.sent) == 1
+
+
+def test_reply_grades_one_message_without_polling(tmp_path):
+    api = Fake()
+    telegram.tick(tmp_path, api, 42, at(10))
+    q = telegram.find_question(tmp_path, [e for e in events(tmp_path) if e["t"] == "asked"][0]["qid"])
+    telegram.reply(tmp_path, api, q["answers"][0], at(10, 2))
+    assert "Right" in api.sent[-1] and api.offsets == [0]
+
+
+def test_next_plan_and_summary_commands_work_at_any_hour(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "next", at(3))
+    assert "Question" in api.sent[-1]
+    telegram.reply(tmp_path, api, "/plan", at(3))
+    assert "Good morning" in api.sent[-1]
+    telegram.reply(tmp_path, api, "/summary", at(3))
+    assert "Day summary" in api.sent[-1]
+    assert len([e for e in events(tmp_path) if e["t"] == "asked"]) == 1
+
+
+def test_a_second_next_while_one_is_open_repeats_it_instead_of_skipping(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "next", at(3))
+    telegram.reply(tmp_path, api, "next", at(3, 5))
+    assert api.sent[0] == api.sent[1]
+    assert len([e for e in events(tmp_path) if e["t"] == "asked"]) == 1
+
+
+def test_worker_forwards_only_telegram_messages_from_the_owner():
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    if not shutil.which("node"):
+        pytest.skip("node not installed")
+    script = Path(__file__).resolve().parent.parent / "integrations" / "telegram-worker.test.mjs"
+    done = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stdout + done.stderr

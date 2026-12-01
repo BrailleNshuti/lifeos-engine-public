@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- `lifeos telegram reply` and a Cloudflare Worker (`integrations/telegram-worker.js`): replies in about a minute; commands `next`, `/plan`, `/summary`; the hourly job no longer fails when a webhook is set.
 - `lifeos telegram tick`: hourly question over Telegram, graded replies with corrections, morning plan, top three and an evening summary; everything logged to `logs/hourly.jsonl`. Setup guide in `docs/TELEGRAM.md`.
 - `lifeos drill` and a Cockpit Practice lab: quizzes, tests, mid-terms and exams in Python or SQL, made on demand, graded locally, misses logged to `logs/drill.jsonl` and asked first next time.
 - Fix: the side rail ended half way down the page. The earlier `overflow-x:hidden` on the page body switched off its sticky scrolling; the page now uses `overflow-x:clip` and the rail column fills the full height with a sticky inner panel. `tests/test_dayview.py`.
