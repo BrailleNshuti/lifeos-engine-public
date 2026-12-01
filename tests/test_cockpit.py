@@ -121,7 +121,8 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert "location.hash.replace('#','') || 'today'" in html
     assert "Daily Compass" in html
     assert "Recommended next moves" in html
-    assert "Your courses" in html
+    assert "Right now" in html and "Evening check-in" in html and "Your week" in html
+    assert 'data-tab="life"' in html and "More tools" in html
     assert 'data-tab="learning"' in html and 'data-tab="study"' in html
     assert 'data-tab="practice"' in html and 'data-tab="exam"' in html and 'data-tab="mastery"' in html
     assert "#projects" in html and "#reflect" in html and "#system" in html

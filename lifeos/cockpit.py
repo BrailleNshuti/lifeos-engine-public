@@ -13,7 +13,9 @@ from urllib.parse import urlparse
 
 from .guard import private_patterns, scan_text
 from .kaizen import system_health
+from .life import load_life
 from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
+from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
 from . import study
@@ -334,6 +336,8 @@ def build_cockpit_data(home, week=None, month=None):
         "study_engine": study.study_snapshot(home, include_content=True),
         "project_chamber": _load_project_chamber(home),
         "communications": _load_communications(home),
+        "life": load_life(home),
+        "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
     }
 
 
@@ -440,6 +444,8 @@ def make_cockpit_handler(home):
                         line = log_hours(home, body.get("area", ""), body.get("hours", ""), note=body.get("note", ""))
                     elif act == "health":
                         line = log_health(home, body.get("sleep", ""), body.get("gym", ""), body.get("energy", ""), note=body.get("note", ""))
+                    elif act == "pulse":
+                        line = log_pulse(home, body.get("answer", ""))
                     elif act == "proof":
                         line = log_proof(home, body.get("area", ""), body.get("proof", ""), body.get("link", ""))
                     elif act == "ledger":
