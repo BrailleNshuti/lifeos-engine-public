@@ -93,3 +93,16 @@ def test_the_command_prints_one_decision(home, capsys):
     assert main(["--home", str(home), "next"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("Next (") and "  Run: " in out
+
+
+def test_an_unrated_answer_older_than_a_week_does_not_pin_next(home):
+    task(home, "T-261110-old")
+    (home / "logs" / "runs.jsonl").write_text(json.dumps({"command": "ask", "model": "gemini", "status": "ok", "task_id": "T-261110-old", "date": "2026-11-15"}) + "\n", encoding="utf-8")
+    (home / "waiting.json").write_text(json.dumps([{"item": "call back", "who": "you", "when": "2026-11-28"}]), encoding="utf-8")
+    assert nextup.choose(home, DAY)["kind"] == "waiting"
+
+
+def test_an_unrated_answer_from_six_days_ago_still_counts(home):
+    task(home, "T-261122-recent")
+    (home / "logs" / "runs.jsonl").write_text(json.dumps({"command": "ask", "model": "gemini", "status": "ok", "task_id": "T-261122-recent", "date": "2026-11-22"}) + "\n", encoding="utf-8")
+    assert nextup.choose(home, DAY)["kind"] == "rate"
