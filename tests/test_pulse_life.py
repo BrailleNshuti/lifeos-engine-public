@@ -85,7 +85,7 @@ def test_life_files_load_into_plain_structures(tmp_path):
 
 
 def test_life_missing_files_are_empty_not_errors(tmp_path):
-    assert life.load_life(tmp_path) == {"gym": {}, "schedule": [], "meals": [], "groceries": []}
+    assert life.load_life(tmp_path) == {"gym": {}, "schedule": [], "meals": [], "groceries": [], "classes": []}
 
 
 @pytest.fixture
@@ -101,3 +101,21 @@ def test_cockpit_data_carries_life_pulse_and_checkin_dates(home):
     data = cockpit.build_cockpit_data(home, week="2026-W49")
     assert "gym" in data["life"] and len(data["pulse"]["slots"]) == 16
     assert "2026-11-30" in data["week"]["health"]["dates"]
+
+
+def test_load_life_reads_class_days(tmp_path):
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "classes.md").write_text(
+        "---\nname: classes\n---\n# Classes\n- 2026-12-04 Fri: 13:15-18:15 Neural Nets and Deep Learning\n- not a class line\n- 2026-12-07 Mon: 09:00-12:15 Robotics\n",
+        encoding="utf-8",
+    )
+    classes = life.load_life(tmp_path)["classes"]
+    assert classes == [
+        {"date": "2026-12-04", "what": "13:15-18:15 Neural Nets and Deep Learning"},
+        {"date": "2026-12-07", "what": "09:00-12:15 Robotics"},
+    ]
+
+
+def test_cockpit_page_shows_class_days():
+    from lifeos import cockpit_page
+    assert "classToday" in cockpit_page.COCKPIT_HTML_TEMPLATE
