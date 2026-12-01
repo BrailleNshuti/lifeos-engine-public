@@ -21,6 +21,7 @@ LIVE_JS = r"""
   const typed = () => Array.from(document.querySelectorAll('textarea,input:not([type=checkbox]):not([type=radio]):not([type=button])')).some(a => (a.value || '').length > 0);
   const note = (text, hot) => { badge.textContent = text; badge.style.background = hot ? 'var(--blue)' : 'var(--paper)'; badge.style.color = hot ? '#fff' : 'var(--text)'; };
   async function tick(){
+    if(document.hidden) return;
     try{
       const r = await fetch('/api/version', {cache:'no-store'}); const d = await r.json(); bad = 0;
       if(seenCode === null){ seenCode = d.code; seenData = d.data; }
@@ -30,6 +31,6 @@ LIVE_JS = r"""
       else note('Live · ' + new Date().toTimeString().slice(0, 5), false);
     }catch(e){ bad += 1; if(bad > 1) note('Offline · retrying', false); }
   }
-  tick(); setInterval(tick, 4000);
+  tick(); setInterval(tick, 10000); document.addEventListener('visibilitychange', () => { if(!document.hidden) tick(); });
 })();
 """

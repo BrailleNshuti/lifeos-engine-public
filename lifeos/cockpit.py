@@ -411,7 +411,15 @@ def clean_allow_host(name):
     return host
 
 
-def make_cockpit_handler(home, allow_hosts=()):
+def _safe_message(err):
+    """A validation message the owner can act on, never a path or a long internal text."""
+    text = " ".join(str(err).split())
+    if not text or len(text) > 160 or "/" in text or "\\" in text:
+        return "Invalid or unsafe request."
+    return text
+
+
+def make_cockpit_handler(home, allow_hosts=(), owner=""):
     """Create a localhost HTTP handler serving the cockpit UI and JSON write endpoints.
 
     The server still binds only to 127.0.0.1. `allow_hosts` adds named Tailscale hosts that
@@ -419,6 +427,9 @@ def make_cockpit_handler(home, allow_hosts=()):
     home = Path(home)
     trusted = ("127.0.0.1", "localhost", "::1") + tuple(clean_allow_host(h) for h in allow_hosts)
     write_nonce = secrets.token_urlsafe(32)
+    session_id = secrets.token_urlsafe(32)
+    owner = (owner or "").strip().lower()
+    loopback = ("127.0.0.1", "localhost", "::1")
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 10  # a phone that drops off the tailnet mid-request must not hold a connection open
@@ -441,6 +452,23 @@ def make_cockpit_handler(home, allow_hosts=()):
             name = host.rsplit(":", 1)[0].strip("[]")
             return name in trusted
 
+        def _tailnet(self):
+            name = (self.headers.get("Host") or "").lower().rsplit(":", 1)[0].strip("[]")
+            return name not in loopback
+
+        def _person_ok(self):
+            """Through Tailscale Serve only the configured owner gets in; the proxy adds the verified login header."""
+            if not self._tailnet() or not owner:
+                return True
+            return secrets.compare_digest((self.headers.get("Tailscale-User-Login") or "").lower(), owner)
+
+        def _has_session(self):
+            """Tailnet reads and writes also need the cookie the page itself received, so a bare script cannot just fetch data."""
+            if not self._tailnet():
+                return True
+            cookies = self.headers.get("Cookie") or ""
+            return any(secrets.compare_digest(c.strip(), "lifeos_sid=" + session_id) for c in cookies.split(";"))
+
         def _authorized_write(self):
             return secrets.compare_digest(self.headers.get("X-LifeOS-Nonce") or "", write_nonce)
 
@@ -452,6 +480,8 @@ def make_cockpit_handler(home, allow_hosts=()):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'")
+            if self._tailnet():
+                self.send_header("Set-Cookie", "lifeos_sid=" + session_id + "; HttpOnly; Secure; SameSite=Strict; Path=/")
             self.end_headers()
             self.wfile.write(body)
 
@@ -459,7 +489,13 @@ def make_cockpit_handler(home, allow_hosts=()):
             if not self._trusted_host():
                 self._send_json(403, {"error": "Localhost access required."})
                 return
+            if not self._person_ok():
+                self._send_json(403, {"error": "This cockpit is private to its owner."})
+                return
             parsed = urlparse(self.path)
+            if parsed.path.startswith("/api/") and not self._has_session():
+                self._send_json(403, {"error": "Open the cockpit page first, then retry."})
+                return
             if parsed.path == "/api/version":
                 self._send_json(200, versions(home))
                 return
@@ -487,7 +523,7 @@ def make_cockpit_handler(home, allow_hosts=()):
             self._send_html(render_cockpit_html(home, write_nonce=write_nonce).encode("utf-8"))
 
         def do_POST(self):
-            if not self._trusted_host() or not self._authorized_write():
+            if not self._trusted_host() or not self._authorized_write() or not self._person_ok() or not self._has_session():
                 self._send_json(403, {"error": "Local cockpit authorization required."})
                 return
             parsed = urlparse(self.path)
@@ -586,6 +622,8 @@ def make_cockpit_handler(home, allow_hosts=()):
                     })
                     return
                 self._send_json(404, {"error": "Not found"})
+            except ValueError as err:
+                self._send_json(400, {"error": _safe_message(err)})
             except Exception:
                 self._send_json(400, {"error": "Invalid or unsafe request."})
 
@@ -593,11 +631,11 @@ def make_cockpit_handler(home, allow_hosts=()):
     return Handler
 
 
-def serve_cockpit(home, host="127.0.0.1", port=8765, allow_hosts=()):  # pragma: no cover - interactive server loop
+def serve_cockpit(home, host="127.0.0.1", port=8765, allow_hosts=(), owner=""):  # pragma: no cover - interactive server loop
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("Refused non-local host: cockpit server binds only to localhost.")
     ThreadingHTTPServer.daemon_threads = True
-    server = ThreadingHTTPServer((host, int(port)), make_cockpit_handler(home, allow_hosts=allow_hosts))
+    server = ThreadingHTTPServer((host, int(port)), make_cockpit_handler(home, allow_hosts=allow_hosts, owner=owner))
     try:
         server.serve_forever()
     finally:

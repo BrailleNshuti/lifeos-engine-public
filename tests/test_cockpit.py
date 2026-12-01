@@ -262,7 +262,13 @@ def test_cockpit_localhost_http_handler_reads_and_logs(home):
 
 
 def _get_with_host(port, host):
-    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/state", headers={"Host": host})
+    """Fetch the page first (it sets the session cookie a tailnet client needs), then read the state."""
+    cookie = ""
+    try:
+        cookie = urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"Host": host})).headers.get("Set-Cookie", "").split(";")[0]
+    except urllib.error.HTTPError as err:
+        return err.code
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/state", headers={"Host": host, "Cookie": cookie})
     try:
         return urllib.request.urlopen(req).status
     except urllib.error.HTTPError as err:

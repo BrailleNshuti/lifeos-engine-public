@@ -493,7 +493,10 @@ def cmd_cockpit(args):
             print(f"lifeos: {err}", file=sys.stderr)
             return 2
         print(f"LifeOS Cockpit serving on http://127.0.0.1:{args.port}/#learning", file=sys.stderr)
-        cockpit.serve_cockpit(home, port=args.port, allow_hosts=hosts)
+        owner = getattr(args, "owner", "") or ""
+        if hosts and not owner:
+            print("lifeos: warning: --allow-host without --owner lets every device on your tailnet in; add --owner YOUR@LOGIN", file=sys.stderr)
+        cockpit.serve_cockpit(home, port=args.port, allow_hosts=hosts, owner=owner)
         return 0
     target = cockpit.export_cockpit(home, out_path=args.export)
     try:
@@ -1132,6 +1135,7 @@ def build_parser():
     ckp_p.add_argument("--export", help="output HTML file path (default: <home>/cockpit/index.html)")
     ckp_p.add_argument("--serve", action="store_true", help="run a local HTTP server bound strictly to 127.0.0.1")
     ckp_p.add_argument("--port", type=int, default=8765, help="localhost port for --serve (default: 8765)")
+    ckp_p.add_argument("--owner", default="", metavar="LOGIN", help="with --allow-host: only this Tailscale login (header Tailscale-User-Login) may use the cockpit")
     ckp_p.add_argument("--allow-host", action="append", metavar="NAME.ts.net", help="also accept this Tailscale name as Host (for `tailscale serve`); still binds only to 127.0.0.1")
     ckp_p.set_defaults(func=cmd_cockpit)
 
