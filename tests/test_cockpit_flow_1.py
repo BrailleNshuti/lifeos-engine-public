@@ -61,3 +61,10 @@ def test_today_leads_with_one_rescue_action_and_an_honest_scorecard(demo):
     assert "rescueCard()" in html and "Answer the next due question without notes" in html
     body = fn(html, "scoreCard")
     assert "Minimum day done" in body and "Misses never carry over" in body and "Daily pack" not in body
+
+
+def test_project_catalogue_is_folded_so_one_next_proof_leads(demo):
+    html = page(demo)
+    body = fn(html, "renderProjectChamber")
+    assert body.count("projectFold('Project catalogue") == 1
+    assert body.index("${nextCard}") < body.index("projectFold('Project catalogue")

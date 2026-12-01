@@ -68,9 +68,9 @@ function renderProjectChamber(){
       <div><div class="eyebrow">Projects · one proof at a time</div><h1>Build what you can defend</h1>
       <p>${shipped ? shipped + ' shipped.' : 'Nothing shipped yet, so the first one counts the most.'} ${next ? 'Next: ' + esc(next.title) + '.' : ''} Region: ${esc(c.region || 'Germany / EU')}.</p></div></section>
     ${nextCard}
-    <div class="pj-filter">${tracks.map(x => `<button class="chip ${state.projectTrack === x ? 'on' : ''}" onclick="state.projectTrack='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
+    ${projectFold('Project catalogue (' + projects.length + ') · browse when you pick the next one', `    <div class="pj-filter">${tracks.map(x => `<button class="chip ${state.projectTrack === x ? 'on' : ''}" onclick="state.projectTrack='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
     <div class="pj-filter">${stages.map(x => `<button class="chip ${state.projectStage === x ? 'on' : ''}" onclick="state.projectStage='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
-    <div class="grid" style="margin:10px 0 18px">${rows || '<div class="card empty">No projects match these filters.</div>'}</div>
+    <div class="grid" style="margin:10px 0 18px">${rows || '<div class="card empty">No projects match these filters.</div>'}</div>`)}
     ${projectFold('Practise the recruiter conversation', room)}
     ${projectFold('What employers ask you to prove', `<ul class="list">${signals}</ul>`)}
     ${projectFold('How to build each one (12 steps)', `<ol class="steps">${method}</ol>`)}
