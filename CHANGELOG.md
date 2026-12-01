@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Fix: the side rail ended half way down the page. The earlier `overflow-x:hidden` on the page body switched off its sticky scrolling; the page now uses `overflow-x:clip` and the rail column fills the full height with a sticky inner panel. `tests/test_dayview.py`.
 - New: the cockpit installs as a full-screen app (Add to Home Screen): web manifest, home-screen icon drawn in stdlib (`lifeos/appicon.py`), iPhone safe-area padding and a fix for cards cut off at the right edge. `tests/test_dayview.py`.
 - New: tap a day in "Your week" to see that day: classes, gym plan, evening check-in, hours, hourly answers and tasks due (`lifeos/dayview.py`, `GET /api/day?date=YYYY-MM-DD`, read-only). `tests/test_dayview.py`.
 - Fix: `lifeos next` no longer asks you to rate an answer older than 7 days, so one forgotten rating cannot pin the top slot forever. `tests/test_next.py`.

@@ -72,7 +72,7 @@ def test_the_cockpit_is_an_installable_app(home):
             png = urllib.request.urlopen(f"{base}/icon-{size}.png").read()
             assert png[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", png[16:24]) == (size, size)
         html = urllib.request.urlopen(base + "/").read().decode("utf-8")
-        for needle in ("apple-mobile-web-app-capable", 'rel="apple-touch-icon"', 'rel="manifest"', "overflow-x:hidden", "showDay("):
+        for needle in ("apple-mobile-web-app-capable", 'rel="apple-touch-icon"', 'rel="manifest"', "overflow-x:clip", "showDay("):
             assert needle in html
     finally:
         server.shutdown()
@@ -82,3 +82,12 @@ def test_the_cockpit_is_an_installable_app(home):
 def test_icon_and_manifest_are_plain_data():
     assert appicon.icon_png(32)[:4] == b"\x89PNG"
     assert json.loads(appicon.manifest_json())["display"] == "standalone"
+
+
+def test_side_rail_stays_full_height_and_sticky(home):
+    """Regression: overflow-x:hidden on body broke the sticky rail, so it ended half way down the page."""
+    from lifeos import cockpit_page
+    html = cockpit_page.__dict__.get("HTML") or "".join(v for v in vars(cockpit_page).values() if isinstance(v, str) and "rail-in" in v)
+    assert "rail-in" in html and ".rail-in{position:sticky" in html
+    assert "overflow-x:hidden" not in html.split(".rail-in")[0][-400:]
+    assert "html,body{max-width:100%;overflow-x:clip" in html

@@ -11,7 +11,7 @@ COCKPIT_HTML_TEMPLATE = """<!doctype html>
 <link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
 <title>Braille × LifeOS · cockpit</title>
 <style>
-html,body{max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%}body{padding-top:env(safe-area-inset-top)}.dot{cursor:pointer;background:none;font:inherit;padding:0}.dayp{margin-top:14px;padding-top:12px;border-top:1px solid var(--hair);font-size:.9rem}.dayp h3{margin:0 0 6px;font-size:1rem}.dayp p{margin:4px 0}
+html,body{max-width:100%;overflow-x:clip;-webkit-text-size-adjust:100%}body{padding-top:env(safe-area-inset-top)}.dot{cursor:pointer;background:none;font:inherit;padding:0}.dayp{margin-top:14px;padding-top:12px;border-top:1px solid var(--hair);font-size:.9rem}.dayp h3{margin:0 0 6px;font-size:1rem}.dayp p{margin:4px 0}
 :root{
   color-scheme:light;
   --desk:#F2F5F8;--paper:#FFFFFF;--paper-2:#E9EEF4;--ink:#141A23;--muted:#536071;--faint:#778397;
@@ -29,7 +29,7 @@ html{scroll-behavior:smooth} body{margin:0;background:radial-gradient(circle at 
 button,input,select,textarea{font:inherit} button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
 h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 var(--font-display);letter-spacing:-.055em} h2{font:650 clamp(1.35rem,2.4vw,2.05rem)/1.1 var(--font-display);letter-spacing:-.025em} h3{font-size:1rem;font-weight:700}
 .eyebrow{font:600 .68rem/1.4 var(--font-mono);letter-spacing:.13em;text-transform:uppercase;color:var(--ochre)} .mono{font:400 .72rem/1.55 var(--font-mono);color:var(--mute)}
-.shell{display:grid;min-height:100dvh}.rail{padding:24px 15px;background:linear-gradient(180deg,var(--rail),var(--rail-2));color:var(--rail-text);position:sticky;top:0;height:100dvh;overflow:auto;z-index:5;border-right:1px solid rgba(255,255,255,.09)}
+.shell{display:grid;min-height:100dvh}.rail{background:linear-gradient(180deg,var(--rail),var(--rail-2));color:var(--rail-text);align-self:stretch;z-index:5;border-right:1px solid rgba(255,255,255,.09)}.rail-in{position:sticky;top:0;max-height:100dvh;overflow:auto;padding:24px 15px;box-sizing:border-box}
 @media (min-width:920px){.shell{grid-template-columns:248px minmax(0,1fr)}}
 .brand{padding:4px 10px 22px;border-bottom:1px solid rgba(255,255,255,.12);margin-bottom:11px}.brand b{font:700 1.25rem/1.2 var(--font-display);letter-spacing:-.035em;display:block;margin:3px 0}.brand .mono{color:rgba(247,249,252,.68)}
 .rail-tools{display:flex;gap:6px;margin-top:13px}.rail-tool{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.04);color:var(--rail-text);padding:7px 10px;border-radius:8px;cursor:pointer;font-size:.72rem}
@@ -60,7 +60,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 .focus-mode .rail{display:none}.focus-mode .shell{display:block}.focus-mode .main{max-width:1100px;margin:auto}.focus-mode .evidence-margin,.focus-mode .syllabus{display:none}.focus-mode .atelier{display:block}.theme-toggle{margin-left:auto}
 .toast{position:fixed;right:22px;bottom:22px;background:var(--rail);color:var(--rail-text);border-left:4px solid var(--ochre);padding:11px 16px;font-size:.82rem;display:none;z-index:99;box-shadow:var(--shadow)}
 @media (min-width:1120px){.atelier{grid-template-columns:220px minmax(0,1fr) 290px}}@media (min-width:760px) and (max-width:1119px){.atelier{grid-template-columns:190px minmax(0,1fr)}.evidence-margin{grid-column:2;position:static;border-left:0;padding-left:0}}
-@media (max-width:759px){.shell{display:block;width:100%;max-width:100vw}.rail{position:relative;height:auto;width:100vw;max-width:100vw;padding:14px 12px 10px;white-space:nowrap;overflow-x:auto}.brand{white-space:normal;padding:0 2px 12px;margin-bottom:9px}.brand b{font-size:1.2rem}.grp{display:none}.nav{display:inline-flex;width:auto;min-width:max-content;padding:9px 10px;border-left:0;border-bottom:2px solid transparent}.nav.on{border-left:0;border-bottom-color:var(--blue)}.nav .mono{display:none}.main{padding:22px 16px;overflow:hidden;width:100vw;max-width:100vw}.hero,.atelier,.work-surface{width:100%;max-width:100%;min-width:0}.hero{padding-top:6px}.hero h1,.hero p{max-width:100%;overflow-wrap:anywhere}.atelier{display:block}.syllabus{border-right:0;padding:0;margin-bottom:14px;min-width:0}.book-spine{white-space:normal;overflow-wrap:anywhere}.evidence-margin{position:static;border-left:0;padding:0;margin-top:14px}.learning-loop,.trust-pipeline,.permission-ladder{grid-template-columns:1fr}.learning-step,.trust-step,.permission-ladder li{border-right:0;border-bottom:1px solid var(--line)}.channel{grid-template-columns:42px minmax(0,1fr)}.channel>.pill{grid-column:2;justify-self:start}h1{font-size:2.45rem;overflow-wrap:anywhere}.paper,.desk-paper{padding:24px 18px;max-width:100%}}
+@media (max-width:759px){.rail-in{position:static;max-height:none;padding:0;overflow:visible}.shell{display:block;width:100%;max-width:100vw}.rail{position:relative;height:auto;width:100vw;max-width:100vw;padding:14px 12px 10px;white-space:nowrap;overflow-x:auto}.brand{white-space:normal;padding:0 2px 12px;margin-bottom:9px}.brand b{font-size:1.2rem}.grp{display:none}.nav{display:inline-flex;width:auto;min-width:max-content;padding:9px 10px;border-left:0;border-bottom:2px solid transparent}.nav.on{border-left:0;border-bottom-color:var(--blue)}.nav .mono{display:none}.main{padding:22px 16px;overflow:hidden;width:100vw;max-width:100vw}.hero,.atelier,.work-surface{width:100%;max-width:100%;min-width:0}.hero{padding-top:6px}.hero h1,.hero p{max-width:100%;overflow-wrap:anywhere}.atelier{display:block}.syllabus{border-right:0;padding:0;margin-bottom:14px;min-width:0}.book-spine{white-space:normal;overflow-wrap:anywhere}.evidence-margin{position:static;border-left:0;padding:0;margin-top:14px}.learning-loop,.trust-pipeline,.permission-ladder{grid-template-columns:1fr}.learning-step,.trust-step,.permission-ladder li{border-right:0;border-bottom:1px solid var(--line)}.channel{grid-template-columns:42px minmax(0,1fr)}.channel>.pill{grid-column:2;justify-self:start}h1{font-size:2.45rem;overflow-wrap:anywhere}.paper,.desk-paper{padding:24px 18px;max-width:100%}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}.btn:hover{transform:none}}
 .more{margin-top:14px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px}.more summary{cursor:pointer;padding:9px 11px;font-size:.78rem;color:rgba(247,249,252,.6);list-style:none}.more summary::-webkit-details-marker{display:none}.more[open] summary{color:var(--rail-text)}
 .compass-hero{background:linear-gradient(150deg,#14201C,#1F3B33 58%,#2F6B58)}.compass-hero h1{font-size:clamp(1.9rem,3.6vw,3rem)}.compass-hero .lead{font:600 clamp(1.15rem,2vw,1.55rem)/1.35 var(--font-display);max-width:34ch;margin:16px 0 18px;color:#F1F7F3}
@@ -74,7 +74,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 </head>
 <body>
 <div class="shell">
-  <aside class="rail">
+  <aside class="rail"><div class="rail-in">
     <div class="brand">
       <span class="eyebrow">LifeOS · one place</span>
       <b>Braille · LifeOS</b>
@@ -96,7 +96,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     <button class="nav" data-tab="communications"><span>#reply · Communication Hub</span><span class="mono">draft-first</span></button>
     <button class="nav" data-tab="system"><span>#system · Reliability</span><span class="mono" id="nav-runs-count"></span></button>
     </details>
-  </aside>
+  </div></aside>
   <main class="main" id="view"></main>
 </div>
 <div class="toast" id="toast"></div>
