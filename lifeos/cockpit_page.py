@@ -81,7 +81,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
       <span class="eyebrow">LifeOS · one place</span>
       <b>Braille · LifeOS</b>
       <span class="mono" id="week-badge"></span>
-      <div class="rail-tools"><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
+      <div class="rail-tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     </div>
     __LIFEOS_NAV_HTML__
     <div class="legacy-nav" hidden>
@@ -100,7 +100,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     </details>
     </div>
   </div></aside>
-  <div class="phone-tools"><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle2" onclick="toggleTheme()">Use dark</button></div>
+  <div class="phone-tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle2" onclick="toggleTheme()">Use dark</button></div>
   <main class="main" id="view"></main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -164,7 +164,7 @@ document.querySelectorAll('.nav').forEach(b => b.addEventListener('click', () =>
 document.addEventListener('keydown', event => {
   if(event.key === 'Escape' && document.body.classList.contains('focus-mode')) toggleFocus();
   if((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'){
-    event.preventDefault(); setTab('study'); setTimeout(()=>document.getElementById('source-search')?.focus(), 0);
+    event.preventDefault(); findOpen();
   }
 });
 document.getElementById('week-badge').textContent = DATA.week.week + ' · ' + DATA.week.from + ' → ' + DATA.week.to;
@@ -225,7 +225,7 @@ function renderLearning(){
         <div class="margin-note"><b>Learning rhythm</b>${l.study_hours} h study · ${l.german_hours} h language this week</div>
         <div class="margin-note"><b>Proof shelf</b>${l.mastery_pct}% re-proved after the reset</div>
         <div class="margin-note"><b>Study streak</b>${streak.current} day${streak.current===1?'':'s'} · best ${streak.longest}</div>
-        <p class="mono">Ctrl+K opens the source library. Escape leaves focus mode.</p>
+        <p class="mono">Ctrl+K finds any page, source or task. Escape leaves focus mode.</p>
       </aside>
     </div>
     <div class="grid c3" style="margin-top:22px">

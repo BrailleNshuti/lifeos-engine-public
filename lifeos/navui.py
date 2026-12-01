@@ -13,6 +13,10 @@ NAV_HTML = """<div class="grp">Every day</div>
     <button class="nav gnav" data-tab="reflection" data-group="review"><span>Review</span></button>"""
 
 NAV_CSS = """
+#find{position:fixed;inset:0;z-index:300;background:rgba(10,12,18,.45);display:flex;align-items:flex-start;justify-content:center;padding:12vh 12px 0}
+.find-card{width:min(560px,100%);background:var(--paper);color:var(--text);border:1px solid var(--line-strong);border-radius:16px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.3)}
+.find-card .input{width:100%;margin-bottom:8px}.find-row{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:44px;align-items:center;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px;color:inherit;font:inherit;cursor:pointer}
+.find-row.on,.find-row:hover{background:var(--blue);color:#fff}.find-row small{opacity:.75;white-space:nowrap}
 .skip{position:absolute;left:-999px;top:8px;z-index:200;background:var(--paper);color:var(--text);padding:10px 14px;border-radius:10px;border:1px solid var(--line-strong)}.skip:focus{left:8px}
 .subnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}.subnav .chip{min-height:44px}.subnav .chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}.subnav .chip .mono{margin-left:6px;opacity:.75}
 #live-badge{min-height:40px}#live-badge.hot{background:var(--blue)!important;color:#fff!important}
@@ -35,6 +39,61 @@ html,body{max-width:100%;overflow-x:hidden}
 """
 
 NAV_JS = r"""
+
+function findRun(q){
+  const needle = String(q || '').trim().toLowerCase();
+  const se = DATA.study_engine || {};
+  const items = [];
+  GROUPS.forEach(g => g.tabs.forEach(t => items.push({kind:'page', label:t[1], key:t[0], hint:'page'})));
+  if(needle){
+    (se.sources || []).forEach(x => items.push({kind:'source', label:x.title || x.path, key:x.title || x.path, hint:'source · ' + (x.subject || ''), extra:(x.subject || '') + ' ' + (x.path || '')}));
+    (DATA.tasks || []).forEach(t => items.push({kind:'task', label:t.goal || t.id, key:t.id, hint:'task · ' + (t.status || ''), extra:t.id}));
+  }
+  const score = it => {
+    const hay = (it.label + ' ' + (it.extra || '')).toLowerCase(), label = it.label.toLowerCase();
+    if(!needle) return it.kind === 'page' ? 1 : -1;
+    if(label.startsWith(needle)) return 3;
+    if(label.includes(needle)) return 2;
+    return hay.includes(needle) ? 1 : -1;
+  };
+  return items.map((it, i) => ({it, s:score(it), i})).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 10).map(x => x.it);
+}
+let findFrom = null, findPick = 0, findList = [];
+function findClose(){
+  const box = document.getElementById('find'); if(box) box.remove();
+  if(findFrom && findFrom.focus) findFrom.focus(); findFrom = null;
+}
+function findGo(i){
+  const r = findList[i]; if(!r) return; findClose();
+  if(r.kind === 'source'){ state.sourceQuery = r.key; setTab('study'); }
+  else if(r.kind === 'task'){ setTab('projects'); }
+  else setTab(r.key);
+}
+function findPaint(){
+  const q = document.getElementById('find-q').value;
+  findList = findRun(q); findPick = Math.min(findPick, Math.max(findList.length - 1, 0));
+  document.getElementById('find-list').innerHTML = findList.length
+    ? findList.map((r, i) => `<button class="find-row ${i === findPick ? 'on' : ''}" role="option" aria-selected="${i === findPick}" onclick="findGo(${i})"><span>${esc(r.label)}</span><small>${esc(r.hint)}</small></button>`).join('')
+    : '<p class="empty">Nothing matches. Try a page name, a source title or a task word.</p>';
+}
+function findOpen(){
+  if(document.getElementById('find')) return;
+  findFrom = document.activeElement; findPick = 0;
+  const box = document.createElement('div');
+  box.id = 'find'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Find');
+  box.innerHTML = '<div class="find-card"><input id="find-q" class="input" placeholder="Find a page, source or task" autocomplete="off" aria-label="Find"><div id="find-list" role="listbox"></div></div>';
+  box.addEventListener('click', e => { if(e.target === box) findClose(); });
+  document.body.appendChild(box);
+  const input = document.getElementById('find-q');
+  input.addEventListener('input', () => { findPick = 0; findPaint(); });
+  input.addEventListener('keydown', e => {
+    if(e.key === 'Escape'){ e.preventDefault(); findClose(); }
+    else if(e.key === 'ArrowDown'){ e.preventDefault(); findPick = Math.min(findPick + 1, findList.length - 1); findPaint(); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); findPick = Math.max(findPick - 1, 0); findPaint(); }
+    else if(e.key === 'Enter'){ e.preventDefault(); findGo(findPick); }
+  });
+  findPaint(); input.focus();
+}
 const GROUPS = [
   {id:'today', tabs:[['today','Today']]},
   {id:'plan', tabs:[['projects','Tasks']]},
