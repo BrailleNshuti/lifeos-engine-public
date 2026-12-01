@@ -43,7 +43,7 @@ def test_cockpit_without_config_shows_neutral_defaults(home):
     (home / "cockpit.json").unlink()
     profile = cockpit.build_cockpit_data(home)["profile"]
     assert profile["targets"] == [] and profile["courses"] == [] and profile["owner"] == "" and profile["horizon"] == ""
-    assert [a["id"] for a in profile["areas"]] == ["study", "lab", "work"]
+    assert [a["id"] for a in profile["areas"]] == ["german", "study", "lab", "work"]
 
 
 def test_cockpit_reads_targets_and_labels_from_the_data_home(home):
@@ -66,7 +66,7 @@ def test_cockpit_broken_config_falls_back_to_defaults(home):
     (home / "cockpit.json").write_text(json.dumps({"targets": "nope", "courses": [1, {"code": "missing title"}], "areas": [1, {"label": "no id"}]}), encoding="utf-8")
     profile = cockpit.build_cockpit_data(home)["profile"]
     assert profile["targets"] == [] and profile["courses"] == []
-    assert [a["id"] for a in profile["areas"]] == ["study", "lab", "work"]
+    assert [a["id"] for a in profile["areas"]] == ["german", "study", "lab", "work"]
 
 
 def test_cockpit_areas_are_limited_to_loggable_ids(home):
@@ -77,7 +77,7 @@ def test_cockpit_areas_are_limited_to_loggable_ids(home):
     assert areas == [{"id": "lab", "label": "side project"}, {"id": "work", "label": "work"}]
     assert all(a["id"] in VALID_HOURS_AREAS for a in areas)
     (home / "cockpit.json").write_text(json.dumps({"areas": [{"id": "exercise"}]}), encoding="utf-8")
-    assert [a["id"] for a in cockpit.build_cockpit_data(home)["profile"]["areas"]] == ["study", "lab", "work"]
+    assert [a["id"] for a in cockpit.build_cockpit_data(home)["profile"]["areas"]] == ["german", "study", "lab", "work"]
 
 
 def test_cockpit_areas_drop_duplicates_and_blank_labels(home):

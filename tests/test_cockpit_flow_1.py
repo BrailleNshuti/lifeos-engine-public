@@ -1,0 +1,56 @@
+"""Flow fixes from the student reviews: no pre-ticked 'moved today', Back button, German in the hours form, laws read from rules.md. Made-up data."""
+import json
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from lifeos import cockpit
+
+HTML = None
+
+
+def page(demo):
+    global HTML
+    HTML = HTML or cockpit.render_cockpit_html(demo)
+    return HTML
+
+
+def fn(html, name):
+    m = re.search(r"(async )?function " + name + r"\(.*?\n}\n|(async )?function " + name + r"\([^\n]*", html, re.S)
+    return m.group(0)
+
+
+def test_moved_today_is_not_pre_ticked(demo):
+    html = page(demo)
+    assert "gym:'yes'" not in html
+    body = fn(html, "submitCheckin")
+    assert "Pick yes or no for moving today" in body and body.index("Pick yes or no") < body.index("apiPost")
+
+
+def test_back_button_and_new_tabs_start_at_the_top(demo):
+    html = page(demo)
+    assert "hashchange" in html and "scrollTo(0" in html
+    assert "function showTab" in html
+
+
+def test_hours_form_offers_german_by_default(tmp_path):
+    (tmp_path / "now.md").write_text("# Now\n", encoding="utf-8")
+    ids = [a["id"] for a in cockpit.build_cockpit_data(tmp_path)["profile"]["areas"]]
+    assert ids == ["german", "study", "lab", "work"]
+
+
+def test_laws_are_read_from_the_owners_rules_file(tmp_path):
+    (tmp_path / "now.md").write_text("# Now\n", encoding="utf-8")
+    (tmp_path / "rules.md").write_text("# Rules\n## The Code\n1. Made-up first law. Detail.\n2. Made-up second law.\n## Routing\n- x\n", encoding="utf-8")
+    laws = cockpit.build_cockpit_data(tmp_path)["laws"]
+    assert [l["title"] for l in laws] == ["Made-up first law.", "Made-up second law."]
+    assert laws[0]["detail"] == "Detail."
+
+
+def test_laws_fall_back_to_empty_and_page_shows_the_owners_rules_only(tmp_path, demo):
+    (tmp_path / "now.md").write_text("# Now\n", encoding="utf-8")
+    assert cockpit.build_cockpit_data(tmp_path)["laws"] == []
+    body = fn(page(demo), "renderLoops")
+    assert "DATA.laws" in body and "Twelve Laws" not in body and "Core under 2,000 tokens" not in body

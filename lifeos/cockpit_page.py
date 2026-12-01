@@ -131,12 +131,14 @@ async function apiPost(path, payload){
   }
 }
 
-function setTab(tab){
-  state.tab = tab; location.hash = '#' + tab;
-  document.querySelectorAll('.nav').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+function showTab(tab){
+  state.tab = tab;
   const on = document.querySelector('.more .nav.on'); if(on) document.querySelector('.more').open = true;
-  render();
+  render(); window.scrollTo(0, 0);
+  const h = document.querySelector('#view h1'); if(h){ h.setAttribute('tabindex', '-1'); h.focus({preventScroll:true}); }
 }
+function setTab(tab){ location.hash = '#' + tab; showTab(tab); }
+window.addEventListener('hashchange', () => { const t = location.hash.replace('#', '') || 'today'; if(t !== state.tab) showTab(t); });
 
 function toggleFocus(){
   document.body.classList.toggle('focus-mode');
@@ -282,15 +284,16 @@ function dayPanel(){
 }
 function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); const pct = c.total ? Math.round(c.done * 100 / c.total) : 0; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><div class="bar mint"><b style="width:${pct}%"></b></div><p class="q" style="margin:4px 0 0">${todo ? 'Next win: ' + esc(todo.label) + '.' : 'Six of six. Close the laptop proud.'}</p><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul></section>`; }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
-function setCk(key, val){ state.ck = Object.assign({gym:'yes', energy:null}, state.ck||{}, {[key]:val}); document.querySelectorAll('[data-ck="' + key + '"]').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
+function setCk(key, val){ state.ck = Object.assign({gym:null, energy:null}, state.ck||{}, {[key]:val}); document.querySelectorAll('[data-ck="' + key + '"]').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
 async function submitPulse(){
   const answer = document.getElementById('p-answer').value;
   const res = await apiPost('/api/log', {action:'pulse', answer});
   if(res){ toast('Saved. Next question on the hour.'); document.getElementById('p-answer').value=''; }
 }
 async function submitCheckin(){
-  const ck = Object.assign({gym:'yes', energy:null}, state.ck||{});
+  const ck = Object.assign({gym:null, energy:null}, state.ck||{});
   if(!ck.energy){ toast('Pick your energy, 1 to 5, then save.'); return; }
+  if(!ck.gym){ toast('Pick yes or no for moving today, then save.'); return; }
   if(document.getElementById('h-sleep').value === ''){ toast('Add your sleep in hours. A rough number is fine, for example 7.'); return; }
   const res = await apiPost('/api/log', {action:'health', sleep:document.getElementById('h-sleep').value, gym:ck.gym, energy:ck.energy, note:document.getElementById('h-note').value});
   if(res){ toast('Evening logged: ' + res.line); location.reload(); }
@@ -308,7 +311,7 @@ function renderToday(){
   else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg || 'not logged'}/5.`, tab:'life'});
   if(recommendations.length < 3) recommendations.push({title:'Create one visible proof', detail:'Log the smallest result that makes today real.', tab:'today'});
   const recs = recommendations.slice(0,3).map((r,i) => `<div class="recommendation"><span class="recommendation-mark">0${i+1}</span><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Start</button></div></div>`).join('');
-  const wk = weekStrip(), slot = currentSlot(), ck = Object.assign({gym:'yes', energy:null}, state.ck||{});
+  const wk = weekStrip(), slot = currentSlot(), ck = Object.assign({gym:null, energy:null}, state.ck||{});
   const dayName = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()], gymToday = (life.gym||{})[dayName];
   const todayIso = isoLocal(new Date()), classToday = (life.classes||[]).filter(c => c.date === todayIso).map(c => c.what), nextClass = (life.classes||[]).find(c => c.date > todayIso), nowHm = new Date().toTimeString().slice(0,5), plan = (life.schedule||[]).filter(x => x.time >= nowHm).slice(0,4);
   const classHtml = classToday.length ? `<div class="slot next"><span class="t">Class</span><span>${esc(classToday.join(' · '))}</span></div>` : (nextClass ? `<p class="empty">No class today. Next: ${esc(nextClass.date)} ${esc(nextClass.what)}</p>` : ''), planHtml0 = plan.length ? plan.map((x,i) => `<div class="slot ${i===0?'next':''}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') : `<p class="empty">${(life.schedule||[]).length ? 'Nothing else planned today. Rest counts.' : 'Add your day to life/week.md, one line per time, e.g. “- 05:00 Wake, water, gym bag”.'}</p>`;
@@ -647,22 +650,9 @@ function renderLoops(){
         </ul>
       </div>
       <div class="paper">
-        <span class="eyebrow" style="color:#7A4A1E">The Code</span>
-        <h2>The Twelve Laws of LifeOS</h2>
-        <ol style="padding-left:20px;margin:0;display:grid;gap:6px">
-          <li><b>Proof or it didn’t happen.</b> Links, passing tests, scores, recordings.</li>
-          <li><b>Numbers decide.</b> The scoreboard, not mood, decides what changes.</li>
-          <li><b>Attempt first.</b> 25–45 min without AI in learning blocks.</li>
-          <li><b>Hard thing first.</b> First focused block goes to the avoided task.</li>
-          <li><b>One flagship, one side project, one learning track.</b></li>
-          <li><b>Evidence before confidence.</b> Dated sources + how it could be wrong.</li>
-          <li><b>Blind and pre-committed reviews.</b> Reviewer never sees the first answer.</li>
-          <li><b>You decide what matters (L3).</b> Money, job, residence, legal, public posts.</li>
-          <li><b>Work stays at work; sensitive stays out.</b></li>
-          <li><b>Light machinery, heavy standards.</b> Core under 2,000 tokens.</li>
-          <li><b>Improve the system every week.</b> One 4-week trial per month.</li>
-          <li><b>Recover to perform.</b> Sleep >= 7 h, gym, Saturday afternoon offline.</li>
-        </ol>
+        <span class="eyebrow" style="color:#7A4A1E">The Code · from your rules.md</span>
+        <h2>Your rules</h2>
+        ${(DATA.laws||[]).length ? `<ol style="padding-left:20px;margin:0;display:grid;gap:6px">${DATA.laws.map(l => `<li><b>${esc(l.title)}</b> ${esc(l.detail)}</li>`).join('')}</ol>` : '<p>No numbered rules found. Add a "## The Code" list to rules.md and they appear here.</p>'}
       </div>
     </div>
   `;
