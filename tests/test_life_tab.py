@@ -84,9 +84,9 @@ def test_rail_has_plain_names_and_radars_one_tap_away(demo):
     html = cockpit.render_cockpit_html(demo)
     rail = html[html.index("<aside"):html.index("</aside>")]
     main, more = rail.split('<details class="more"', 1)
-    assert 'data-tab="radar"' in main and 'data-tab="life"' in main and 'data-tab="today"' in main
+    assert 'data-tab="radar"' in main and 'data-tab="life"' in main and 'data-tab="today"' in main and 'data-tab="build"' in main
     assert "#build" not in rail and "#reply" not in rail and "#system" not in rail and "Forge" not in rail
-    assert all(f'data-tab="{t}"' in more for t in ("study", "practice", "drill", "exam", "mastery", "build", "projects", "reflection", "communications", "system"))
+    assert all(f'data-tab="{t}"' in more for t in ("study", "practice", "drill", "exam", "mastery", "projects", "reflection", "communications", "system"))
 
 
 def test_polish_css_is_in_the_page_once(demo):
