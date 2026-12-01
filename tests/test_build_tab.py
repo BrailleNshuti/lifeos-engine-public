@@ -39,9 +39,9 @@ def test_project_text_is_escaped_and_knowledge_map_sorts_by_level():
     assert km.index("SQL") < km.index("Git") and "1 of 2 skills started" in km
 
 
-def test_projects_sit_in_the_front_rail_before_more_tools(demo):
+def test_projects_sit_in_the_front_rail_under_direction(demo):
     html = cockpit.render_cockpit_html(demo)
-    assert html.index('data-tab="build"') < html.index('<details class="more">')
+    assert 'data-tab="build" data-group="direction"' in html
     assert html.count("function renderProjectChamber") == 1 and html.count("function renderCareer") == 1
 
 

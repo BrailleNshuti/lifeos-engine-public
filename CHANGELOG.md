@@ -3,6 +3,8 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit navigation: six groups (Today, Plan, Learn, Life, Direction, Review) replace the 14-item rail; the older tabs are sections inside their group; on a phone the rail is a bottom bar; a skip link, accessible names on every field and kept unsent text (check-in, note, right-now answer) when you switch tabs; the live badge is 44 px tall.
+
 - Today: a "10-minute rescue" card leads the page with one action (answer the next due question without notes) until a minimum day is reached; the scorecard counts only what you do (five proofs; serving the daily pack no longer counts) and shows a minimum, solid or strong day, with "misses never carry over".
 
 - Cockpit security over Tailscale: `--owner LOGIN` admits only your Tailscale login (the Serve proxy's verified header), tailnet reads and writes also need the session cookie the page sets (HttpOnly, SameSite=Strict), validation errors now say what is wrong without leaking paths, and the live check polls every 10 s and pauses while the tab is hidden. `--allow-host` without `--owner` prints a warning.
