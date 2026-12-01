@@ -20,7 +20,7 @@ from .labcard import LabRefused
 from .store import append_run_record, new_run_id, read_run_records, utc_now_iso
 from .tasks import list_tasks, new_task
 from .week import build_redteam_pack, draft_weekly_review, render_markdown, week_numbers
-from .cmds_misc import cmd_help_me, cmd_verify_quotes, cmd_study, cmd_lab, cmd_doctor, cmd_vocab, cmd_guard, cmd_sort_csv  # noqa: F401  (handlers kept out of cli.py to stay under its size budget)
+from .cmds_misc import cmd_help_me, cmd_verify_quotes, cmd_study, cmd_lab, cmd_doctor, cmd_vocab, cmd_guard, cmd_sort_csv, cmd_radar  # noqa: F401  (handlers kept out of cli.py to stay under its size budget)
 
 
 
@@ -1005,6 +1005,11 @@ def build_parser():
     rev.add_argument("--budget", type=int, default=6000)
     rev.add_argument("--dry-run", action="store_true", help="show the blind review pack and hash; send nothing")
     rev.set_defaults(func=cmd_review)
+
+    rad = sub.add_parser("radar", help="four dated radars (masters, jobs, projects, ideas) with stale-item check; `radar add KIND ITEM DETAIL LINK` logs a row")
+    rad.add_argument("words", nargs="*", help="a radar name to show, or: add KIND ITEM DETAIL LINK")
+    rad.add_argument("--all", action="store_true", help="list every item, not only the stale ones")
+    rad.set_defaults(func=cmd_radar)
 
     srt = sub.add_parser("sort-csv", help="add a spending category to a bank CSV, fully local (Ollama), never in a repo")
     srt.add_argument("file")
