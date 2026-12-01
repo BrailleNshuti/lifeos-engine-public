@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 - `lifeos radar`: masters, jobs, projects and ideas radars from one dated file (`logs/radar.csv`), stale items after 30 days, `radar add` with a required link and a privacy check. `tests/test_radar.py`.
+- `lifeos daily`: one PDF a day with a one-page lesson each for class, career and german (new standard-library `minipdf` writer handles ä ö ü ß), lesson order and log in `logs/daily.csv`.
 - Telegram bot: `/score` (results by topic), `/weak` (open mistakes with the answer), `/notes`, `next <topic>`; a question with no open quiz question gets a hint instead of "Noted."; voice, audio and video notes are forwarded as a marker (never the file) and answered with "please type". Update the Cloudflare Worker code to get the voice marker.
 - Telegram Worker: Cloudflare Cron Trigger starts the hourly check-in (`telegram-tick`), because GitHub's own schedule can skip runs; Live replies guide rewritten step by step.
 - `lifeos telegram reply` and a Cloudflare Worker (`integrations/telegram-worker.js`): replies in about a minute; commands `next`, `/plan`, `/summary`; the hourly job no longer fails when a webhook is set.

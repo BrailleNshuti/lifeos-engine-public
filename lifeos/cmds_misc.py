@@ -3,7 +3,7 @@ import datetime as dt
 import json
 from pathlib import Path
 import sys
-from . import diag, radar, vocab, lab, seats, sortcsv, study
+from . import daily, diag, radar, vocab, lab, seats, sortcsv, study
 from .check import QUOTE_MIN_SOURCE, quote_report, task_check_inputs
 from .ask import PROVIDERS, AskError, ToolMissing, provider_status
 from .guard import scan_paths, scan_staged, staged_files
@@ -324,4 +324,13 @@ def cmd_radar(args):
         print(f"lifeos: radar must be one of: {', '.join(radar.KINDS)}", file=sys.stderr)
         return 1
     print(radar.render(radar.summary(home, dt.date.today()), kind, detail=args.all))
+    return 0
+
+
+def cmd_daily(args):
+    """`lifeos daily` writes today's one-page-per-track PDF (class, career, german) to outputs/daily/ and logs the lessons used."""
+    import datetime as dt
+
+    result = daily.make(find_home(args.home), dt.date.today())
+    print(f"{result['pdf']}  ({', '.join(r['track'] + ': ' + r['lesson'] for r in result['rows']) or 'no lessons yet'})")
     return 0
