@@ -3,7 +3,7 @@ import datetime as dt
 import json
 from pathlib import Path
 import sys
-from . import daily, diag, radar, vocab, lab, seats, sortcsv, study
+from . import daily, diag, radar, scorecard, vocab, lab, seats, sortcsv, study
 from .check import QUOTE_MIN_SOURCE, quote_report, task_check_inputs
 from .ask import PROVIDERS, AskError, ToolMissing, provider_status
 from .guard import scan_paths, scan_staged, staged_files
@@ -333,4 +333,17 @@ def cmd_daily(args):
 
     result = daily.make(find_home(args.home), dt.date.today())
     print(f"{result['pdf']}  ({', '.join(r['track'] + ': ' + r['lesson'] for r in result['rows']) or 'no lessons yet'})")
+    return 0
+
+
+def cmd_scorecard(args):
+    """`lifeos scorecard [--date YYYY-MM-DD]` shows the six proofs of one day (default today) from the plain logs."""
+    import datetime as dt
+
+    try:
+        day = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
+    except ValueError:
+        print("lifeos: date must look like 2026-12-02", file=sys.stderr)
+        return 1
+    print(scorecard.render(scorecard.day_card(find_home(args.home), day)))
     return 0
