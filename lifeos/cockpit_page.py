@@ -14,14 +14,14 @@ COCKPIT_HTML_TEMPLATE = """<!doctype html>
 html,body{max-width:100%;overflow-x:clip;-webkit-text-size-adjust:100%}body{padding-top:env(safe-area-inset-top)}.dot{cursor:pointer;background:none;font:inherit;padding:0}.dayp{margin-top:14px;padding-top:12px;border-top:1px solid var(--hair);font-size:.9rem}.dayp h3{margin:0 0 6px;font-size:1rem}.dayp p{margin:4px 0}
 :root{
   color-scheme:light;
-  --desk:#F2F5F8;--paper:#FFFFFF;--paper-2:#E9EEF4;--ink:#141A23;--muted:#536071;--faint:#778397;
+  --desk:#F2F5F8;--paper:#FFFFFF;--paper-2:#E9EEF4;--ink:#141A23;--muted:#536071;--faint:#5C687A;
   --rail:#101723;--rail-2:#182233;--rail-text:#F7F9FC;--line:#D5DCE6;--line-strong:#AAB5C5;
-  --blue:#5046E5;--red:#C43E4D;--moss:#087F72;--ochre:#B65B12;--shadow:0 24px 60px rgba(22,34,52,.10);
+  --blue:#5046E5;--red:#C43E4D;--moss:#087F72;--ochre:#9A4A0B;--shadow:0 24px 60px rgba(22,34,52,.10);
   --text:var(--ink);--mute:var(--muted);--dim:var(--faint);--surface:var(--paper);--surface-2:var(--paper-2);--surface-3:#232A25;
   --hair:rgba(28,26,23,.13);--copper:var(--ochre);--copper-ink:#704512;--mint:var(--moss);--steel:var(--blue);--clay:var(--red);
   --on-paper:var(--ink);--on-paper-dim:var(--muted);--font-display:'Segoe UI Variable Display','Segoe UI',Arial,sans-serif;
   --font-serif:'Segoe UI Variable Text','Segoe UI',Arial,sans-serif;--font-sans:'Segoe UI Variable Text','Segoe UI',Arial,sans-serif;--font-mono:'Cascadia Mono',Consolas,monospace;
-  --r:14px;--r-s:9px;--gutter:clamp(18px,3.2vw,52px);
+  --r:14px;--r-s:8px;--r-lg:20px;--gutter:clamp(18px,3.2vw,52px);
 }
 body.night{color-scheme:dark;--desk:#080B12;--paper:#111722;--paper-2:#182131;--ink:#F4F7FB;--muted:#B9C3D2;--faint:#8D99AB;--rail:#070A10;--rail-2:#101722;--rail-text:#F8FAFD;--line:#2E3A4C;--line-strong:#58677D;--blue:#9B96FF;--red:#FF8D9B;--moss:#55D6C2;--ochre:#FFB067;--shadow:0 28px 72px rgba(0,0,0,.45);--hair:rgba(244,247,251,.14);--text:#F4F7FB;--mute:#B9C3D2;--dim:#8D99AB;--surface:#111722;--surface-2:#182131;--on-paper:#F4F7FB;--on-paper-dim:#B9C3D2}
 *,*::before,*::after{box-sizing:border-box}
@@ -36,14 +36,14 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 .grp{padding:17px 11px 6px;font:600 .62rem/1 var(--font-mono);letter-spacing:.14em;text-transform:uppercase;color:rgba(238,232,218,.43)}
 .nav{display:flex;align-items:center;justify-content:space-between;padding:10px 11px;text-decoration:none;color:rgba(247,249,252,.72);font-size:.84rem;cursor:pointer;border:0;border-left:3px solid transparent;background:transparent;width:100%;text-align:left;border-radius:8px}
 .nav:hover{background:rgba(255,255,255,.07);color:var(--rail-text)}.nav.on{background:linear-gradient(90deg,rgba(155,150,255,.20),rgba(155,150,255,.06));color:#fff;border-left-color:#A6A1FF}.nav .mono{color:rgba(247,249,252,.50)}
-.main{padding:var(--gutter);max-width:1540px;width:100%;min-width:0}.hero{padding:clamp(20px,3vw,38px);border:1px solid var(--line);border-radius:22px;margin-bottom:24px;background:linear-gradient(135deg,color-mix(in srgb,var(--paper) 97%,var(--blue)),var(--paper));box-shadow:0 1px 0 rgba(255,255,255,.35)}.hero h1{max-width:920px;margin:10px 0 13px}.hero p{max-width:76ch;color:var(--muted);font-size:1.02rem}
+.main{padding:var(--gutter);max-width:1540px;width:100%;min-width:0}.hero{padding:clamp(20px,3vw,38px);border:1px solid var(--line);border-radius:var(--r-lg);margin-bottom:24px;background:linear-gradient(135deg,color-mix(in srgb,var(--paper) 97%,var(--blue)),var(--paper));box-shadow:0 1px 0 rgba(255,255,255,.35)}.hero h1{max-width:920px;margin:10px 0 13px}.hero p{max-width:76ch;color:var(--muted);font-size:1.02rem}
 .grid{display:grid;gap:15px}@media (min-width:700px){.grid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.grid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .card{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;gap:11px;align-content:start;box-shadow:0 1px 2px rgba(22,34,52,.05)}.card:hover{border-color:var(--line-strong)}
 .stat{box-shadow:none;border-width:0 0 1px;background:transparent;padding:14px 2px}.stat .n{font:400 2.4rem/1 var(--font-display)}.stat .l{color:var(--mute);font-size:.8rem}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:2px;font:600 .62rem/1.4 var(--font-mono);letter-spacing:.055em;text-transform:uppercase;border:1px solid var(--line);color:var(--mute)}.pill.copper{color:var(--ochre);border-color:color-mix(in srgb,var(--ochre) 45%,var(--line))}.pill.mint{color:var(--moss);border-color:color-mix(in srgb,var(--moss) 45%,var(--line))}.pill.steel{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}.pill.clay{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,var(--line))}
-.chips{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}.chip{padding:7px 11px;border:1px solid var(--line);border-radius:2px;font-size:.78rem;cursor:pointer;background:transparent;color:var(--mute)}.chip:hover,.chip.on{border-color:var(--blue);color:var(--blue);background:color-mix(in srgb,var(--blue) 7%,transparent)}
-.btn{padding:10px 15px;border-radius:9px;border:1px solid var(--line-strong);background:var(--paper);color:var(--text);cursor:pointer;font-size:.82rem;font-weight:700}.btn:hover{transform:translateY(-1px);border-color:var(--blue);box-shadow:0 6px 18px rgba(40,48,72,.12)}.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}body.night .btn.primary{color:#0A0C12}.btn.danger{color:var(--red);border-color:var(--red)}
-.input{width:100%;padding:11px 12px;border-radius:9px;border:1px solid var(--line);background:var(--paper);color:var(--text);font-size:.86rem}.input::placeholder{color:var(--faint);opacity:1}select.input option{background:var(--paper);color:var(--text)}textarea.input{resize:vertical;line-height:1.55}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:var(--r-s);font:600 .62rem/1.4 var(--font-mono);letter-spacing:.055em;text-transform:uppercase;border:1px solid var(--line);color:var(--mute)}.pill.copper{color:var(--ochre);border-color:color-mix(in srgb,var(--ochre) 45%,var(--line))}.pill.mint{color:var(--moss);border-color:color-mix(in srgb,var(--moss) 45%,var(--line))}.pill.steel{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}.pill.clay{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,var(--line))}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}.chip{padding:7px 11px;border:1px solid var(--line);border-radius:var(--r-s);font-size:.78rem;cursor:pointer;background:transparent;color:var(--mute)}.chip:hover,.chip.on{border-color:var(--blue);color:var(--blue);background:color-mix(in srgb,var(--blue) 7%,transparent)}
+.btn{padding:10px 15px;border-radius:var(--r-s);border:1px solid var(--line-strong);background:var(--paper);color:var(--text);cursor:pointer;font-size:.82rem;font-weight:700}.btn:hover{transform:translateY(-1px);border-color:var(--blue);box-shadow:0 6px 18px rgba(40,48,72,.12)}.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}body.night .btn.primary{color:#0A0C12}.btn.danger{color:var(--red);border-color:var(--red)}
+.input{width:100%;padding:11px 12px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--paper);color:var(--text);font-size:.86rem}.input::placeholder{color:var(--faint);opacity:1}select.input option{background:var(--paper);color:var(--text)}textarea.input{resize:vertical;line-height:1.55}
 .bar{height:5px;background:var(--line);overflow:hidden}.bar b{display:block;height:100%;background:var(--ochre)}.bar.mint b{background:var(--moss)}
 .list{list-style:none;margin:0;padding:0}.list li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-top:1px solid var(--hair);font-size:.86rem}.list li:first-child{border-top:0}
 .paper,.desk-paper{background:var(--paper);color:var(--on-paper);border:1px solid var(--line);border-radius:18px;padding:clamp(25px,4vw,54px);font:400 1.01rem/1.75 var(--font-serif);box-shadow:var(--shadow)}.paper h2,.desk-paper h2{font-family:var(--font-display);color:var(--on-paper);margin-bottom:10px}
@@ -56,7 +56,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 .project-card summary{cursor:pointer;list-style:none}.project-card summary::-webkit-details-marker{display:none}.project-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.steps{counter-reset:build-step;list-style:none;margin:0;padding:0;display:grid;gap:8px}.steps li{counter-increment:build-step;padding:10px 12px 10px 40px;border-top:1px solid var(--line);position:relative;font-size:.84rem}.steps li::before{content:counter(build-step);position:absolute;left:10px;color:var(--ochre);font-family:var(--font-mono)}.interview{border-top:4px solid var(--blue)}.rubric{display:grid;gap:7px}.rubric label{display:flex;gap:8px;align-items:flex-start;font-size:.82rem;color:var(--mute)}
 .channel-grid{display:grid;gap:13px}.channel{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:13px;align-items:start}.channel-mark{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--blue);font:750 .78rem var(--font-mono)}.channel p{margin:4px 0 0;color:var(--muted);font-size:.82rem}.permission-ladder{counter-reset:permission;list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line)}.permission-ladder li{counter-increment:permission;padding:15px;border-right:1px solid var(--line);font-size:.78rem}.permission-ladder li:last-child{border-right:0}.permission-ladder li::before{content:'0' counter(permission);display:block;color:var(--ochre);font:650 .66rem var(--font-mono);margin-bottom:7px}.reply-studio{border-top:5px solid var(--moss)}.reply-actions{display:flex;flex-wrap:wrap;gap:8px}.privacy-note{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:.78rem}.privacy-note b{color:var(--moss)}
 .journey-tabs{display:flex;gap:7px;overflow:auto;padding-bottom:8px}.journey-step{position:relative;padding:14px 14px 14px 48px;border:1px solid var(--line);border-radius:12px;margin:9px 0;background:var(--paper);cursor:pointer;color:var(--text);width:100%;text-align:left}.journey-step::before{content:attr(data-step);position:absolute;left:13px;top:13px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--paper-2);color:var(--muted);font:650 .65rem var(--font-mono)}.journey-step.complete::before{content:'✓';background:var(--moss);color:#07110F}.journey-step.current{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 12%,transparent)}.journey-step.current::before{background:var(--blue);color:#0A0C12}.journey-step small{display:block;color:var(--muted);margin-top:3px}.streak-card{background:linear-gradient(140deg,color-mix(in srgb,var(--ochre) 14%,var(--paper)),var(--paper));border-color:color-mix(in srgb,var(--ochre) 45%,var(--line))}.streak-number{font:750 3.4rem/.9 var(--font-display);color:var(--ochre)}.gap-card{border-left:4px solid var(--red)}.score-badge{font:700 1.1rem var(--font-mono);color:var(--moss)}
-.compass{display:grid;gap:18px}.compass-hero{position:relative;overflow:hidden;padding:clamp(26px,4vw,54px);border-radius:26px;background:linear-gradient(145deg,#171E31,#202B49 62%,#443C84);color:#fff;box-shadow:0 24px 60px rgba(20,28,52,.22)}.compass-hero::after{content:'';position:absolute;width:340px;height:340px;border-radius:50%;right:-150px;top:-180px;border:70px solid rgba(255,255,255,.05)}.compass-hero .eyebrow,.compass-hero .mono{color:#C9C6FF}.compass-hero h1{max-width:16ch;margin:10px 0 14px}.compass-hero p{max-width:62ch;color:#D8DEEB}.compass-focus{font:650 clamp(1.05rem,2vw,1.35rem)/1.45 var(--font-display);padding-left:14px;border-left:3px solid #FFB067}.compass-grid{display:grid;gap:16px}.recommendation{display:grid;grid-template-columns:36px 1fr;gap:12px;padding:15px 0;border-top:1px solid var(--line)}.recommendation:first-of-type{border-top:0}.recommendation-mark{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--blue);font:700 .72rem var(--font-mono)}.recommendation p{margin:3px 0 0;color:var(--muted);font-size:.82rem}.course-grid{display:grid;gap:10px}.course{padding:16px;border-radius:12px;background:var(--paper-2);border-left:4px solid var(--blue)}.course b{display:block;margin:4px 0}.pulse{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}.pulse div{background:var(--paper);padding:15px}.pulse strong{display:block;font:650 1.7rem/1 var(--font-display);margin-top:5px}.quiet-details{margin-top:2px}.quiet-details summary{cursor:pointer;color:var(--muted);font-size:.82rem}.today-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}@media (min-width:1000px){.compass-grid{grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr)}}@media (max-width:700px){.pulse{grid-template-columns:repeat(2,1fr)}.compass-hero{border-radius:18px}.today-actions .btn{flex:1 1 100%}}
+.compass{display:grid;gap:18px}.compass-hero{position:relative;overflow:hidden;padding:clamp(26px,4vw,54px);border-radius:var(--r-lg);background:linear-gradient(145deg,#171E31,#202B49 62%,#443C84);color:#fff;box-shadow:0 24px 60px rgba(20,28,52,.22)}.compass-hero::after{content:'';position:absolute;width:340px;height:340px;border-radius:50%;right:-150px;top:-180px;border:70px solid rgba(255,255,255,.05)}.compass-hero .eyebrow,.compass-hero .mono{color:#C9C6FF}.compass-hero h1{max-width:16ch;margin:10px 0 14px}.compass-hero p{max-width:62ch;color:#D8DEEB}.compass-focus{font:650 clamp(1.05rem,2vw,1.35rem)/1.45 var(--font-display);padding-left:14px;border-left:3px solid #FFB067}.compass-grid{display:grid;gap:16px}.recommendation{display:grid;grid-template-columns:36px 1fr;gap:12px;padding:15px 0;border-top:1px solid var(--line)}.recommendation:first-of-type{border-top:0}.recommendation-mark{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--blue);font:700 .72rem var(--font-mono)}.recommendation p{margin:3px 0 0;color:var(--muted);font-size:.82rem}.course-grid{display:grid;gap:10px}.course{padding:16px;border-radius:12px;background:var(--paper-2);border-left:4px solid var(--blue)}.course b{display:block;margin:4px 0}.pulse{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}.pulse div{background:var(--paper);padding:15px}.pulse strong{display:block;font:650 1.7rem/1 var(--font-display);margin-top:5px}.quiet-details{margin-top:2px}.quiet-details summary{cursor:pointer;color:var(--muted);font-size:.82rem}.today-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}@media (min-width:1000px){.compass-grid{grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr)}}@media (max-width:700px){.pulse{grid-template-columns:repeat(2,1fr)}.compass-hero{border-radius:18px}.today-actions .btn{flex:1 1 100%}}
 .focus-mode .rail{display:none}.focus-mode .shell{display:block}.focus-mode .main{max-width:1100px;margin:auto}.focus-mode .evidence-margin,.focus-mode .syllabus{display:none}.focus-mode .atelier{display:block}.theme-toggle{margin-left:auto}
 .toast{position:fixed;right:22px;bottom:22px;background:var(--rail);color:var(--rail-text);border-left:4px solid var(--ochre);padding:11px 16px;font-size:.82rem;display:none;z-index:99;box-shadow:var(--shadow)}
 @media (min-width:1120px){.atelier{grid-template-columns:220px minmax(0,1fr) 290px}}@media (min-width:760px) and (max-width:1119px){.atelier{grid-template-columns:190px minmax(0,1fr)}.evidence-margin{grid-column:2;position:static;border-left:0;padding-left:0}}
@@ -75,7 +75,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 </head>
 <body>
 <div class="shell">
-  <a class="skip" href="#view">Skip to content</a>
+  <a class="skip" href="#view" onclick="event.preventDefault();var m=document.getElementById('view');m.setAttribute('tabindex','-1');m.focus()">Skip to content</a>
   <aside class="rail"><div class="rail-in">
     <div class="brand">
       <span class="eyebrow">LifeOS · one place</span>
@@ -107,7 +107,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 <script>
 const DATA = __LIFEOS_DATA_JSON__;
 const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
-let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+isoLocal(new Date())) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
+let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', soloSource: '', highlightTask: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+isoLocal(new Date())) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
 if(localStorage.getItem('lifeos_theme') === 'night') document.body.classList.add('night');
 
 function esc(value){
@@ -167,7 +167,7 @@ document.addEventListener('keydown', event => {
     event.preventDefault(); findOpen();
   }
 });
-document.getElementById('week-badge').textContent = DATA.week.week + ' · ' + DATA.week.from + ' → ' + DATA.week.to;
+(function(){ const w = DATA.week, m = String(w.week || '').match(/W([0-9]+)/), f = d => { const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : x.toLocaleDateString('en-GB', {day:'numeric', month:'short'}); }; document.getElementById('week-badge').textContent = (m ? 'W' + m[1] + ' · ' : '') + f(w.from) + ' – ' + f(w.to); })();
 document.getElementById('nav-tasks-count').textContent = DATA.tasks.length;
 document.getElementById('nav-runs-count').textContent = DATA.runs.total_matching;
 document.getElementById('nav-source-count').textContent = DATA.study_engine.source_count;
@@ -193,13 +193,14 @@ function renderLearning(){
       <div class="eyebrow">Study Atelier · Capture → Learn → Recall → Exam → Reflect</div>
       <h1>Make one idea yours today.</h1>
       <p>You do not need a perfect day. Choose one meaningful proof, attempt it without help, then leave the desk knowing exactly what changed.</p>
+      <details class="quiet-details"><summary>How the five-step study loop works</summary>
       <div class="learning-loop">
         <div class="learning-step"><b>01 · CAPTURE</b>Keep the source and its origin</div>
         <div class="learning-step"><b>02 · LEARN</b>Read for one clear outcome</div>
         <div class="learning-step"><b>03 · RECALL</b>Commit before revealing</div>
         <div class="learning-step"><b>04 · EXAM</b>Reproduce under constraints</div>
         <div class="learning-step"><b>05 · REFLECT</b>Name the misconception</div>
-      </div>
+      </div></details>
     </section>
     <div class="atelier">
       <aside class="syllabus">
@@ -214,7 +215,7 @@ function renderLearning(){
         <div class="session-clock" id="session-clock">${mins}:${secs}</div>
         <h2>What will exist when this block ends?</h2>
         <select id="session-topic" class="input">${(l.focus_tasks||[]).map(t=>`<option value="${esc(t.goal)}">${esc(t.goal)}</option>`).join('')}<option value="Independent recall practice">Independent recall practice</option></select>
-        <input id="session-proof" class="input" placeholder="One proof: solved query, derivation, explanation, code or corrected error">
+        <input id="session-proof" class="input" placeholder="One proof: query, code or explanation">
         <div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div>
         <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':'Begin the contract'}</button><button class="btn" onclick="finishStudySession()">Finish with proof</button><button class="btn" onclick="toggleFocus()">Quiet the room</button></div>
       </section>
@@ -283,7 +284,7 @@ function dayPanel(){
   return `<div class="dayp"><h3>${esc(d.weekday)} ${esc(d.date)}</h3>${d.gym_plan ? `<p><b>Gym plan</b> ${esc(d.gym_plan)}</p>` : ''}${li('Classes', d.classes)}${h ? `<p><b>Evening</b> sleep ${esc(h.sleep_h)} h · gym ${esc(h.gym)} · energy ${esc(h.energy)}${h.note ? ' · ' + esc(h.note) : ''}</p>` : '<p class="mono">No evening check-in for this day.</p>'}${li('Hours', d.hours.map(x => x.hours + ' h ' + x.area + (x.note ? ' (' + x.note + ')' : '')))}${li('Tasks due', d.tasks.map(x => x.id + ' ' + x.goal + ' [' + x.status + ']'))}${li('Answers', d.pulse.map(x => x.time + ' ' + x.answer))}</div>`;
 }
 function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); const pct = c.total ? Math.round(c.done * 100 / c.total) : 0; const tier = {none:'Not started. A minimum day is a check-in plus one answer.', minimum:'Minimum day done. That counts.', solid:'Solid day. Anything more is a bonus.', strong:'Strong day. Close the laptop proud.'}[c.tier || 'none']; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><div class="bar mint"><b style="width:${pct}%"></b></div><p class="q" style="margin:4px 0 0"><b>${tier}</b>${todo && c.tier !== 'strong' ? ' Next: ' + esc(todo.label) + '.' : ''}</p><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul><p class="empty">Misses never carry over. Tomorrow starts clean.</p></section>`; }
-function rescueCard(){ const due = (DATA.study_engine || {}).due_count || 0; const c = DATA.scorecard || {}; if(c.tier && c.tier !== 'none') return ''; return `<section class="card rescue"><span class="eyebrow">10-minute rescue</span><h2>${due ? 'Answer the next due question without notes.' : 'Log tonight’s check-in.'}</h2><p class="q">${due ? 'One question, then stop if you must. That is already a day that counts.' : 'Sleep and energy take ten seconds and keep the streak honest.'}</p><button class="chip" onclick="${due ? "setTab('practice')" : "document.getElementById('h-sleep').focus()"}">Start now</button></section>`; }
+function rescueCard(){ const due = (DATA.study_engine || {}).due_count || 0; const c = DATA.scorecard || {}; if(c.tier && c.tier !== 'none') return ''; const go = due ? "setTab('practice')" : "document.getElementById('h-sleep').focus()"; return `<section class="card rescue"><span class="eyebrow">10-minute rescue</span><h2>${due ? 'Answer the next due question without notes.' : 'Log tonight’s check-in.'}</h2><p>${due ? 'One question, then stop if you must. That already makes it a day that counts.' : 'Sleep and energy take ten seconds and keep today’s record honest.'}</p><div><button class="btn primary" onclick="${go}">Start the 10-minute rescue</button></div></section>`; }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
 function setCk(key, val){ state.ck = Object.assign({gym:null, energy:null}, state.ck||{}, {[key]:val}); document.querySelectorAll('[data-ck="' + key + '"]').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
 async function submitPulse(){
@@ -346,7 +347,7 @@ function renderTasks(){
     const pillColor = t.status==='done'?'mint':(t.status==='doing'?'copper':'steel');
     const checks = (t.checklist||[]).map(c => `<li style="justify-content:flex-start"><input type="checkbox" ${c.done?'checked':''} disabled> <span style="${c.done?'text-decoration:line-through;color:var(--dim)':''}">${esc(c.text)}</span></li>`).join('');
     return `
-      <div class="card">
+      <div class="card${state.highlightTask===t.id?' hl':''}" id="task-${esc(t.id)}">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
           <span class="mono">${esc(t.id)}</span>
           <div style="display:flex;gap:6px">
@@ -392,7 +393,8 @@ function renderStudy(){
   const curricula = s.curricula || [];
   const curriculum = curricula[state.selectedCurriculum] || curricula[0];
   const candidate = sources[state.selectedSource];
-  const selected = (candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path)) ? candidate : sources.find(source=>source.path===curriculum?.steps?.[0]?.source_path) || sources[0];
+  const solo = state.soloSource ? sources.find(source=>source.path===state.soloSource) : null;
+  const selected = solo || ((candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path)) ? candidate : sources.find(source=>source.path===curriculum?.steps?.[0]?.source_path) || sources[0]);
   const bank = selected ? (s.banks||[]).find(b=>b.source && b.source.path===selected.path) : null;
   const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${(step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
   return `
@@ -491,7 +493,7 @@ function filterSourceList(value){
 }
 
 function selectCurriculum(index){
-  state.selectedCurriculum = index;
+  state.selectedCurriculum = index; state.soloSource = '';
   const curriculum = (DATA.study_engine.curricula || [])[index];
   const firstPath = curriculum?.steps?.[0]?.source_path;
   const sourceIndex = (DATA.study_engine.sources || []).findIndex(source=>source.path===firstPath);
@@ -501,7 +503,7 @@ function selectCurriculum(index){
 
 function openJourneyStep(sourcePath){
   const sourceIndex = (DATA.study_engine.sources || []).findIndex(source=>source.path===sourcePath);
-  if(sourceIndex >= 0){ state.selectedSource=sourceIndex; render(); }
+  if(sourceIndex >= 0){ state.selectedSource=sourceIndex; state.soloSource=''; render(); }
 }
 
 async function refreshCurriculum(curriculum){

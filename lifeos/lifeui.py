@@ -7,9 +7,9 @@ LIFE_JS = r"""
 function lifeStyle(){
   if(typeof document === 'undefined' || document.getElementById('life-css')) return;
   const st = document.createElement('style'); st.id = 'life-css';
-  st.textContent = `.lf{display:grid;gap:16px}.lf-hero{padding:clamp(20px,3vw,32px);border:1px solid var(--line);border-radius:22px;background:linear-gradient(140deg,color-mix(in srgb,var(--moss) 14%,var(--paper)),var(--paper) 65%);display:grid;gap:14px}
+  st.textContent = `.lf{display:grid;gap:16px}.lf-hero{padding:clamp(20px,3vw,32px);border:1px solid var(--line);border-radius:var(--r-lg);background:linear-gradient(140deg,color-mix(in srgb,var(--moss) 14%,var(--paper)),var(--paper) 65%);display:grid;gap:14px}
 .lf-hero h1{font:750 clamp(1.7rem,4vw,2.6rem)/1.1 var(--font-display);margin:0}.lf-sub{color:var(--muted);font-size:.95rem;display:flex;flex-wrap:wrap;gap:6px 18px}.lf-sub b{color:var(--text)}
-.lf-week{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.lf-week span{flex:1 0 auto;min-width:64px;text-align:center;border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:.74rem;color:var(--mute)}.lf-week span.today{border-color:var(--moss);background:color-mix(in srgb,var(--moss) 14%,transparent);color:var(--text);font-weight:700}
+.lf-week{display:flex;flex-wrap:wrap;gap:6px}.lf-week span{flex:1 0 auto;min-width:64px;text-align:center;border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:.74rem;color:var(--mute)}.lf-week span.today{border-color:var(--moss);background:color-mix(in srgb,var(--moss) 14%,transparent);color:var(--text);font-weight:700}
 .lf-grid{display:grid;gap:16px}@media (min-width:1000px){.lf-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .lf-chips{display:flex;flex-wrap:wrap;gap:8px}.lf-chip{border:1px solid var(--line);border-radius:999px;padding:4px 11px;font:600 .74rem var(--font-mono);color:var(--muted)}
 .lf-meal{display:grid;grid-template-columns:78px minmax(0,1fr);gap:4px 12px;padding:10px 0;border-top:1px solid var(--hair)}.lf-meal:first-of-type{border-top:0}.lf-meal b{font-size:.74rem;color:var(--blue);text-transform:capitalize}.lf-meal small{grid-column:2;color:var(--faint);font:.7rem var(--font-mono)}
@@ -40,7 +40,8 @@ function renderLife(now){
     || '<p class="empty">Add life/week.md: one line per time, e.g. “- 05:00 Wake, water, gym bag”.</p>';
   const nextLine = nextIdx >= 0 ? `<span>Next <b>${esc(slots[nextIdx].time)}</b> ${esc(slots[nextIdx].what)}</span>` : (slots.length ? '<span>Nothing else planned today. Rest counts.</span>' : '');
   const classLine = classToday.length ? `<span>Class today <b>${esc(classToday.join(' · '))}</b></span>` : (nextClass ? `<span>Next class <b>${esc(nextClass.date)}</b> ${esc(nextClass.what)}</span>` : '');
-  const strip = order.map(d => `<span class="${d === dn ? 'today' : ''}">${d} · ${esc(title(gym[d]) || 'rest')}</span>`).join('');
+  const short = x => x.length > 18 ? x.slice(0, 17) + '…' : x;
+  const strip = order.map(d => `<span class="${d === dn ? 'today' : ''}" title="${esc(title(gym[d]) || 'rest')}">${d} · ${esc(short(title(gym[d]) || 'rest'))}</span>`).join('');
   const noteRe = /^(budget|shopping days|main shop|check day|check your)/i, groc = (life.groceries || []).map((g, i) => Object.assign({i}, g));
   const items = groc.filter(g => !noteRe.test(g.item)), notes = groc.filter(g => noteRe.test(g.item));
   const isOn = g => { const v = localStorage.getItem('lifeos_groc_' + g.i + '_' + g.item); return v ? v === '1' : g.done; };
