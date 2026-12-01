@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- New: `lifeos cockpit --serve --allow-host NAME.ts.net` accepts one named Tailscale host (for `tailscale serve`) so the phone can use the cockpit over the private tailnet. Still bound to 127.0.0.1, other names get 403, non-`.ts.net` names are refused. Also logs the Today/Life cockpit, `lifeos pulse` (hourly question, `--ics`, `--answer`) and `life/*.md` plan files added in #166. `tests/test_cockpit.py`.
 - Change: `lifeos cockpit` now opens on one whole-life overview instead of the study desk. It puts active tasks from every lane, long-term targets, weekly health/hours/proofs, Top 3, bets, deadlines and daily logging on the first screen; study and project work remain one click away. The newly exposed `now.md` lists are HTML-escaped. `tests/test_cockpit.py`.
 - New (round 7 item 22): `selfcheck` now validates predictions, experiments, vocabulary and decision records as well as the ledger, tasks, ratings and waiting list; it names bad headers, short rows, dates, kinds and decision front matter without changing the files. `tests/test_selfcheck.py`.
 - Fix (round 7 item 23): `task new` now refuses private command-line text before creating a file, matching the MCP tool; a CLI regression also proves `task close` leaves its task unchanged when the proof contains a secret. `tests/test_cli.py`.
