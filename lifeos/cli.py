@@ -20,7 +20,7 @@ from .labcard import LabRefused
 from .store import append_run_record, new_run_id, read_run_records, utc_now_iso
 from .tasks import list_tasks, new_task
 from .week import build_redteam_pack, draft_weekly_review, render_markdown, week_numbers
-from .cmds_misc import cmd_help_me, cmd_verify_quotes, cmd_study, cmd_lab, cmd_doctor, cmd_vocab, cmd_guard, cmd_sort_csv, cmd_radar, cmd_daily  # noqa: F401  (handlers kept out of cli.py to stay under its size budget)
+from .cmds_misc import cmd_help_me, cmd_verify_quotes, cmd_study, cmd_lab, cmd_doctor, cmd_vocab, cmd_guard, cmd_sort_csv, cmd_radar, cmd_daily, cmd_scorecard  # noqa: F401  (handlers kept out of cli.py to stay under its size budget)
 
 
 
@@ -1013,6 +1013,10 @@ def build_parser():
 
     dly = sub.add_parser("daily", help="today's study pack as a PDF: one page each for class, career and german, taken from learning/lessons/")
     dly.set_defaults(func=cmd_daily)
+
+    scc = sub.add_parser("scorecard", help="six yes/no proofs for one day (pack, questions, lesson test, study hours, gym, sleep) from the plain logs")
+    scc.add_argument("--date", default=None, help="YYYY-MM-DD, default today")
+    scc.set_defaults(func=cmd_scorecard)
 
     srt = sub.add_parser("sort-csv", help="add a spending category to a bank CSV, fully local (Ollama), never in a repo")
     srt.add_argument("file")

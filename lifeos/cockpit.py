@@ -20,7 +20,7 @@ from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
-from . import drill, study
+from . import drill, scorecard, study
 from .drillui import DRILL_JS, NAV_BUTTON
 from .tasks import list_tasks, new_task
 from .week import week_numbers
@@ -341,6 +341,7 @@ def build_cockpit_data(home, week=None, month=None):
         "communications": _load_communications(home),
         "life": load_life(home),
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
+        "scorecard": scorecard.day_card(home, dt.date.today()),
     }
 
 

@@ -1,0 +1,65 @@
+"""lifeos scorecard: six yes/no proofs for one day, read from the plain logs (no new data is written).
+
+Pack served (logs/daily.csv), 3 or more questions answered and a lesson test taken (logs/hourly.jsonl), study hours
+(logs/hours.csv), gym and sleep (logs/health.csv). Each item says what it found, so a zero is explained, not guessed."""
+import json
+from pathlib import Path
+
+from .store import read_csv_rows
+
+NEED_ANSWERS = 3
+YES = {"yes", "y", "true", "1", "done"}
+
+
+def _rows(home, name, iso):
+    return [r for r in read_csv_rows(Path(home) / "logs" / name) if (r.get("date") or "").strip() == iso]
+
+
+def _answers(home, iso):
+    path = Path(home) / "logs" / "hourly.jsonl"
+    out = []
+    if path.is_file():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            try:
+                event = json.loads(raw)
+            except ValueError:
+                continue
+            if event.get("t") == "answered" and str(event.get("at", "")).startswith(iso):
+                out.append(event)
+    return out
+
+
+def _hours(rows):
+    total = 0.0
+    for row in rows:
+        try:
+            total += float((row.get("hours") or "0").strip() or 0)
+        except ValueError:
+            continue
+    return total
+
+
+def day_card(home, day):
+    iso = day.isoformat()
+    answers = _answers(home, iso)
+    right = sum(1 for a in answers if a.get("ok"))
+    lessons = [a for a in answers if str(a.get("qid", "")).startswith("l:")]
+    health = (_rows(home, "health.csv", iso) or [{}])[0]
+    served = _rows(home, "daily.csv", iso)
+    hours = _hours(_rows(home, "hours.csv", iso))
+    gym = (health.get("gym") or "").strip()
+    items = [
+        {"label": "Daily pack served", "done": bool(served), "detail": ", ".join(r.get("track", "") for r in served) or "not made yet (lifeos daily)"},
+        {"label": f"Answered {NEED_ANSWERS} or more questions", "done": len(answers) >= NEED_ANSWERS, "detail": f"{len(answers)} answered, {right} right"},
+        {"label": "Lesson test taken", "done": bool(lessons), "detail": f"{len(lessons)} lesson question(s) answered"},
+        {"label": "Study hours logged", "done": hours > 0, "detail": f"{hours:g} h"},
+        {"label": "Gym", "done": gym.lower() in YES, "detail": gym or "no evening check-in yet"},
+        {"label": "Sleep logged", "done": bool((health.get("sleep_h") or "").strip()), "detail": (health.get("sleep_h") or "").strip() or "no evening check-in yet"},
+    ]
+    return {"date": iso, "done": sum(1 for i in items if i["done"]), "total": len(items), "items": items}
+
+
+def render(card):
+    lines = [f"Scorecard {card['date']}: {card['done']}/{card['total']}"]
+    lines += [f"  [{'x' if i['done'] else ' '}] {i['label']}: {i['detail']}" for i in card["items"]]
+    return "\n".join(lines)
