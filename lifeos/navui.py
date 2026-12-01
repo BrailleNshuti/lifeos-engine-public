@@ -5,35 +5,40 @@ so nothing is lost but the rail stops showing how the engine is built. On a phon
 The module also gives every field an accessible name and keeps unsent text when you switch tabs."""
 
 NAV_HTML = """<div class="grp">Every day</div>
-    <button class="nav on gnav" data-tab="today" data-group="today"><span>Today</span></button>
-    <button class="nav gnav" data-tab="projects" data-group="plan"><span>Plan</span></button>
-    <button class="nav gnav" data-tab="learning" data-group="learn"><span>Learn</span></button>
-    <button class="nav gnav" data-tab="life" data-group="life"><span>Life</span></button>
-    <button class="nav gnav" data-tab="build" data-group="direction"><span>Direction</span></button>
-    <button class="nav gnav" data-tab="reflection" data-group="review"><span>Review</span></button>"""
+    <button class="nav on gnav" data-tab="today" data-group="today"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><span>Today</span></button>
+    <button class="nav gnav" data-tab="projects" data-group="plan"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.5 1.5L7 5M3.5 12l1.5 1.5L7 11M3.5 18l1.5 1.5L7 17"/></svg><span>Plan</span></button>
+    <button class="nav gnav" data-tab="learning" data-group="learn"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C7 4.5 9.5 5 12 7c2.5-2 5-2.5 8-1.5v13c-3-1-5.5-.5-8 1.5-2.5-2-5-2.5-8-1.5z"/><path d="M12 7v13"/></svg><span>Learn</span></button>
+    <button class="nav gnav" data-tab="life" data-group="life"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.4A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Life</span></button>
+    <button class="nav gnav" data-tab="build" data-group="direction"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Direction</span></button>
+    <button class="nav gnav" data-tab="reflection" data-group="review"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 17v-5M12 17V6M17 17v-8"/></svg><span>Review</span></button>"""
 
 NAV_CSS = """
 #find{position:fixed;inset:0;z-index:300;background:rgba(10,12,18,.45);display:flex;align-items:flex-start;justify-content:center;padding:12vh 12px 0}
 .find-card{width:min(560px,100%);background:var(--paper);color:var(--text);border:1px solid var(--line-strong);border-radius:16px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.3)}
 .find-card .input{width:100%;margin-bottom:8px}.find-row{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:44px;align-items:center;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px;color:inherit;font:inherit;cursor:pointer}
-.find-row.on,.find-row:hover{background:var(--blue);color:#fff}.find-row small{opacity:.75;white-space:nowrap}
+.find-row.on,.find-row:hover{background:var(--blue);color:#fff}body.night .find-row.on,body.night .find-row:hover{color:#0A0C12}.find-row small{opacity:.8;white-space:nowrap}.find-top{display:flex;gap:8px;align-items:center;margin-bottom:8px}.find-top .input{margin:0}.find-x{flex:none;min-height:44px;min-width:44px;border:1px solid var(--line-strong);background:transparent;color:var(--text);border-radius:var(--r-s);cursor:pointer;font:600 .72rem var(--font-mono)}
 .skip{position:absolute;left:-999px;top:8px;z-index:200;background:var(--paper);color:var(--text);padding:10px 14px;border-radius:10px;border:1px solid var(--line-strong)}.skip:focus{left:8px}
-.subnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}.subnav .chip{min-height:44px}.subnav .chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}.subnav .chip .mono{margin-left:6px;opacity:.75}
+.subnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}.subnav .chip{min-height:44px}.subnav .chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}.subnav .chip .mono{margin-left:6px;opacity:.75}.subnav .chip.on .mono{color:inherit;opacity:.88}
 #live-badge{min-height:40px}#live-badge.hot{background:var(--blue)!important;color:#fff!important}
 body.night .subnav .chip.on,body.night .dot.done,body.night #live-badge.hot{color:#0A0C12!important}
 .phone-tools{display:none}
+.nav-ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.gnav{justify-content:flex-start!important;gap:10px}
+.hl{outline:3px solid var(--blue);outline-offset:3px;transition:outline-color .3s}
 html,body{max-width:100%;overflow-x:hidden}
 .compass>*,.today-grid>*,.grid>*,.atelier>*,.card,.hero{min-width:0;max-width:100%}
 .dots{flex-wrap:wrap}
 @media (max-width:759px){
 .rail{position:fixed!important;left:0;right:0;bottom:0;top:auto;height:auto!important;width:100vw;padding:4px 4px calc(4px + env(safe-area-inset-bottom))!important;display:flex;z-index:90;overflow:visible!important;box-shadow:0 -6px 24px rgba(0,0,0,.18)}
 .rail .brand,.rail .grp{display:none}.rail-in{display:flex;width:100%;padding:0!important}
-.rail .gnav{flex:1;min-width:0;justify-content:center;text-align:center;border-bottom:3px solid transparent;border-radius:10px;font-size:.7rem;padding:6px 2px;min-height:50px}
+body::before{content:'';position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 54px);background:color-mix(in srgb,var(--desk) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);z-index:95;pointer-events:none}
+.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px));left:12px;right:12px;max-width:none}
+.rail .gnav{flex:1;flex-direction:column;gap:3px;min-width:0;justify-content:center!important;text-align:center;border-bottom:3px solid transparent;border-radius:10px;font-size:.7rem;padding:6px 2px;min-height:50px}
 .rail .gnav.on{border-bottom-color:var(--blue)}
 .main{width:100%!important;max-width:100%!important;padding-bottom:96px!important;padding-top:56px!important}
 .shell{width:100%!important;max-width:100%!important}.rail{width:100%!important}
 .phone-tools{display:flex;gap:8px;position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:10px;z-index:96}.phone-tools .rail-tool{min-height:40px;background:var(--paper);color:var(--text);border:1px solid var(--line-strong);border-radius:99px;padding:6px 12px;font:600 .72rem var(--font-mono)}
 #live-badge{top:calc(env(safe-area-inset-top,0px) + 6px)!important;right:10px!important;left:auto!important;bottom:auto!important;padding:6px 12px!important}
+.rail .nav-ic{width:20px;height:20px}
 .dots{gap:6px}.dot{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important}}
 @media (min-width:760px) and (max-width:919px){.shell{grid-template-columns:200px minmax(0,1fr)!important}.rail{position:sticky;top:0;height:100dvh}}
 """
@@ -46,7 +51,7 @@ function findRun(q){
   const items = [];
   GROUPS.forEach(g => g.tabs.forEach(t => items.push({kind:'page', label:t[1], key:t[0], hint:'page'})));
   if(needle){
-    (se.sources || []).forEach(x => items.push({kind:'source', label:x.title || x.path, key:x.title || x.path, hint:'source · ' + (x.subject || ''), extra:(x.subject || '') + ' ' + (x.path || '')}));
+    (se.sources || []).forEach(x => items.push({kind:'source', label:x.title || x.path, key:x.path || x.title, hint:'source · ' + (x.subject || ''), extra:(x.subject || '') + ' ' + (x.path || '')}));
     (DATA.tasks || []).forEach(t => items.push({kind:'task', label:t.goal || t.id, key:t.id, hint:'task · ' + (t.status || ''), extra:t.id}));
   }
   const score = it => {
@@ -65,29 +70,41 @@ function findClose(){
 }
 function findGo(i){
   const r = findList[i]; if(!r) return; findClose();
-  if(r.kind === 'source'){ state.sourceQuery = r.key; setTab('study'); }
-  else if(r.kind === 'task'){ setTab('projects'); }
-  else setTab(r.key);
+  if(r.kind === 'source'){
+    const se = DATA.study_engine || {}, idx = (se.sources || []).findIndex(x => x.path === r.key);
+    const ci = (se.curricula || []).findIndex(c => (c.steps || []).some(s => s.source_path === r.key));
+    if(idx >= 0){ state.selectedSource = idx; if(ci >= 0) state.selectedCurriculum = ci; state.soloSource = ci >= 0 ? '' : r.key; }
+    setTab('study');
+  } else if(r.kind === 'task'){
+    state.lane = 'all'; state.status = 'all'; state.highlightTask = r.key; setTab('projects');
+    const el = document.getElementById('task-' + r.key);
+    if(el){ el.scrollIntoView({block:'center'}); el.setAttribute('tabindex', '-1'); el.focus({preventScroll:true}); }
+    const t = setTimeout(() => { state.highlightTask = ''; const e = document.getElementById('task-' + r.key); if(e) e.classList.remove('hl'); }, 2500);
+    if(t && t.unref) t.unref();
+  } else setTab(r.key);
 }
 function findPaint(){
   const q = document.getElementById('find-q').value;
   findList = findRun(q); findPick = Math.min(findPick, Math.max(findList.length - 1, 0));
   document.getElementById('find-list').innerHTML = findList.length
-    ? findList.map((r, i) => `<button class="find-row ${i === findPick ? 'on' : ''}" role="option" aria-selected="${i === findPick}" onclick="findGo(${i})"><span>${esc(r.label)}</span><small>${esc(r.hint)}</small></button>`).join('')
+    ? findList.map((r, i) => `<button class="find-row ${i === findPick ? 'on' : ''}" role="option" aria-selected="${i === findPick}" id="find-opt-${i}" onclick="findGo(${i})"><span>${esc(r.label)}</span><small>${esc(r.hint)}</small></button>`).join('')
     : '<p class="empty">Nothing matches. Try a page name, a source title or a task word.</p>';
+  const input = document.getElementById('find-q');
+  if(input){ if(findList.length) input.setAttribute('aria-activedescendant', 'find-opt-' + findPick); else input.removeAttribute('aria-activedescendant'); }
 }
 function findOpen(){
   if(document.getElementById('find')) return;
   findFrom = document.activeElement; findPick = 0;
   const box = document.createElement('div');
   box.id = 'find'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Find');
-  box.innerHTML = '<div class="find-card"><input id="find-q" class="input" placeholder="Find a page, source or task" autocomplete="off" aria-label="Find"><div id="find-list" role="listbox"></div></div>';
+  box.innerHTML = '<div class="find-card"><div class="find-top"><input id="find-q" class="input" placeholder="Find a page, source or task" autocomplete="off" aria-label="Find" role="combobox" aria-expanded="true" aria-controls="find-list" aria-autocomplete="list"><button class="find-x" type="button" aria-label="Close finder" onclick="findClose()">Esc</button></div><div id="find-list" role="listbox"></div></div>';
   box.addEventListener('click', e => { if(e.target === box) findClose(); });
   document.body.appendChild(box);
   const input = document.getElementById('find-q');
   input.addEventListener('input', () => { findPick = 0; findPaint(); });
   input.addEventListener('keydown', e => {
     if(e.key === 'Escape'){ e.preventDefault(); findClose(); }
+    else if(e.key === 'Tab'){ e.preventDefault(); }
     else if(e.key === 'ArrowDown'){ e.preventDefault(); findPick = Math.min(findPick + 1, findList.length - 1); findPaint(); }
     else if(e.key === 'ArrowUp'){ e.preventDefault(); findPick = Math.max(findPick - 1, 0); findPaint(); }
     else if(e.key === 'Enter'){ e.preventDefault(); findGo(findPick); }
