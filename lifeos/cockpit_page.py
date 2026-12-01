@@ -70,6 +70,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 .today-grid{display:grid;gap:16px}@media (min-width:1000px){.today-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}.slot{display:flex;gap:14px;padding:9px 0;border-top:1px solid var(--hair);font-size:.9rem}.slot:first-child{border-top:0}.slot .t{font:600 .8rem var(--font-mono);color:var(--blue);min-width:48px}.slot.next{font-weight:700}
 .gymday{font:700 clamp(1.5rem,3vw,2.2rem)/1.1 var(--font-display);color:var(--moss)}.split{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.split div{border:1px solid var(--line);border-radius:10px;padding:8px 6px;font-size:.74rem;text-align:center}.split div.today{border-color:var(--moss);background:color-mix(in srgb,var(--moss) 10%,transparent)}.split b{display:block;font-size:.66rem;color:var(--mute)}
 .chk{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--hair);font-size:.92rem;cursor:pointer}.chk input{width:20px;height:20px}.chk.done span{text-decoration:line-through;color:var(--faint)}.empty{color:var(--mute);font-size:.86rem;line-height:1.6}
+/*__LIFEOS_POLISH_CSS__*/
 </style>
 </head>
 <body>
@@ -83,19 +84,20 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     </div>
     <div class="grp">Every day</div>
     <button class="nav on" data-tab="today"><span>Today</span><span class="mono">now</span></button>
-    <button class="nav" data-tab="life"><span>Life · body, food, week</span><span class="mono">plan</span></button>
+    <button class="nav" data-tab="life"><span>Life · body, food</span><span class="mono">plan</span></button>
     <button class="nav" data-tab="learning"><span>Study Desk</span><span class="mono">today</span></button>
+    __LIFEOS_RADAR_NAV__
     <details class="more"><summary>More tools</summary>
-    <button class="nav" data-tab="study"><span>Source Library</span><span class="mono" id="nav-source-count"></span></button>
-    <button class="nav" data-tab="practice"><span>Recall Studio</span><span class="mono" id="nav-recall-count"></span></button>
+    <button class="nav" data-tab="study"><span>Sources</span><span class="mono" id="nav-source-count"></span></button>
+    <button class="nav" data-tab="practice"><span>Recall</span><span class="mono" id="nav-recall-count"></span></button>
     __LIFEOS_DRILL_NAV__
-    <button class="nav" data-tab="exam"><span>Exam Forge</span><span class="mono" id="nav-exam-count"></span></button>
-    <button class="nav" data-tab="mastery"><span>Knowledge Map</span><span class="mono" id="nav-mastery"></span></button>
-    <button class="nav" data-tab="build"><span>#build · Project Chamber</span><span class="mono" id="nav-project-count"></span></button>
-    <button class="nav" data-tab="projects"><span>#projects · Tasks</span><span class="mono" id="nav-tasks-count"></span></button>
-    <button class="nav" data-tab="reflection"><span>#reflect · Weekly Loop</span><span class="mono">review</span></button>
-    <button class="nav" data-tab="communications"><span>#reply · Communication Hub</span><span class="mono">draft-first</span></button>
-    <button class="nav" data-tab="system"><span>#system · Reliability</span><span class="mono" id="nav-runs-count"></span></button>
+    <button class="nav" data-tab="exam"><span>Exams</span><span class="mono" id="nav-exam-count"></span></button>
+    <button class="nav" data-tab="mastery"><span>Knowledge map</span><span class="mono" id="nav-mastery"></span></button>
+    <button class="nav" data-tab="build"><span>Build projects</span><span class="mono" id="nav-project-count"></span></button>
+    <button class="nav" data-tab="projects"><span>Tasks</span><span class="mono" id="nav-tasks-count"></span></button>
+    <button class="nav" data-tab="reflection"><span>Weekly review</span><span class="mono">review</span></button>
+    <button class="nav" data-tab="communications"><span>Replies</span><span class="mono">draft-first</span></button>
+    <button class="nav" data-tab="system"><span>System health</span><span class="mono" id="nav-runs-count"></span></button>
     </details>
   </div></aside>
   <main class="main" id="view"></main>
@@ -328,17 +330,6 @@ function renderToday(){
       <details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>
     </div>
   `;
-}
-function toggleGrocery(i){ const k='lifeos_groc_'+i+'_'+((DATA.life.groceries[i]||{}).item||''); localStorage.setItem(k, localStorage.getItem(k)==='1' ? '0' : '1'); render(); }
-function renderLife(){
-  const life = DATA.life || {}, days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], today = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()];
-  const split = days.map(d => `<div class="${d===today?'today':''}"><b>${d}</b>${esc((life.gym||{})[d] || '·')}</div>`).join('');
-  const sched = (life.schedule||[]).map(x => `<div class="slot"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') || '<p class="empty">Add life/week.md: one line per time, e.g. “- 05:00 Wake, water, gym bag”.</p>';
-  const meals = (life.meals||[]).map(m => `<div class="slot"><span class="t" style="min-width:110px">${esc(m.name)}</span><span>${esc(m.detail)}</span></div>`).join('') || '<p class="empty">Add life/meals.md: “- Sunday prep: rice, chicken, lentils”.</p>';
-  const groc = (life.groceries||[]).map((g,i) => { const on = localStorage.getItem('lifeos_groc_'+i+'_'+g.item) ? localStorage.getItem('lifeos_groc_'+i+'_'+g.item)==='1' : g.done; return `<label class="chk ${on?'done':''}"><input type="checkbox" ${on?'checked':''} onchange="toggleGrocery(${i})"><span>${esc(g.item)}</span></label>`; }).join('') || '<p class="empty">Add life/groceries.md: “- [ ] Eggs”.</p>';
-  return `<div class="compass"><section class="card"><span class="eyebrow">Life</span><h2>Body, food and the shape of your day.</h2><p class="mono">These are plain files in your LifeOS home (life/*.md). Edit them in any editor; this page only reads them.</p></section>
-    <div class="today-grid"><section class="card"><span class="eyebrow">Training week</span><div class="split">${split}</div><h3 style="margin-top:14px">Your day</h3>${sched}</section>
-    <div class="grid"><section class="card"><span class="eyebrow">Meals</span>${meals}</section><section class="card"><span class="eyebrow">Groceries</span>${groc}</section></div></div></div>`;
 }
 function renderTasks(){
   const lanes = ['all','personal','study','lab','work'];
@@ -736,10 +727,10 @@ function renderAgents(){
       <h3>Synthetic Offline Prompt Cards</h3>
       <ul class="list">${cards}</ul>
     </div>
-    <div class="card" style="margin-top:16px">
-      <span class="eyebrow">Immutable Execution Kernel Audit (logs/runs.jsonl)</span>
+    <details class="card" style="margin-top:16px">
+      <summary class="eyebrow" style="cursor:pointer">Immutable Execution Kernel Audit (logs/runs.jsonl) · tap to open</summary>
       <ul class="list">${runRows}</ul>
-    </div>
+    </details>
   `;
 }
 

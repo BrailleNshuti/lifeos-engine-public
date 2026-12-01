@@ -125,9 +125,8 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert 'data-tab="life"' in html and "More tools" in html
     assert 'data-tab="learning"' in html and 'data-tab="study"' in html
     assert 'data-tab="practice"' in html and 'data-tab="exam"' in html and 'data-tab="mastery"' in html
-    assert "#projects" in html and "#reflect" in html and "#system" in html
-    assert "#build" in html and "Project Building Chamber" in html
-    assert 'data-tab="communications"' in html and "Communication Hub" in html
+    assert all(f'data-tab="{t}"' in html for t in ("projects", "reflection", "system", "build", "communications"))
+    assert "Project Building Chamber" in html and "Communication Hub" in html
     assert "explicit confirmation" in html and "lifeos_reply_draft_v1" in html
     assert "Learning Journey" in html and "Evidence streak" in html
     assert "/api/study/submit" in html and "/api/study/refresh" in html

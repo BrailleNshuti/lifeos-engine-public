@@ -3,18 +3,40 @@
 Read-only. It shows the four radars from `logs/radar.csv` (see radar.py): newest first, stale items marked, each with its
 source link. A link is only made clickable when it starts with http:// or https://."""
 
-NAV_BUTTON = '<button class="nav" data-tab="radar"><span>Radars · masters, jobs, projects, ideas</span><span class="mono"></span></button>'
+NAV_BUTTON = '<button class="nav" data-tab="radar"><span>Radars · masters, jobs</span><span class="mono">weekly</span></button>'
 
 RADAR_JS = r"""
+function radarStyle(){
+  if(typeof document === 'undefined' || document.getElementById('radar-css')) return;
+  const st = document.createElement('style'); st.id = 'radar-css';
+  st.textContent = `.rd-head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}.rd-tabs{display:flex;gap:8px;flex-wrap:wrap}.rd-tab{border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:999px;padding:8px 14px;font-size:.84rem;cursor:pointer}.rd-tab b{color:var(--text);margin-left:6px}.rd-tab.on{border-color:var(--blue);color:var(--text);background:color-mix(in srgb,var(--blue) 10%,transparent)}
+.rd-find{max-width:320px}.rd-list{display:grid}.rd-row{border-top:1px solid var(--hair);padding:2px 0}.rd-row:first-child{border-top:0}.rd-row summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;cursor:pointer;list-style:none;padding:11px 2px}.rd-row summary::-webkit-details-marker{display:none}.rd-row summary:hover{background:color-mix(in srgb,var(--blue) 5%,transparent)}
+.rd-row .t{font-weight:650;font-size:.92rem}.rd-row .m{display:flex;gap:10px;align-items:center;font:.72rem var(--font-mono);color:var(--faint)}.rd-row .m a{color:var(--blue)}.rd-row p{margin:0 2px 12px;color:var(--muted);font-size:.88rem;line-height:1.6;max-width:80ch}.rd-dot{width:8px;height:8px;border-radius:50%;background:var(--moss);display:inline-block}.rd-dot.stale{background:var(--red)}
+@media (max-width:700px){.rd-row summary{grid-template-columns:1fr}}`;
+  document.head.appendChild(st);
+}
+function radarSet(kind){ state.radarKind = kind; state.radarQuery = ''; render(); }
+function radarFind(v){ state.radarQuery = v; const el = document.getElementById('rd-body'); if(el){ el.innerHTML = radarBody(); } }
+function radarBody(){
+  const groups = DATA.radar || {}, kind = radarKind(), g = groups[kind] || {}, q = (state.radarQuery || '').toLowerCase();
+  const link = u => /^https?:\/\//.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">source</a>` : '';
+  const stale = new Set((g.stale || []).map(r => r.item));
+  const rows = (g.items || []).filter(r => !q || (r.item + ' ' + r.detail).toLowerCase().includes(q))
+    .sort((a, b) => (stale.has(b.item) - stale.has(a.item)) || b.date.localeCompare(a.date));
+  if(!rows.length) return `<p class="empty">${(g.items || []).length ? 'No row matches that search.' : 'Nothing yet. Add one: lifeos radar add ' + esc(kind) + ' ITEM DETAIL LINK'}</p>`;
+  return `<div class="rd-list">${rows.map(r => `<details class="rd-row"><summary><span class="t">${esc(r.item)}</span><span class="m"><span class="rd-dot ${stale.has(r.item) ? 'stale' : ''}" title="${stale.has(r.item) ? 'stale: check it again' : 'fresh'}"></span>${esc(r.date)} ${link(r.link)}</span></summary><p>${esc(r.detail)}</p></details>`).join('')}</div>`;
+}
+function radarKind(){
+  const groups = DATA.radar || {}, names = Object.keys(groups);
+  if(state.radarKind && groups[state.radarKind]) return state.radarKind;
+  return names.find(k => (groups[k].count || 0) > 0) || names[0] || 'masters';
+}
 function renderRadar(){
-  const groups = DATA.radar || {}, link = u => /^https?:\/\//.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">source</a>` : '';
-  const sect = ([kind, g]) => {
-    const stale = new Set((g.stale || []).map(r => r.item)), rows = (g.items || []).slice().sort((a, b) => b.date.localeCompare(a.date));
-    const list = rows.length ? rows.map(r => `<div class="card soft"><span class="pill ${stale.has(r.item) ? 'clay' : 'mint'}">${stale.has(r.item) ? 'stale' : 'fresh'} · ${esc(r.date)}</span>
-      <p><b>${esc(r.item)}</b></p><p>${esc(r.detail)}</p><p class="mono">${link(r.link)}</p></div>`).join('')
-      : `<p class="empty">Nothing yet. Add one: lifeos radar add ${esc(kind)} ITEM DETAIL LINK</p>`;
-    return `<section class="card"><span class="eyebrow">${esc(kind)} · ${g.count || 0} item(s) · ${(g.stale || []).length} stale</span>${list}</section>`;
-  };
-  return `<section class="hero"><span class="eyebrow">Radars</span><h1>Every row has a date and a link.</h1><p>Check the stale ones on Sunday.</p></section>${Object.entries(groups).map(sect).join('')}`;
+  radarStyle();
+  const groups = DATA.radar || {}, kind = radarKind(), staleAll = Object.values(groups).reduce((s, g) => s + (g.stale || []).length, 0);
+  const label = k => k[0].toUpperCase() + k.slice(1);
+  const tabs = Object.entries(groups).map(([k, g]) => `<button class="rd-tab ${k === kind ? 'on' : ''}" onclick="radarSet('${esc(k)}')">${esc(label(k))}<b>${g.count || 0}</b></button>`).join('');
+  return `<section class="hero"><span class="eyebrow">Radars</span><h1>Every row has a date and a link.</h1><p>${staleAll ? staleAll + ' row(s) are stale: check them on Sunday.' : 'Nothing is stale.'} Tap a row for the detail.</p></section>
+    <section class="card"><div class="rd-head"><div class="rd-tabs">${tabs}</div><input class="input rd-find" placeholder="Search this radar" value="${esc(state.radarQuery || '')}" oninput="radarFind(this.value)"></div><div id="rd-body">${radarBody()}</div></section>`;
 }
 """
