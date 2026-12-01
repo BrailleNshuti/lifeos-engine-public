@@ -9,7 +9,7 @@ import sys
 
 from . import __version__
 from . import commandsdoc, dashdata, egress, nextup, ratewalk, selfcheck, sunday, taskclose, waiting
-from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, exam, export, governor, history, hooks, learn, lint, mistakes, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
+from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, exam, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
 from .delegate import run_delegate
 from .notes import post_notes, pre_notes
 from .ask import ADAPTERS, MINIMAL, PROVIDERS, AskError, Blocked, ToolMissing, provider_status, run_ask, run_review
@@ -945,6 +945,11 @@ def build_parser():
     mis_p.add_argument("--count", type=int, default=5)
     mis_p.add_argument("--json", action="store_true")
     mis_p.set_defaults(func=cmd_mistakes)
+    pul_p = sub.add_parser("pulse", help="the question of the hour (07:00-22:00), a phone-calendar file, and one-line answers")
+    pul_p.add_argument("--ics", metavar="FILE", help="write a daily repeating calendar file with one reminder per hour")
+    pul_p.add_argument("--answer", metavar="TEXT", help="log a short answer to logs/pulse.md")
+    pul_p.add_argument("--at", metavar="ISO", help=argparse.SUPPRESS)
+    pul_p.set_defaults(func=pulse.cmd_pulse)
     voc_p = sub.add_parser("vocab", help="your own German words: add, quiz, answer (local only, no model)")
     voc_sub = voc_p.add_subparsers(dest="vocab_action", required=True)
     voc_add = voc_sub.add_parser("add")
