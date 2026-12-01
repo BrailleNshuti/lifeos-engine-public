@@ -9,7 +9,7 @@ import json
 import re
 import secrets
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, urlsplit
 
 from .guard import private_patterns, scan_text
 from .appicon import icon_png, manifest_json
@@ -450,13 +450,16 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             self.wfile.write(body)
 
         def _trusted_host(self):
-            host = (self.headers.get("Host") or "").lower()
-            name = host.rsplit(":", 1)[0].strip("[]")
-            return name in trusted
+            return self._host_name() in trusted
+
+        def _host_name(self):
+            try:
+                return urlsplit("//" + (self.headers.get("Host") or "").strip().lower()).hostname or ""
+            except ValueError:
+                return ""
 
         def _tailnet(self):
-            name = (self.headers.get("Host") or "").lower().rsplit(":", 1)[0].strip("[]")
-            return name not in loopback
+            return self._host_name() not in loopback
 
         def _person_ok(self):
             """Through Tailscale Serve only the configured owner gets in; the proxy adds the verified login header."""
@@ -487,6 +490,14 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_guarded(self, obj):
+            """JSON API output goes through the same privacy guard as the page."""
+            text = json.dumps(obj, ensure_ascii=False)
+            if any(f[1] == "BLOCK" for f in scan_text(text, private_patterns(), allow_mark=False)):
+                self._send_json(503, {"error": "The privacy guard blocked this data. Run: lifeos guard"})
+                return
+            self._send_json(200, obj)
+
         def do_GET(self):
             if not self._trusted_host():
                 self._send_json(403, {"error": "Localhost access required."})
@@ -502,7 +513,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 self._send_json(200, versions(home))
                 return
             if parsed.path == "/api/state":
-                self._send_json(200, build_cockpit_data(home))
+                self._send_guarded(build_cockpit_data(home))
                 return
             if parsed.path == "/manifest.webmanifest" or re.fullmatch(r"/icon-(180|192|512)\.png", parsed.path):
                 body, kind = (manifest_json().encode(), "application/manifest+json") if parsed.path.endswith("webmanifest") else (icon_png(int(parsed.path[6:-4])), "image/png")
@@ -515,14 +526,19 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 return
             if parsed.path == "/api/day":
                 try:
-                    self._send_json(200, day_view(home, (parse_qs(parsed.query).get("date") or [""])[0]))
+                    self._send_guarded(day_view(home, (parse_qs(parsed.query).get("date") or [""])[0]))
                 except ValueError as err:
                     self._send_json(400, {"error": str(err)})
                 return
             if parsed.path != "/":
                 self._send_json(404, {"error": "Not found"})
                 return
-            self._send_html(render_cockpit_html(home, write_nonce=write_nonce).encode("utf-8"))
+            try:
+                page = render_cockpit_html(home, write_nonce=write_nonce)
+            except ValueError:
+                self._send_json(503, {"error": "The privacy guard blocked this page. Run: lifeos guard"})
+                return
+            self._send_html(page.encode("utf-8"))
 
         def do_POST(self):
             if not self._trusted_host() or not self._authorized_write() or not self._person_ok() or not self._has_session():
@@ -540,8 +556,8 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             if length < 0 or length > max_length:
                 self._send_json(413, {"error": "Request too large."})
                 return
-            raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
             try:
+                raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
                 body = json.loads(raw)
                 if not isinstance(body, dict):
                     raise ValueError("JSON object required")
@@ -609,6 +625,9 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     self._send_json(200, drill.new_drill(home, body.get("kind", ""), body.get("subject", "")))
                     return
                 if parsed.path == "/api/drill/grade":
+                    if self._tailnet():
+                        self._send_json(403, {"error": "Python grading runs only on the laptop itself."})
+                        return
                     answers = {str(k)[:8]: str(v)[:4000] for k, v in (body.get("answers") or {}).items()}
                     self._send_json(200, drill.grade(home, body.get("kind", ""), body.get("subject", ""), body.get("seed", 0), answers))
                     return

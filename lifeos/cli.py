@@ -495,7 +495,8 @@ def cmd_cockpit(args):
         print(f"LifeOS Cockpit serving on http://127.0.0.1:{args.port}/#learning", file=sys.stderr)
         owner = getattr(args, "owner", "") or ""
         if hosts and not owner:
-            print("lifeos: warning: --allow-host without --owner lets every device on your tailnet in; add --owner YOUR@LOGIN", file=sys.stderr)
+            print("lifeos: --allow-host needs --owner YOUR@LOGIN, otherwise every device on your tailnet gets in", file=sys.stderr)
+            return 2
         cockpit.serve_cockpit(home, port=args.port, allow_hosts=hosts, owner=owner)
         return 0
     target = cockpit.export_cockpit(home, out_path=args.export)
