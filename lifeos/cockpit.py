@@ -365,9 +365,24 @@ def export_cockpit(home, out_path=None, week=None, month=None):
     return target
 
 
-def make_cockpit_handler(home):
-    """Create a localhost HTTP handler serving the cockpit UI and JSON write endpoints."""
+_TS_HOST = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.ts\.net$")
+
+
+def clean_allow_host(name):
+    """Validate one extra Host name for `tailscale serve`: a lowercase *.ts.net name, nothing else."""
+    host = str(name or "").strip().lower()
+    if not _TS_HOST.match(host) or host == "ts.net":
+        raise ValueError("--allow-host must be a Tailscale name ending in .ts.net, e.g. laptop.tailnet-name.ts.net")
+    return host
+
+
+def make_cockpit_handler(home, allow_hosts=()):
+    """Create a localhost HTTP handler serving the cockpit UI and JSON write endpoints.
+
+    The server still binds only to 127.0.0.1. `allow_hosts` adds named Tailscale hosts that
+    `tailscale serve` forwards, so the phone can reach it over the private tailnet and nowhere else."""
     home = Path(home)
+    trusted = ("127.0.0.1", "localhost", "::1") + tuple(clean_allow_host(h) for h in allow_hosts)
     write_nonce = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -388,7 +403,7 @@ def make_cockpit_handler(home):
         def _trusted_host(self):
             host = (self.headers.get("Host") or "").lower()
             name = host.rsplit(":", 1)[0].strip("[]")
-            return name in ("127.0.0.1", "localhost", "::1")
+            return name in trusted
 
         def _authorized_write(self):
             return secrets.compare_digest(self.headers.get("X-LifeOS-Nonce") or "", write_nonce)
@@ -517,10 +532,10 @@ def make_cockpit_handler(home):
     return Handler
 
 
-def serve_cockpit(home, host="127.0.0.1", port=8765):  # pragma: no cover - interactive server loop
+def serve_cockpit(home, host="127.0.0.1", port=8765, allow_hosts=()):  # pragma: no cover - interactive server loop
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("Refused non-local host: cockpit server binds only to localhost.")
-    server = HTTPServer((host, int(port)), make_cockpit_handler(home))
+    server = HTTPServer((host, int(port)), make_cockpit_handler(home, allow_hosts=allow_hosts))
     try:
         server.serve_forever()
     finally:
