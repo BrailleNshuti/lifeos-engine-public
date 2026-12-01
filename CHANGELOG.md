@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Scorecard: study-bank attempts count as answered questions, only study and german hours count as study, and the latest health row of a date wins in the scorecard, day view and week numbers.
 - Security: `--allow-host` requires `--owner`; `/api/drill/grade` refuses tailnet requests; `/api/state` and `/api/day` run the privacy guard (503 on a hit, as does the front page); non-UTF-8 POST bodies return 400; Host parsing uses `urlsplit`; tasks reject newlines and levels outside L0 to L3.
 - Phone layout: grid items shrink (`min-width:0`), week dots wrap, no sideways scroll; the live clock moves to the top right with a Focus/theme strip at the top left; dark-mode contrast fixes; quote-safe inline handlers; escaped loops fields; toast is announced to screen readers; the project catalogue fold stays open across renders.
 - Projects: the catalogue is folded under the single "Start here" proof, so the page leads with one next step instead of nineteen projects.
