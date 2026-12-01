@@ -7,6 +7,7 @@ import datetime as dt
 from pathlib import Path
 
 from .guard import private_patterns, scan_text
+from .store import store_lock
 
 MAX_ANSWER = 200
 DEFAULT_PULSE = (
@@ -99,9 +100,10 @@ def log_pulse(home, answer, now=None):
     line = f"- {now:%Y-%m-%d %H:%M} | {question} | {text}"
     path = Path(home) / "logs" / "pulse.md"
     path.parent.mkdir(parents=True, exist_ok=True)
-    head = "" if path.exists() else "# Pulse answers\n\n"
-    with path.open("a", encoding="utf-8", newline="\n") as handle:
-        handle.write(head + line + "\n")
+    with store_lock(home):
+        head = "" if path.exists() else "# Pulse answers\n\n"
+        with path.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(head + line + "\n")
     return line
 
 

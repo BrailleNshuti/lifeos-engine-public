@@ -48,11 +48,16 @@ def new_task(home, sentence, today=None, route="Claude Code -> Codex review", le
     base = f"T-{today:%y%m%d}-{slugify(sentence)}"
     folder = Path(home) / "tasks"
     folder.mkdir(exist_ok=True)
-    path, n = folder / f"{base}.md", 2
-    while path.exists():
-        path, n = folder / f"{base}-{n}.md", n + 1
     goal = sentence.rstrip(".")
-    path.write_text(TEMPLATE.format(id=path.stem, goal=goal, route=route, level=level, due=due), encoding="utf-8")
+    n = 1
+    while True:  # exclusive create: two simultaneous tasks can never claim the same file
+        path = folder / (f"{base}.md" if n == 1 else f"{base}-{n}.md")
+        try:
+            with path.open("x", encoding="utf-8") as handle:
+                handle.write(TEMPLATE.format(id=path.stem, goal=goal, route=route, level=level, due=due))
+            break
+        except FileExistsError:
+            n += 1
     return path
 
 

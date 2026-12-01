@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Writes: tasks are created with exclusive create (no overwrite when two start together); pulse answers and drill results append under the store lock.
 - Phone: drill chips, radar tabs, fold headers and card links now have 44 px touch targets.
 - Scorecard: study-bank attempts count as answered questions, only study and german hours count as study, and the latest health row of a date wins in the scorecard, day view and week numbers.
 - Security: `--allow-host` requires `--owner`; `/api/drill/grade` refuses tailnet requests; `/api/state` and `/api/day` run the privacy guard (503 on a hit, as does the front page); non-UTF-8 POST bodies return 400; Host parsing uses `urlsplit`; tasks reject newlines and levels outside L0 to L3.

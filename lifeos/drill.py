@@ -13,6 +13,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from .store import store_lock
+
 KINDS = {"quiz": 5, "test": 8, "midterm": 12, "exam": 20}
 SUBJECTS = ("sql", "python", "mixed")
 PY_TIMEOUT = 5
@@ -214,7 +216,7 @@ def grade(home, kind, subject, seed, answers):
     path.parent.mkdir(parents=True, exist_ok=True)
     line = {"at": dt.datetime.now().isoformat(timespec="minutes"), "kind": kind, "subject": subject, "seed": int(seed),
             "score": score, "total": len(items), "missed": missed}
-    with path.open("a", encoding="utf-8", newline="\n") as handle:
+    with store_lock(home), path.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(line) + "\n")
     return result
 
