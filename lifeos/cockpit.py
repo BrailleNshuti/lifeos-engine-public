@@ -9,9 +9,11 @@ import json
 import re
 import secrets
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .guard import private_patterns, scan_text
+from .appicon import icon_png, manifest_json
+from .dayview import day_view
 from .kaizen import system_health
 from .life import load_life
 from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
@@ -426,6 +428,21 @@ def make_cockpit_handler(home, allow_hosts=()):
             parsed = urlparse(self.path)
             if parsed.path == "/api/state":
                 self._send_json(200, build_cockpit_data(home))
+                return
+            if parsed.path == "/manifest.webmanifest" or re.fullmatch(r"/icon-(180|192|512)\.png", parsed.path):
+                body, kind = (manifest_json().encode(), "application/manifest+json") if parsed.path.endswith("webmanifest") else (icon_png(int(parsed.path[6:-4])), "image/png")
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "max-age=3600")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if parsed.path == "/api/day":
+                try:
+                    self._send_json(200, day_view(home, (parse_qs(parsed.query).get("date") or [""])[0]))
+                except ValueError as err:
+                    self._send_json(400, {"error": str(err)})
                 return
             if parsed.path != "/":
                 self._send_json(404, {"error": "Not found"})
