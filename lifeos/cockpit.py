@@ -20,8 +20,9 @@ from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
-from . import drill, scorecard, study
+from . import drill, radar, scorecard, study
 from .drillui import DRILL_JS, NAV_BUTTON
+from .radarui import NAV_BUTTON as RADAR_NAV, RADAR_JS
 from .tasks import list_tasks, new_task
 from .week import week_numbers
 from .cockpit_page import COCKPIT_HTML_TEMPLATE
@@ -342,6 +343,7 @@ def build_cockpit_data(home, week=None, month=None):
         "life": load_life(home),
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
         "scorecard": scorecard.day_card(home, dt.date.today()),
+        "radar": radar.summary(home, dt.date.today()),
     }
 
 
@@ -355,8 +357,8 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
         kinds = ", ".join(sorted({f[2] for f in blocks}))
         raise ValueError(f"Cockpit export refused by privacy guard ({kinds}).")
     return (COCKPIT_HTML_TEMPLATE
-            .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS)
+            .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON + RADAR_NAV)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + RADAR_JS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
             .replace("__LIFEOS_WRITE_NONCE__", write_nonce))
 
