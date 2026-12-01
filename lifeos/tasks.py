@@ -40,6 +40,10 @@ def new_task(home, sentence, today=None, route="Claude Code -> Codex review", le
     sentence = sentence.strip()
     if not sentence:
         raise ValueError("The task needs one sentence.")
+    if "\n" in sentence or "\r" in sentence:
+        raise ValueError("The task must be one line.")
+    if level not in ("L0", "L1", "L2", "L3"):
+        raise ValueError("Level must be L0, L1, L2 or L3.")
     today = today or dt.date.today()
     base = f"T-{today:%y%m%d}-{slugify(sentence)}"
     folder = Path(home) / "tasks"
