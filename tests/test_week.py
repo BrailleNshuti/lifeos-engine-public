@@ -110,7 +110,7 @@ def test_week_includes_logged_hours_and_health_when_present(home):
     n = week_numbers(home, "2026-W47")
     assert n["hours_by_area"] == {"german": 1.5, "study": 2.5}
     assert n["total_hours"] == 4.0
-    assert n["health"] == {"days": 2, "sleep_avg": 8.0, "gym_days": 1, "energy_avg": 4.5}
+    assert n["health"] == {"days": 2, "dates": ["2026-11-18", "2026-11-19"], "sleep_avg": 8.0, "gym_days": 1, "energy_avg": 4.5}
     md = render_markdown(n)
     assert "- Logged hours: 4.0 h (german 1.5 h, study 2.5 h)" in md
     assert "- Health (2 d): sleep avg 8.0 h, gym 1 d, energy avg 4.5/5" in md
