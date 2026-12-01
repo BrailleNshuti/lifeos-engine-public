@@ -88,6 +88,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     <details class="more"><summary>More tools</summary>
     <button class="nav" data-tab="study"><span>Source Library</span><span class="mono" id="nav-source-count"></span></button>
     <button class="nav" data-tab="practice"><span>Recall Studio</span><span class="mono" id="nav-recall-count"></span></button>
+    __LIFEOS_DRILL_NAV__
     <button class="nav" data-tab="exam"><span>Exam Forge</span><span class="mono" id="nav-exam-count"></span></button>
     <button class="nav" data-tab="mastery"><span>Knowledge Map</span><span class="mono" id="nav-mastery"></span></button>
     <button class="nav" data-tab="build"><span>#build · Project Chamber</span><span class="mono" id="nav-project-count"></span></button>
@@ -927,6 +928,7 @@ function render(){
   else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
   else if(state.tab === 'study') el.innerHTML = renderStudy();
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();
+  else if(state.tab === 'drill') el.innerHTML = renderDrill();
   else if(state.tab === 'exam') el.innerHTML = renderExam();
   else if(state.tab === 'mastery' || state.tab === 'career') el.innerHTML = renderCareer();
   else if(state.tab === 'build') el.innerHTML = renderProjectChamber();
@@ -935,6 +937,7 @@ function render(){
   else if(state.tab === 'communications' || state.tab === 'reply') { el.innerHTML = renderCommunications(); restoreReplyDraft(); }
   else el.innerHTML = renderLearning();
 }
+__LIFEOS_DRILL_JS__
 render();
 </script>
 </body>

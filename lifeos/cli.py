@@ -9,7 +9,7 @@ import sys
 
 from . import __version__
 from . import commandsdoc, dashdata, egress, nextup, ratewalk, selfcheck, sunday, taskclose, waiting
-from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, exam, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
+from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, exam, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
 from .delegate import run_delegate
 from .notes import post_notes, pre_notes
 from .ask import ADAPTERS, MINIMAL, PROVIDERS, AskError, Blocked, ToolMissing, provider_status, run_ask, run_review
@@ -955,6 +955,12 @@ def build_parser():
     pul_p.add_argument("--answer", metavar="TEXT", help="log a short answer to logs/pulse.md")
     pul_p.add_argument("--at", metavar="ISO", help=argparse.SUPPRESS)
     pul_p.set_defaults(func=pulse.cmd_pulse)
+    dri_p = sub.add_parser("drill", help="make a quiz, test, midterm or exam on demand (Python or SQL); grade it in the Cockpit")
+    dri_p.add_argument("kind", choices=sorted(drill.KINDS))
+    dri_p.add_argument("--subject", choices=drill.SUBJECTS, default="mixed")
+    dri_p.add_argument("--seed", type=int, help="same seed, same questions")
+    dri_p.add_argument("--json", action="store_true")
+    dri_p.set_defaults(func=drill.cmd_drill)
     voc_p = sub.add_parser("vocab", help="your own German words: add, quiz, answer (local only, no model)")
     voc_sub = voc_p.add_subparsers(dest="vocab_action", required=True)
     voc_add = voc_sub.add_parser("add")

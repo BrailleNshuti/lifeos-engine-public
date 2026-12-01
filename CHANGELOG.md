@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- `lifeos drill` and a Cockpit Practice lab: quizzes, tests, mid-terms and exams in Python or SQL, made on demand, graded locally, misses logged to `logs/drill.jsonl` and asked first next time.
 - Fix: the side rail ended half way down the page. The earlier `overflow-x:hidden` on the page body switched off its sticky scrolling; the page now uses `overflow-x:clip` and the rail column fills the full height with a sticky inner panel. `tests/test_dayview.py`.
 - New: the cockpit installs as a full-screen app (Add to Home Screen): web manifest, home-screen icon drawn in stdlib (`lifeos/appicon.py`), iPhone safe-area padding and a fix for cards cut off at the right edge. `tests/test_dayview.py`.
 - New: tap a day in "Your week" to see that day: classes, gym plan, evening check-in, hours, hourly answers and tasks due (`lifeos/dayview.py`, `GET /api/day?date=YYYY-MM-DD`, read-only). `tests/test_dayview.py`.

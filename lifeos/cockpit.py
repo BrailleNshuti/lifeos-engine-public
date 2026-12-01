@@ -20,7 +20,8 @@ from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
-from . import study
+from . import drill, study
+from .drillui import DRILL_JS, NAV_BUTTON
 from .tasks import list_tasks, new_task
 from .week import week_numbers
 from .cockpit_page import COCKPIT_HTML_TEMPLATE
@@ -353,6 +354,8 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
         kinds = ", ".join(sorted({f[2] for f in blocks}))
         raise ValueError(f"Cockpit export refused by privacy guard ({kinds}).")
     return (COCKPIT_HTML_TEMPLATE
+            .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
             .replace("__LIFEOS_WRITE_NONCE__", write_nonce))
 
@@ -461,7 +464,7 @@ def make_cockpit_handler(home, allow_hosts=()):
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = -1
-            max_length = 262_144 if parsed.path == "/api/study/note" else 16_384
+            max_length = 262_144 if parsed.path in ("/api/study/note", "/api/drill/grade") else 16_384
             if length < 0 or length > max_length:
                 self._send_json(413, {"error": "Request too large."})
                 return
@@ -529,6 +532,13 @@ def make_cockpit_handler(home, allow_hosts=()):
                         response=body.get("response", ""),
                     )
                     self._send_json(200, {"ok": True, **result})
+                    return
+                if parsed.path == "/api/drill/new":
+                    self._send_json(200, drill.new_drill(home, body.get("kind", ""), body.get("subject", "")))
+                    return
+                if parsed.path == "/api/drill/grade":
+                    answers = {str(k)[:8]: str(v)[:4000] for k, v in (body.get("answers") or {}).items()}
+                    self._send_json(200, drill.grade(home, body.get("kind", ""), body.get("subject", ""), body.get("seed", 0), answers))
                     return
                 if parsed.path == "/api/study/exam":
                     result = study.compose_exam(
