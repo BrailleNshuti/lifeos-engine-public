@@ -3,6 +3,8 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit security over Tailscale: `--owner LOGIN` admits only your Tailscale login (the Serve proxy's verified header), tailnet reads and writes also need the session cookie the page sets (HttpOnly, SameSite=Strict), validation errors now say what is wrong without leaking paths, and the live check polls every 10 s and pauses while the tab is hidden. `--allow-host` without `--owner` prints a warning.
+
 - Cockpit flow: "Moved today" is no longer pre-ticked (the check-in asks for yes or no); the Back button and links now switch tabs, scroll to the top and focus the page title; the hours form offers German by default; the Laws card reads the numbered rules from your own rules.md instead of a fixed list.
 
 - Cockpit fixes from the first student review: the evening check-in keeps what you typed when you tap Yes, No or an energy number; it says what is missing (energy, sleep) before saving; real server errors show as "Not saved: ..." and only a file export gets the export hint; the served cockpit is threaded with a 10 s socket timeout so one half-open phone connection cannot freeze it; the sidebar highlights the tab you are on from the first paint (`aria-current`); the page uses your local date, not UTC, for check-ins; every tap target is at least 44 px on phones.
