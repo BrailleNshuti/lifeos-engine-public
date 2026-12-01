@@ -337,7 +337,7 @@ def cmd_daily(args):
 
 
 def cmd_scorecard(args):
-    """`lifeos scorecard [--date YYYY-MM-DD]` shows the six proofs of one day (default today) from the plain logs."""
+    """`lifeos scorecard [--date YYYY-MM-DD]` shows the five proofs of one day (default today) from the plain logs."""
     import datetime as dt
 
     try:

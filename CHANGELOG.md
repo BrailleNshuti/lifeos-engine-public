@@ -3,6 +3,8 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Today: a "10-minute rescue" card leads the page with one action (answer the next due question without notes) until a minimum day is reached; the scorecard counts only what you do (five proofs; serving the daily pack no longer counts) and shows a minimum, solid or strong day, with "misses never carry over".
+
 - Cockpit security over Tailscale: `--owner LOGIN` admits only your Tailscale login (the Serve proxy's verified header), tailnet reads and writes also need the session cookie the page sets (HttpOnly, SameSite=Strict), validation errors now say what is wrong without leaking paths, and the live check polls every 10 s and pauses while the tab is hidden. `--allow-host` without `--owner` prints a warning.
 
 - Cockpit flow: "Moved today" is no longer pre-ticked (the check-in asks for yes or no); the Back button and links now switch tabs, scroll to the top and focus the page title; the hours form offers German by default; the Laws card reads the numbered rules from your own rules.md instead of a fixed list.
