@@ -35,7 +35,7 @@ function renderRadar(){
   radarStyle();
   const groups = DATA.radar || {}, kind = radarKind(), staleAll = Object.values(groups).reduce((s, g) => s + (g.stale || []).length, 0);
   const label = k => k[0].toUpperCase() + k.slice(1);
-  const tabs = Object.entries(groups).map(([k, g]) => `<button class="rd-tab ${k === kind ? 'on' : ''}" onclick="radarSet('${esc(k)}')">${esc(label(k))}<b>${g.count || 0}</b></button>`).join('');
+  const tabs = Object.entries(groups).map(([k, g]) => `<button class="rd-tab ${k === kind ? 'on' : ''}" onclick="radarSet(${esc(JSON.stringify(k))})">${esc(label(k))}<b>${g.count || 0}</b></button>`).join('');
   return `<section class="hero"><span class="eyebrow">Radars</span><h1>Every row has a date and a link.</h1><p>${staleAll ? staleAll + ' row(s) are stale: check them on Sunday.' : 'Nothing is stale.'} Tap a row for the detail.</p></section>
     <section class="card"><div class="rd-head"><div class="rd-tabs">${tabs}</div><input class="input rd-find" placeholder="Search this radar" value="${esc(state.radarQuery || '')}" oninput="radarFind(this.value)"></div><div id="rd-body">${radarBody()}</div></section>`;
 }
