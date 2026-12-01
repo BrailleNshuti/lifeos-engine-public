@@ -59,6 +59,14 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 @media (min-width:1120px){.atelier{grid-template-columns:220px minmax(0,1fr) 290px}}@media (min-width:760px) and (max-width:1119px){.atelier{grid-template-columns:190px minmax(0,1fr)}.evidence-margin{grid-column:2;position:static;border-left:0;padding-left:0}}
 @media (max-width:759px){.shell{display:block;width:100%;max-width:100vw}.rail{position:relative;height:auto;width:100vw;max-width:100vw;padding:14px 12px 10px;white-space:nowrap;overflow-x:auto}.brand{white-space:normal;padding:0 2px 12px;margin-bottom:9px}.brand b{font-size:1.2rem}.grp{display:none}.nav{display:inline-flex;width:auto;min-width:max-content;padding:9px 10px;border-left:0;border-bottom:2px solid transparent}.nav.on{border-left:0;border-bottom-color:var(--blue)}.nav .mono{display:none}.main{padding:22px 16px;overflow:hidden;width:100vw;max-width:100vw}.hero,.atelier,.work-surface{width:100%;max-width:100%;min-width:0}.hero{padding-top:6px}.hero h1,.hero p{max-width:100%;overflow-wrap:anywhere}.atelier{display:block}.syllabus{border-right:0;padding:0;margin-bottom:14px;min-width:0}.book-spine{white-space:normal;overflow-wrap:anywhere}.evidence-margin{position:static;border-left:0;padding:0;margin-top:14px}.learning-loop,.trust-pipeline,.permission-ladder{grid-template-columns:1fr}.learning-step,.trust-step,.permission-ladder li{border-right:0;border-bottom:1px solid var(--line)}.channel{grid-template-columns:42px minmax(0,1fr)}.channel>.pill{grid-column:2;justify-self:start}h1{font-size:2.45rem;overflow-wrap:anywhere}.paper,.desk-paper{padding:24px 18px;max-width:100%}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}.btn:hover{transform:none}}
+.more{margin-top:14px;border-top:1px solid rgba(255,255,255,.12);padding-top:8px}.more summary{cursor:pointer;padding:9px 11px;font-size:.78rem;color:rgba(247,249,252,.6);list-style:none}.more summary::-webkit-details-marker{display:none}.more[open] summary{color:var(--rail-text)}
+.compass-hero{background:linear-gradient(150deg,#14201C,#1F3B33 58%,#2F6B58)}.compass-hero h1{font-size:clamp(1.9rem,3.6vw,3rem)}.compass-hero .lead{font:600 clamp(1.15rem,2vw,1.55rem)/1.35 var(--font-display);max-width:34ch;margin:16px 0 18px;color:#F1F7F3}
+.week{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.ring{--p:0;width:74px;height:74px;border-radius:50%;background:conic-gradient(var(--moss) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center;flex:none}.ring b{width:58px;height:58px;border-radius:50%;background:var(--paper);display:grid;place-items:center;font:700 1.15rem var(--font-display)}
+.dots{display:flex;gap:9px}.dot{width:38px;height:38px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:.7rem;color:var(--mute)}.dot.done{background:var(--moss);border-color:var(--moss);color:#fff}.dot.today{border-color:var(--blue);color:var(--blue);font-weight:700}.dot.done.today{color:#fff}
+.q{font:650 clamp(1.2rem,2vw,1.6rem)/1.3 var(--font-display)}.row{display:flex;gap:8px;flex-wrap:wrap}.tap{min-width:44px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line-strong);background:var(--paper);color:var(--text);cursor:pointer;font-weight:700}.tap.on{background:var(--blue);border-color:var(--blue);color:#fff}body.night .tap.on{color:#0A0C12}
+.today-grid{display:grid;gap:16px}@media (min-width:1000px){.today-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}.slot{display:flex;gap:14px;padding:9px 0;border-top:1px solid var(--hair);font-size:.9rem}.slot:first-child{border-top:0}.slot .t{font:600 .8rem var(--font-mono);color:var(--blue);min-width:48px}.slot.next{font-weight:700}
+.gymday{font:700 clamp(1.5rem,3vw,2.2rem)/1.1 var(--font-display);color:var(--moss)}.split{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.split div{border:1px solid var(--line);border-radius:10px;padding:8px 6px;font-size:.74rem;text-align:center}.split div.today{border-color:var(--moss);background:color-mix(in srgb,var(--moss) 10%,transparent)}.split b{display:block;font-size:.66rem;color:var(--mute)}
+.chk{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--hair);font-size:.92rem;cursor:pointer}.chk input{width:20px;height:20px}.chk.done span{text-decoration:line-through;color:var(--faint)}.empty{color:var(--mute);font-size:.86rem;line-height:1.6}
 </style>
 </head>
 <body>
@@ -70,21 +78,21 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
       <span class="mono" id="week-badge"></span>
       <div class="rail-tools"><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     </div>
-    <div class="grp">Your life</div>
-    <button class="nav on" data-tab="today"><span>00 · Life Overview</span><span class="mono">now</span></button>
-    <div class="grp">Study Atelier</div>
-    <button class="nav" data-tab="learning"><span>01 · Study Desk</span><span class="mono">today</span></button>
-    <button class="nav" data-tab="study"><span>02 · Source Library</span><span class="mono" id="nav-source-count"></span></button>
-    <button class="nav" data-tab="practice"><span>03 · Recall Studio</span><span class="mono" id="nav-recall-count"></span></button>
-    <button class="nav" data-tab="exam"><span>04 · Exam Forge</span><span class="mono" id="nav-exam-count"></span></button>
-    <button class="nav" data-tab="mastery"><span>05 · Knowledge Map</span><span class="mono" id="nav-mastery"></span></button>
+    <div class="grp">Every day</div>
+    <button class="nav on" data-tab="today"><span>Today</span><span class="mono">now</span></button>
+    <button class="nav" data-tab="life"><span>Life · body, food, week</span><span class="mono">plan</span></button>
+    <button class="nav" data-tab="learning"><span>Study Desk</span><span class="mono">today</span></button>
+    <details class="more"><summary>More tools</summary>
+    <button class="nav" data-tab="study"><span>Source Library</span><span class="mono" id="nav-source-count"></span></button>
+    <button class="nav" data-tab="practice"><span>Recall Studio</span><span class="mono" id="nav-recall-count"></span></button>
+    <button class="nav" data-tab="exam"><span>Exam Forge</span><span class="mono" id="nav-exam-count"></span></button>
+    <button class="nav" data-tab="mastery"><span>Knowledge Map</span><span class="mono" id="nav-mastery"></span></button>
     <button class="nav" data-tab="build"><span>#build · Project Chamber</span><span class="mono" id="nav-project-count"></span></button>
-    <div class="grp">Plan & Reflect</div>
     <button class="nav" data-tab="projects"><span>#projects · Tasks</span><span class="mono" id="nav-tasks-count"></span></button>
     <button class="nav" data-tab="reflection"><span>#reflect · Weekly Loop</span><span class="mono">review</span></button>
     <button class="nav" data-tab="communications"><span>#reply · Communication Hub</span><span class="mono">draft-first</span></button>
-    <div class="grp">System (secondary)</div>
     <button class="nav" data-tab="system"><span>#system · Reliability</span><span class="mono" id="nav-runs-count"></span></button>
+    </details>
   </aside>
   <main class="main" id="view"></main>
 </div>
@@ -120,6 +128,7 @@ async function apiPost(path, payload){
 function setTab(tab){
   state.tab = tab; location.hash = '#' + tab;
   document.querySelectorAll('.nav').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const on = document.querySelector('.more .nav.on'); if(on) document.querySelector('.more').open = true;
   render();
 }
 
@@ -244,41 +253,72 @@ function renderRecall(){ return renderPractice(); }
 function areaOptions(){
   return ((DATA.profile || {}).areas || []).map(a => `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('');
 }
+function isoLocal(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function weekStrip(){
+  const h = (DATA.week.health || {}), dates = h.dates || [], p = DATA.week.from.split('-').map(Number), todayIso = isoLocal(new Date());
+  let cells = '', n = 0;
+  for(let i=0;i<7;i++){ const iso = isoLocal(new Date(p[0], p[1]-1, p[2]+i)), done = dates.includes(iso); if(done) n++; cells += `<div class="dot ${done?'done':''} ${iso===todayIso?'today':''}" title="${iso}">${'MTWTFSS'[i]}</div>`; }
+  return {n, html:`<div class="week"><div class="ring" style="--p:${Math.round(n/7*100)}"><b>${n}/7</b></div><div><div class="dots">${cells}</div><p class="mono" style="margin:8px 0 0">${n ? n + ' evening' + (n===1?'':'s') + ' logged this week. Five of seven is a good week.' : 'No evening logged yet this week. One row today starts it.'}</p></div></div>`};
+}
+function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
+function setCk(key, val){ state.ck = Object.assign({gym:'yes', energy:null}, state.ck||{}, {[key]:val}); render(); }
+async function submitPulse(){
+  const answer = document.getElementById('p-answer').value;
+  const res = await apiPost('/api/log', {action:'pulse', answer});
+  if(res){ toast('Saved. Next question on the hour.'); document.getElementById('p-answer').value=''; }
+}
+async function submitCheckin(){
+  const ck = Object.assign({gym:'yes', energy:null}, state.ck||{});
+  const res = await apiPost('/api/log', {action:'health', sleep:document.getElementById('h-sleep').value, gym:ck.gym, energy:ck.energy, note:document.getElementById('h-note').value});
+  if(res){ toast('Evening logged: ' + res.line); location.reload(); }
+}
 function renderToday(){
-  const w = DATA.week;
-  const pf = DATA.profile || {};
-  const h = w.health || {};
+  const w = DATA.week, pf = DATA.profile || {}, h = w.health || {}, life = DATA.life || {};
   const active = (DATA.tasks || []).filter(t => !['done','archived'].includes(t.status));
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greeting = hour < 5 ? 'Late night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const recommendations = [];
   if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
   if((DATA.now.top3 || []).length) recommendations.push({title:'Move the first weekly priority', detail:DATA.now.top3[0], tab:'projects'});
   else if(active.length) recommendations.push({title:'Advance the next open outcome', detail:active[0].goal, tab:'projects'});
-  if(h.sleep_avg && h.sleep_avg < 7) recommendations.push({title:'Protect tonight’s recovery', detail:`Sleep is averaging ${h.sleep_avg} h. Choose a finish time before adding more work.`, tab:'today'});
-  else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg || 'not logged'}/5.`, tab:'today'});
+  if(h.sleep_avg && h.sleep_avg < 7) recommendations.push({title:'Protect tonight’s recovery', detail:`Sleep is averaging ${h.sleep_avg} h. Choose a finish time before adding more work.`, tab:'life'});
+  else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg || 'not logged'}/5.`, tab:'life'});
   if(recommendations.length < 3) recommendations.push({title:'Create one visible proof', detail:'Log the smallest result that makes today real.', tab:'today'});
-  const recs = recommendations.slice(0,3).map((r,i) => `<div class="recommendation"><span class="recommendation-mark">0${i+1}</span><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Open</button></div></div>`).join('');
+  const recs = recommendations.slice(0,3).map((r,i) => `<div class="recommendation"><span class="recommendation-mark">0${i+1}</span><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Start</button></div></div>`).join('');
+  const wk = weekStrip(), slot = currentSlot(), ck = Object.assign({gym:'yes', energy:null}, state.ck||{});
+  const dayName = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()], gymToday = (life.gym||{})[dayName];
+  const nowHm = new Date().toTimeString().slice(0,5), plan = (life.schedule||[]).filter(x => x.time >= nowHm).slice(0,4);
+  const planHtml = plan.length ? plan.map((x,i) => `<div class="slot ${i===0?'next':''}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') : `<p class="empty">${(life.schedule||[]).length ? 'Nothing else planned today. Rest counts.' : 'Add your day to life/week.md, one line per time, e.g. “- 05:00 Wake, water, gym bag”.'}</p>`;
+  const dls = (DATA.now.deadlines || []).map(x => `<li><span>${esc(x)}</span><span class="pill clay">Deadline</span></li>`).join('');
   const courses = (pf.courses || []).map(course => `<div class="course"><span class="mono">${esc(course.code)}</span><b>${esc(course.title)}</b>${course.focus ? `<span class="mono">Current focus · ${esc(course.focus)}</span>` : ''}</div>`).join('');
   const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
-  const dls = (DATA.now.deadlines || []).map(x => `<li><span>${esc(x)}</span><span class="pill clay">Deadline</span></li>`).join('');
   return `
     <div class="compass">
-      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><p>Your whole life, reduced to what deserves attention now.</p><div class="compass-focus">${esc(pf.focus || 'Choose one result that will make today feel honest.')}</div><div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div></section>
-      <div class="pulse"><div><span class="eyebrow">Focus</span><strong>${w.total_hours || 0} h</strong></div><div><span class="eyebrow">Proofs</span><strong>${w.proofs}</strong></div><div><span class="eyebrow">Sleep</span><strong>${h.sleep_avg || '—'} h</strong></div><div><span class="eyebrow">Movement</span><strong>${h.gym_days || 0} d</strong></div></div>
-      <div class="compass-grid">
+      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div><div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div></section>
+      <section class="card"><span class="eyebrow">Your week</span>${wk.html}</section>
+      <div class="today-grid">
         <section class="card"><span class="eyebrow">Recommended next moves</span><h2>Three useful moves. Not twenty obligations.</h2>${recs}</section>
-        <section class="card"><span class="eyebrow">Your courses</span><h2>Learning runway</h2><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json in your LifeOS home.</p>'}</div><button class="btn" onclick="setTab('learning')">Open Study Atelier</button></section>
+        <div class="grid">
+          <section class="card"><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn primary" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</section>
+          <section class="card"><span class="eyebrow">Today</span>${gymToday ? `<div class="gymday">${esc(gymToday)}</div>` : ''}${planHtml}</section>
+        </div>
       </div>
-      <div class="grid c2">
-        <section class="card"><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><h3>What this season is building</h3><ul class="list">${direction || '<li><span>Add targets to cockpit.json in your LifeOS home.</span></li>'}</ul></section>
-        <section class="card"><span class="eyebrow">Quick capture</span><h3>Leave evidence, then move on</h3><div class="grid c2"><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"></div><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn primary" onclick="submitHours()">Log today’s proof</button></section>
-      </div>
-      <details class="card quiet-details"><summary>Deadlines and health log</summary><div class="grid c2"><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div><div><span class="eyebrow">Daily health check</span><input id="h-sleep" class="input" type="number" step="0.5" placeholder="Sleep hours"><select id="h-gym" class="input"><option value="yes">Moved today: yes</option><option value="no">Moved today: no</option></select><input id="h-energy" class="input" type="number" min="1" max="5" placeholder="Energy 1–5"><button class="btn" onclick="submitHealth()">Save health check</button></div></div></details>
+      <section class="card"><span class="eyebrow">Evening check-in</span><h3>Ten seconds. This is the one that counts.</h3><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></section>
+      <details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>
     </div>
   `;
 }
-
+function toggleGrocery(i){ const k='lifeos_groc_'+i+'_'+((DATA.life.groceries[i]||{}).item||''); localStorage.setItem(k, localStorage.getItem(k)==='1' ? '0' : '1'); render(); }
+function renderLife(){
+  const life = DATA.life || {}, days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], today = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()];
+  const split = days.map(d => `<div class="${d===today?'today':''}"><b>${d}</b>${esc((life.gym||{})[d] || '·')}</div>`).join('');
+  const sched = (life.schedule||[]).map(x => `<div class="slot"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') || '<p class="empty">Add life/week.md: one line per time, e.g. “- 05:00 Wake, water, gym bag”.</p>';
+  const meals = (life.meals||[]).map(m => `<div class="slot"><span class="t" style="min-width:110px">${esc(m.name)}</span><span>${esc(m.detail)}</span></div>`).join('') || '<p class="empty">Add life/meals.md: “- Sunday prep: rice, chicken, lentils”.</p>';
+  const groc = (life.groceries||[]).map((g,i) => { const on = localStorage.getItem('lifeos_groc_'+i+'_'+g.item) ? localStorage.getItem('lifeos_groc_'+i+'_'+g.item)==='1' : g.done; return `<label class="chk ${on?'done':''}"><input type="checkbox" ${on?'checked':''} onchange="toggleGrocery(${i})"><span>${esc(g.item)}</span></label>`; }).join('') || '<p class="empty">Add life/groceries.md: “- [ ] Eggs”.</p>';
+  return `<div class="compass"><section class="card"><span class="eyebrow">Life</span><h2>Body, food and the shape of your day.</h2><p class="mono">These are plain files in your LifeOS home (life/*.md). Edit them in any editor; this page only reads them.</p></section>
+    <div class="today-grid"><section class="card"><span class="eyebrow">Training week</span><div class="split">${split}</div><h3 style="margin-top:14px">Your day</h3>${sched}</section>
+    <div class="grid"><section class="card"><span class="eyebrow">Meals</span>${meals}</section><section class="card"><span class="eyebrow">Groceries</span>${groc}</section></div></div></div>`;
+}
 function renderTasks(){
   const lanes = ['all','personal','study','lab','work'];
   const statuses = ['all','doing','inbox','done'];
@@ -865,6 +905,7 @@ async function submitNewTask(){
 function render(){
   const el = document.getElementById('view');
   if(state.tab === 'today') el.innerHTML = renderToday();
+  else if(state.tab === 'life') el.innerHTML = renderLife();
   else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
   else if(state.tab === 'study') el.innerHTML = renderStudy();
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();

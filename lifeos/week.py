@@ -78,6 +78,7 @@ def _health_summary(health_rows):
             pass
     return {
         "days": len(health_rows),
+        "dates": sorted({(r.get("date") or "").strip() for r in health_rows if (r.get("date") or "").strip()}),
         "sleep_avg": round(sum(sleeps) / len(sleeps), 1) if sleeps else None,
         "gym_days": gym_days,
         "energy_avg": round(sum(energies) / len(energies), 1) if energies else None,
