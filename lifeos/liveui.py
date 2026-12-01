@@ -21,7 +21,7 @@ LIVE_JS = r"""
       if(d.v !== seen){
         if(typing()){ badge.textContent = 'Updated · tap to refresh'; badge.style.background = 'var(--blue)'; badge.style.color = '#fff'; }
         else location.reload();
-      } else { badge.textContent = 'Live'; badge.style.background = 'var(--paper)'; badge.style.color = 'var(--text)'; }
+      } else { badge.textContent = 'Live · ' + new Date().toTimeString().slice(0, 5); badge.style.background = 'var(--paper)'; badge.style.color = 'var(--text)'; }
     }catch(e){ bad += 1; if(bad > 1) badge.textContent = 'Offline · retrying'; }
   }
   tick(); setInterval(tick, 4000);

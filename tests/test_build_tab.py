@@ -49,6 +49,7 @@ def test_live_script_is_wired_once_and_skips_file_exports(demo):
     html = cockpit.render_cockpit_html(demo)
     assert html.count("function liveRefresh") == 1 and "/api/version" in liveui.LIVE_JS and "file:" not in liveui.LIVE_JS
     assert "https?:" in liveui.LIVE_JS
+    assert "'Live · '" in liveui.LIVE_JS  # the badge shows when it last checked
 
 
 def test_version_changes_with_data_and_not_with_time(tmp_path):
