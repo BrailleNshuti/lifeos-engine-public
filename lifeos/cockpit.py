@@ -25,7 +25,7 @@ from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
 from .liveui import LIVE_JS
-from .livever import data_version
+from .livever import versions
 from .polishui import POLISH_CSS
 from .radarui import NAV_BUTTON as RADAR_NAV, RADAR_JS
 from .tasks import list_tasks, new_task
@@ -442,7 +442,7 @@ def make_cockpit_handler(home, allow_hosts=()):
                 return
             parsed = urlparse(self.path)
             if parsed.path == "/api/version":
-                self._send_json(200, {"v": data_version(home)})
+                self._send_json(200, versions(home))
                 return
             if parsed.path == "/api/state":
                 self._send_json(200, build_cockpit_data(home))
