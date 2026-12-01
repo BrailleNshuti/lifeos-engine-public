@@ -41,10 +41,10 @@ export async function handle(request, env, doFetch = fetch) {
   let update;
   try { update = await request.json(); } catch { return new Response("ok"); }
   const message = update && update.message;
-  if (!message || String((message.chat || {}).id) !== String(env.TELEGRAM_CHAT_ID) || typeof message.text !== "string") {
-    return new Response("ok");
-  }
-  const text = message.text.trim().slice(0, MAX_TEXT);
+  if (!message || String((message.chat || {}).id) !== String(env.TELEGRAM_CHAT_ID)) return new Response("ok");
+  const media = message.voice || message.audio || message.video_note;  // never forward the file, only a marker
+  if (typeof message.text !== "string" && !media) return new Response("ok");
+  const text = media ? "/voice" : message.text.trim().slice(0, MAX_TEXT);
   if (!text) return new Response("ok");
   const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
   return new Response(ok ? "ok" : "forward failed", { status: ok ? 200 : 502 });

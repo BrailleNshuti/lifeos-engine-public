@@ -30,4 +30,12 @@ assert.equal(calls[0].init.headers.Authorization, "Bearer tok");
 assert.deepEqual(JSON.parse(calls[0].init.body), { event_type: "telegram-tick" });
 assert.equal(await tick(env, async () => ({ ok: false })), false);
 assert.equal(await tick({ ...env, GH_TOKEN: "" }, fakeFetch), false, "no token, no call");
+// Voice notes, audio and video notes cannot be read: forward a marker so the bot can say so, never the file.
+calls.length = 0;
+const voice = await handle(post({ update_id: 9, message: { chat: { id: 42 }, voice: { duration: 3, file_id: "x" } } }), env, fakeFetch);
+assert.equal(voice.status, 200);
+assert.deepEqual(JSON.parse(calls[0].init.body), { event_type: "telegram-update", client_payload: { text: "/voice", update_id: 9 } });
+calls.length = 0;
+await handle(post({ update_id: 10, message: { chat: { id: 99 }, voice: { duration: 3 } } }), env, fakeFetch);
+assert.equal(calls.length, 0, "a stranger's voice note is ignored");
 console.log("worker ok");

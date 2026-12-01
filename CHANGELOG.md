@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Telegram bot: `/score` (results by topic), `/weak` (open mistakes with the answer), `/notes`, `next <topic>`; a question with no open quiz question gets a hint instead of "Noted."; voice, audio and video notes are forwarded as a marker (never the file) and answered with "please type". Update the Cloudflare Worker code to get the voice marker.
 - Telegram Worker: Cloudflare Cron Trigger starts the hourly check-in (`telegram-tick`), because GitHub's own schedule can skip runs; Live replies guide rewritten step by step.
 - `lifeos telegram reply` and a Cloudflare Worker (`integrations/telegram-worker.js`): replies in about a minute; commands `next`, `/plan`, `/summary`; the hourly job no longer fails when a webhook is set.
 - `lifeos telegram tick`: hourly question over Telegram, graded replies with corrections, morning plan, top three and an evening summary; everything logged to `logs/hourly.jsonl`. Setup guide in `docs/TELEGRAM.md`.
