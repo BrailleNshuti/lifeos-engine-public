@@ -98,8 +98,8 @@ def _pending(events):
     return pending
 
 
-def _next_question(home, events):
-    bank = load_bank(home)
+def _next_question(home, events, topic=None):
+    bank = [q for q in load_bank(home) if topic in (None, q["topic"])]
     last, count = {}, {}
     for e in events:
         if e["t"] == "answered":
@@ -121,6 +121,10 @@ def _handle_reply(home, api, text, now):
         return
     if len(text) > MAX_ANSWER or scan_text(text, private_patterns(), allow_mark=False):
         api.send("Not saved: that looks too long or private. Send a short answer.")
+        return
+    if not pending and text.endswith("?"):
+        api.send("I am a quiz and log bot, not a chat. Send `next` for a question, /weak or /score for your results, "
+                 "/notes for what I saved today, or /help.")
         return
     if not pending:
         _add(home, {"t": "note", "at": now.isoformat(timespec="minutes"), "text": text})
@@ -219,7 +223,46 @@ def tick(home, api, chat_id, now):
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
 
 
-HELP = "Commands: next (a question now), /plan (today), /summary (so far today). Otherwise just answer the open question."
+HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /weak (what to repeat), "
+        "/notes (saved today), /plan, /summary. Answer the open question in a few words, or type a short note. "
+        "Voice notes are not read yet: please type.")
+
+
+def _answers(home):
+    return [e for e in read_events(home) if e["t"] == "answered"]
+
+
+def _score_text(home):
+    answered = _answers(home)
+    if not answered:
+        return "No answers yet. Send `next` to start."
+    by_topic = {}
+    for e in answered:
+        right, total = by_topic.get(e["topic"], (0, 0))
+        by_topic[e["topic"]] = (right + e["ok"], total + 1)
+    right = sum(e["ok"] for e in answered)
+    lines = [f"All time: {right}/{len(answered)} right ({round(100 * right / len(answered))}%)."]
+    for topic, (r, n) in sorted(by_topic.items(), key=lambda kv: kv[1][0] / kv[1][1]):
+        lines.append(f"{topic}: {r}/{n} ({round(100 * r / n)}%)")
+    lines.append("Weakest first. /weak lists what to repeat.")
+    return "\n".join(lines)
+
+
+def _weak_text(home):
+    last = {}
+    for e in _answers(home):
+        last[e["qid"]] = e["ok"]
+    wrong = [find_question(home, qid) for qid, ok in last.items() if not ok]
+    wrong = [q for q in wrong if q][:5]
+    if not wrong:
+        return "Nothing weak yet: no open mistakes."
+    return "Repeat these:\n" + "\n".join(f"- ({q['topic']}) {q['question']} -> {q['answers'][0]}" for q in wrong)
+
+
+def _notes_text(home, now):
+    iso = now.date().isoformat()
+    notes = [e["text"] for e in read_events(home) if e["t"] == "note" and e["at"].startswith(iso)]
+    return "Notes today:\n" + "\n".join(f"- {n}" for n in notes[-10:]) if notes else "No notes saved today."
 
 
 def reply(home, api, text, now):
@@ -227,13 +270,25 @@ def reply(home, api, text, now):
     word = " ".join(str(text or "").lower().split())
     if word in ("/start", "/help"):
         api.send(HELP)
-    elif word in ("next", "/next"):
+    elif word in ("/voice", "voice"):
+        api.send("I cannot read voice notes yet. Please type a short answer.")
+    elif word == "/score":
+        api.send(_score_text(home))
+    elif word == "/weak":
+        api.send(_weak_text(home))
+    elif word == "/notes":
+        api.send(_notes_text(home, now))
+    elif word.split(" ")[0] in ("next", "/next"):
+        topic = word.split(" ", 1)[1] if " " in word else None
         events = read_events(home)
         pending = _pending(events)
+        if topic and topic not in {q["topic"] for q in load_bank(home)}:
+            api.send("No topic '" + topic[:30] + "'. Topics: " + ", ".join(sorted({q["topic"] for q in load_bank(home)})))
+            return
         if pending:
             question = find_question(home, pending["qid"])
         else:
-            question = _next_question(home, events)
+            question = _next_question(home, events, topic)
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
         api.send(f"Question ({question['topic']}): {question['question']}")
     elif word == "/plan":
