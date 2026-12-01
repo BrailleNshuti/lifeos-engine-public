@@ -61,3 +61,11 @@ def test_open_full_plan_opens_the_catalogue_fold(demo):
     html = page(demo)
     assert "state.catOpen" in html and "state.recOpen" in html
     assert "function projectFold(title, body, open" in html
+
+
+def test_every_button_like_control_has_a_44px_touch_target(demo):
+    html = page(demo)
+    rule = html.split("@media (pointer:coarse),(max-width:759px){", 1)[1].split("}}", 1)[0]
+    for sel in (".dr-chip", ".rd-tab", ".pj-fold>summary", ".km-row a", ".card a.link", "summary"):
+        assert sel in rule, sel
+    assert "min-height:44px" in rule
