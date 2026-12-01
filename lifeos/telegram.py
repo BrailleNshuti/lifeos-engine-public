@@ -1,0 +1,242 @@
+"""lifeos telegram: an hourly question on your phone, graded answers, morning plans and an evening summary.
+
+`tick` is meant to run every hour (a scheduled job). Each run reads your replies since last time, grades them, sends the
+correction when you were wrong, sends the next question, and on fixed hours the morning plan, the top three and the
+evening summary. Everything is appended to `logs/hourly.jsonl`; replies that look private are refused before saving.
+Only your own chat id is answered. The bot token is read from the environment, never from a file."""
+import datetime as dt
+import json
+import os
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from .dayview import day_view
+from .guard import private_patterns, scan_text
+
+FIRST_HOUR, LAST_HOUR = 7, 21
+MORNING_HOUR, TOP3_HOUR, EVENING_HOUR = 6, 9, 22
+MAX_ANSWER = 200
+BANK = (  # topic | question | accepted answers | explanation
+    ("sql", "Which clause filters groups after GROUP BY?", ("having",), "HAVING filters groups; WHERE filters rows before grouping."),
+    ("sql", "Which join keeps every row of the left table, matched or not?", ("left join", "left outer join"), "LEFT JOIN keeps all left rows and fills NULL where nothing matches."),
+    ("sql", "What does COUNT(*) count that COUNT(column) does not?", ("nulls", "null", "rows with null"), "COUNT(*) counts rows; COUNT(column) skips NULLs."),
+    ("sql", "How do you find rows with no match in another table, with a join?", ("left join where null", "anti join", "left join ... is null"), "LEFT JOIN, then WHERE right.key IS NULL (an anti-join)."),
+    ("python", "What does a list comprehension return?", ("a list", "list"), "A new list built from an expression over an iterable."),
+    ("python", "Which keyword makes a function lazy, producing values one at a time?", ("yield",), "yield turns a function into a generator."),
+    ("python", "What is the result of bool([])?", ("false",), "Empty containers are falsy."),
+    ("python", "Which built-in gives (index, item) pairs when looping?", ("enumerate",), "enumerate(iterable) yields (index, item)."),
+    ("python", "What do you use so a file is always closed, even after an error?", ("with", "with statement", "context manager"), "A with block closes the file on exit, error or not."),
+    ("german", "How do you say 'I would like a coffee, please'?", ("ich möchte einen kaffee, bitte", "ich moechte einen kaffee, bitte", "ich möchte einen kaffee bitte"), "Ich möchte einen Kaffee, bitte. (möchte = would like; Kaffee is masculine: einen.)"),
+    ("german", "What is the article of 'Tisch' (table)?", ("der", "der tisch"), "der Tisch (masculine)."),
+    ("data", "In machine learning, what do we call data the model never saw while training?", ("test set", "test data", "the test set"), "The test set measures how well the model generalises."),
+)
+QUOTES = (
+    "Proof or it didn't happen. Today you made some.", "Small steps every day beat big plans once a month.",
+    "You do not have to feel ready. You have to start.", "What you repeat, you become.",
+    "A wrong answer today is a right answer next week.", "Discipline is remembering what you want.",
+    "One more hour than yesterday is how it is built.",
+)
+
+
+def load_bank(home):
+    """Questions from life/hourly.md (`topic | question | answer; answer | explanation`) plus the built-in set."""
+    items = [{"qid": f"b{i}", "topic": t, "question": q, "answers": list(a), "why": w} for i, (t, q, a, w) in enumerate(BANK)]
+    path = Path(home) / "life" / "hourly.md"
+    if path.is_file():
+        for n, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines()):
+            parts = [p.strip() for p in raw.lstrip("- ").split("|")]
+            if len(parts) == 4 and all(parts):
+                items.append({"qid": f"h{n}", "topic": parts[0], "question": parts[1][:200],
+                              "answers": [a.strip().lower() for a in parts[2].split(";") if a.strip()], "why": parts[3][:300]})
+    return items
+
+
+def find_question(home, qid):
+    return next((q for q in load_bank(home) if q["qid"] == qid), None)
+
+
+def _path(home):
+    return Path(home) / "logs" / "hourly.jsonl"
+
+
+def read_events(home):
+    out = []
+    if _path(home).is_file():
+        for raw in _path(home).read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(raw))
+            except ValueError:
+                continue
+    return out
+
+
+def _add(home, event):
+    _path(home).parent.mkdir(parents=True, exist_ok=True)
+    with _path(home).open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+
+def _norm(text):
+    return " ".join(str(text).lower().strip(" .!?").split())
+
+
+def _is_right(question, answer):
+    given = _norm(answer)
+    return any(given == _norm(a) or (len(_norm(a)) > 3 and _norm(a) in given) for a in question["answers"]) or \
+        any(given == _norm(a) for a in question["answers"])
+
+
+def _pending(events):
+    """The last question asked that has not been answered yet, as its asked-event."""
+    pending = None
+    for e in events:
+        if e["t"] == "asked":
+            pending = e
+        elif e["t"] == "answered" and pending and e["qid"] == pending["qid"]:
+            pending = None
+    return pending
+
+
+def _next_question(home, events):
+    bank = load_bank(home)
+    last, count = {}, {}
+    for e in events:
+        if e["t"] == "answered":
+            last[e["qid"]] = e["ok"]
+        if e["t"] == "asked":
+            count[e["qid"]] = count.get(e["qid"], 0) + 1
+    previous = next((e["qid"] for e in reversed(events) if e["t"] == "asked"), None)
+    wrong = [q for q in bank if last.get(q["qid"]) is False and q["qid"] != previous]
+    if wrong:
+        return wrong[0]
+    return min(bank, key=lambda q: (count.get(q["qid"], 0), bank.index(q)))
+
+
+def _handle_reply(home, api, text, now):
+    events = read_events(home)
+    pending = _pending(events)
+    text = " ".join(str(text or "").split())[:MAX_ANSWER * 2]
+    if not text:
+        return
+    if len(text) > MAX_ANSWER or scan_text(text, private_patterns(), allow_mark=False):
+        api.send("Not saved: that looks too long or private. Send a short answer.")
+        return
+    if not pending:
+        _add(home, {"t": "note", "at": now.isoformat(timespec="minutes"), "text": text})
+        api.send("Noted.")
+        return
+    question = find_question(home, pending["qid"])
+    ok = bool(question) and _is_right(question, text)
+    _add(home, {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"],
+                "answer": text, "ok": ok})
+    if ok:
+        api.send("Right. " + (question["why"] if question else ""))
+    else:
+        api.send(f"Not quite. Correct answer: {question['answers'][0]}. {question['why']}" if question else "Not quite.")
+
+
+def _plan_text(home, now):
+    day = day_view(home, now.date().isoformat())
+    lines = [f"Good morning. {day['weekday']} {day['date']}."]
+    lines.append(f"Gym: {day['gym_plan'] or 'rest or free choice'}.")
+    if day["classes"]:
+        lines.append("Classes: " + "; ".join(day["classes"]))
+    if day["tasks"]:
+        lines.append("Due today: " + "; ".join(t["goal"] or t["id"] for t in day["tasks"][:5]))
+    lines.append("Hard thing first. Questions come hourly from 07:00; answer in a few words.")
+    return "\n".join(lines)
+
+
+def _top3_text(home, now):
+    day = day_view(home, now.date().isoformat())
+    items = [t["goal"] or t["id"] for t in day["tasks"][:3]]
+    items += ["Study block on your hardest subject", "German, 15 minutes", "Gym"][: 3 - len(items)]
+    return "Top 3 for today:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(items, 1))
+
+
+def daily_grade(home, iso):
+    answered = [e for e in read_events(home) if e["t"] == "answered" and e["at"].startswith(iso)]
+    right = sum(e["ok"] for e in answered)
+    return {"asked": len(answered), "right": right, "wrong": [e for e in answered if not e["ok"]],
+            "percent": round(100 * right / len(answered)) if answered else 0}
+
+
+def _evening_text(home, now):
+    iso = now.date().isoformat()
+    g = daily_grade(home, iso)
+    lines = [f"Day summary {iso}: {g['right']}/{g['asked']} right ({g['percent']}%)."]
+    for e in g["wrong"]:
+        q = find_question(home, e["qid"])
+        if q:
+            lines.append(f"Correction: {q['question']} -> {q['answers'][0]}. {q['why']}")
+    day = day_view(home, iso)
+    if day["hours"]:
+        lines.append("Logged: " + ", ".join(f"{h['area']} {h['hours']} h" for h in day["hours"]))
+    lines.append("Quote: " + QUOTES[now.toordinal() % len(QUOTES)])
+    return "\n".join(lines)
+
+
+def _once(home, events, now, kind, make, api):
+    iso = now.date().isoformat()
+    if any(e["t"] == "brief" and e["day"] == iso and e["kind"] == kind for e in events):
+        return
+    api.send(make(home, now))
+    _add(home, {"t": "brief", "day": iso, "kind": kind})
+
+
+def tick(home, api, chat_id, now):
+    """One hourly run. `api` has send(text) and updates(offset) -> list of Telegram updates."""
+    events = read_events(home)
+    offset = max([e["n"] for e in events if e["t"] == "offset"] or [0])
+    for update in api.updates(offset):
+        offset = max(offset, update["update_id"] + 1)
+        message = update.get("message") or {}
+        if (message.get("chat") or {}).get("id") == chat_id:
+            _handle_reply(home, api, message.get("text"), now)
+    _add(home, {"t": "offset", "n": offset})
+    events = read_events(home)
+    iso = now.date().isoformat()
+    if now.hour == MORNING_HOUR:
+        _once(home, events, now, "morning", _plan_text, api)
+    elif now.hour == TOP3_HOUR:
+        _once(home, events, now, "top3", _top3_text, api)
+    elif now.hour == EVENING_HOUR:
+        _once(home, events, now, "evening", _evening_text, api)
+    if FIRST_HOUR <= now.hour <= LAST_HOUR:
+        hour_key = f"{iso}T{now.hour:02d}"
+        if not any(e["t"] == "asked" and e["at"].startswith(hour_key) for e in events):
+            pending = _pending(events)
+            if pending:
+                _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
+                events = read_events(home)
+            question = _next_question(home, events)
+            api.send(f"Question ({question['topic']}): {question['question']}")
+            _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
+
+
+class TelegramApi:  # pragma: no cover - needs the network and a real bot
+    def __init__(self, token, chat_id):
+        self.base, self.chat_id = f"https://api.telegram.org/bot{token}", chat_id
+
+    def _call(self, method, **params):
+        data = urllib.parse.urlencode(params).encode()
+        with urllib.request.urlopen(urllib.request.Request(f"{self.base}/{method}", data=data), timeout=20) as r:
+            return json.loads(r.read())
+
+    def send(self, text):
+        self._call("sendMessage", chat_id=self.chat_id, text=text[:3900])
+
+    def updates(self, offset):
+        return self._call("getUpdates", offset=offset, timeout=0).get("result", [])
+
+
+def cmd_telegram(args):
+    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN", ""), os.environ.get("TELEGRAM_CHAT_ID", "")
+    if not token or not chat.lstrip("-").isdigit():
+        print("error: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the environment (see guides/telegram.md).")
+        return 2
+    now = dt.datetime.fromisoformat(args.at) if args.at else dt.datetime.now(__import__("zoneinfo").ZoneInfo(args.tz)).replace(tzinfo=None)
+    tick(Path(args.home), TelegramApi(token, chat), int(chat), now)
+    print(f"tick done at {now:%Y-%m-%d %H:%M}")
+    return 0
