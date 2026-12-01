@@ -4,12 +4,14 @@ Lessons live in `learning/lessons/<track>/NNN-slug.md` (own words, one page, a `
 The lowest-numbered lesson not yet used comes first; when all were used the oldest repeats. Each day is logged in
 `logs/daily.csv` (it only grows) and asking again the same day returns the same pages."""
 import csv
+import datetime as dt
 from pathlib import Path
 
 from . import minipdf
 
 TRACKS = ("class", "career", "german")
 COLUMNS = ["date", "track", "lesson"]
+INTERVALS = (1, 3, 7, 21)  # days after a lesson was served when its quiz comes back
 
 
 def _log(home):
@@ -85,3 +87,20 @@ def _append(home, new):
         if fresh:
             writer.writeheader()
         writer.writerows(new)
+
+
+def questions(home):
+    """Quiz items of every lesson already served, as bot questions (qid `l:<track>-<lesson>:<n>`), with the day served."""
+    out, seen = [], set()
+    for row in load(home):
+        key = f"{row['track']}-{row['lesson']}"
+        path = Path(home) / "learning" / "lessons" / row["track"] / f"{row['lesson']}.md"
+        if key in seen or not path.is_file():
+            continue
+        seen.add(key)
+        lesson = parse(path.read_text(encoding="utf-8"))
+        for n, (question, answer) in enumerate(lesson["quiz"], 1):
+            answers = [a.strip().lower() for a in answer.split(";") if a.strip()]
+            out.append({"qid": f"l:{key}:{n}", "topic": row["track"], "question": question[:200], "answers": answers,
+                        "why": f"From the lesson: {lesson['title']}", "date": dt.date.fromisoformat(row["date"])})
+    return out
