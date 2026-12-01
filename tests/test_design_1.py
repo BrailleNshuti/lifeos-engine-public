@@ -57,8 +57,8 @@ def test_task_result_clears_filters_and_marks_the_task():
 def test_page_script_parses(demo):
     html = cockpit.render_cockpit_html(demo)
     script = re.findall(r"<script>(.*?)</script>", html, re.S)[-1]
-    p = subprocess.run(["node", "--check", "-"], input=script, capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr[:400]
+    p = subprocess.run(["node", "--check", "-"], input=script.encode("utf-8"), capture_output=True)
+    assert p.returncode == 0, p.stderr.decode('utf-8', 'replace')[:400]
 
 
 # ---------------------------------------------------------------- contrast
