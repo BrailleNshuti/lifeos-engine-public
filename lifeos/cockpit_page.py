@@ -75,6 +75,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 </head>
 <body>
 <div class="shell">
+  <a class="skip" href="#view">Skip to content</a>
   <aside class="rail"><div class="rail-in">
     <div class="brand">
       <span class="eyebrow">LifeOS · one place</span>
@@ -82,10 +83,8 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
       <span class="mono" id="week-badge"></span>
       <div class="rail-tools"><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     </div>
-    <div class="grp">Every day</div>
-    <button class="nav on" data-tab="today"><span>Today</span><span class="mono">now</span></button>
-    <button class="nav" data-tab="life"><span>Life · body, food</span><span class="mono">plan</span></button>
-    <button class="nav" data-tab="learning"><span>Study Desk</span><span class="mono">today</span></button>
+    __LIFEOS_NAV_HTML__
+    <div class="legacy-nav" hidden>
     __LIFEOS_BUILD_NAV__
     __LIFEOS_RADAR_NAV__
     <details class="more"><summary>More tools</summary>
@@ -99,6 +98,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     <button class="nav" data-tab="communications"><span>Replies</span><span class="mono">draft-first</span></button>
     <button class="nav" data-tab="system"><span>System health</span><span class="mono" id="nav-runs-count"></span></button>
     </details>
+    </div>
   </div></aside>
   <main class="main" id="view"></main>
 </div>
@@ -133,8 +133,7 @@ async function apiPost(path, payload){
 
 function showTab(tab){
   state.tab = tab;
-  const on = document.querySelector('.more .nav.on'); if(on) document.querySelector('.more').open = true;
-  render(); window.scrollTo(0, 0);
+    render(); window.scrollTo(0, 0);
   const h = document.querySelector('#view h1'); if(h){ h.setAttribute('tabindex', '-1'); h.focus({preventScroll:true}); }
 }
 function setTab(tab){ location.hash = '#' + tab; showTab(tab); }
@@ -800,7 +799,7 @@ async function submitNewTask(){
 
 function render(){
   const el = document.getElementById('view');
-  document.querySelectorAll('.nav').forEach(b => { const on = b.dataset.tab === state.tab; b.classList.toggle('on', on); if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('.nav').forEach(b => { const on = b.dataset.group ? b.dataset.group === groupOf(state.tab) : b.dataset.tab === state.tab; b.classList.toggle('on', on); if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if(state.tab === 'today') el.innerHTML = renderToday();
   else if(state.tab === 'life') el.innerHTML = renderLife();
   else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
@@ -815,6 +814,7 @@ function render(){
   else if(state.tab === 'reflection' || state.tab === 'loops') el.innerHTML = renderLoops();
   else if(state.tab === 'communications' || state.tab === 'reply') { el.innerHTML = renderCommunications(); restoreReplyDraft(); }
   else el.innerHTML = renderLearning();
+  afterRender(el);
 }
 __LIFEOS_DRILL_JS__
 render();

@@ -117,7 +117,7 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     html = html_path.read_text(encoding="utf-8")
     assert "Braille × LifeOS · cockpit" in html
     assert "LifeOS · one place" in html
-    assert 'class="nav on" data-tab="today"' in html
+    assert 'data-tab="today" data-group="today"' in html
     assert "location.hash.replace('#','') || 'today'" in html
     assert "Daily Compass" in html
     assert "Recommended next moves" in html
