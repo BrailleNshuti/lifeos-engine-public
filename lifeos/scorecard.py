@@ -45,18 +45,20 @@ def day_card(home, day):
     right = sum(1 for a in answers if a.get("ok"))
     lessons = [a for a in answers if str(a.get("qid", "")).startswith("l:")]
     health = (_rows(home, "health.csv", iso) or [{}])[0]
-    served = _rows(home, "daily.csv", iso)
     hours = _hours(_rows(home, "hours.csv", iso))
     gym = (health.get("gym") or "").strip()
     items = [
-        {"label": "Daily pack served", "done": bool(served), "detail": ", ".join(r.get("track", "") for r in served) or "not made yet (lifeos daily)"},
         {"label": f"Answered {NEED_ANSWERS} or more questions", "done": len(answers) >= NEED_ANSWERS, "detail": f"{len(answers)} answered, {right} right"},
         {"label": "Lesson test taken", "done": bool(lessons), "detail": f"{len(lessons)} lesson question(s) answered"},
         {"label": "Study hours logged", "done": hours > 0, "detail": f"{hours:g} h"},
         {"label": "Gym", "done": gym.lower() in YES, "detail": gym or "no evening check-in yet"},
         {"label": "Sleep logged", "done": bool((health.get("sleep_h") or "").strip()), "detail": (health.get("sleep_h") or "").strip() or "no evening check-in yet"},
     ]
-    return {"date": iso, "done": sum(1 for i in items if i["done"]), "total": len(items), "items": items}
+    done = {i["label"]: i["done"] for i in items}
+    checked_in, answered = done["Sleep logged"], len(answers) >= 1
+    solid = checked_in and answered and (done["Gym"] or done["Study hours logged"])
+    tier = "strong" if sum(done.values()) >= 4 else "solid" if solid else "minimum" if checked_in and answered else "none"
+    return {"date": iso, "done": sum(done.values()), "total": len(items), "items": items, "tier": tier}
 
 
 def render(card):

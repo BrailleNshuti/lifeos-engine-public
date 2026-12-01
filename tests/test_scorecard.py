@@ -23,10 +23,10 @@ def _answered(qid, ok, day=DAY):
     return {"t": "answered", "at": f"{day.isoformat()}T10:00", "qid": qid, "topic": "german", "answer": "x", "ok": ok}
 
 
-def test_empty_day_scores_zero_of_six(tmp_path):
+def test_empty_day_scores_zero_of_five(tmp_path):
     card = scorecard.day_card(tmp_path, DAY)
-    assert (card["done"], card["total"]) == (0, 6)
-    assert [i["label"] for i in card["items"]][0] == "Daily pack served"
+    assert (card["done"], card["total"]) == (0, 5)
+    assert "Daily pack served" not in [i["label"] for i in card["items"]] and card["tier"] == "none"
 
 
 def test_each_proof_counts_once_it_is_in_the_logs(tmp_path):
@@ -35,7 +35,7 @@ def test_each_proof_counts_once_it_is_in_the_logs(tmp_path):
     _write(tmp_path, "logs/hours.csv", "date,area,hours,note\n2026-12-02,study,1.5,\n")
     _write(tmp_path, "logs/hourly.jsonl", _events(_answered("b1", True), _answered("b2", False), _answered("l:german-001-greetings:1", True)))
     card = scorecard.day_card(tmp_path, DAY)
-    assert card["done"] == 6
+    assert card["done"] == 5 and card["tier"] == "strong"
     questions = next(i for i in card["items"] if i["label"].startswith("Answered"))
     assert "3 answered, 2 right" in questions["detail"]
 
@@ -54,7 +54,7 @@ def test_gym_no_is_not_done_and_two_answers_are_not_enough(tmp_path):
 
 def test_render_lists_every_item_with_a_mark(tmp_path):
     text = scorecard.render(scorecard.day_card(tmp_path, DAY))
-    assert "0/6" in text and text.count("[ ]") == 6
+    assert "0/5" in text and text.count("[ ]") == 5
 
 
 def test_cli_scorecard_prints_the_day(tmp_path, capsys):
@@ -65,3 +65,17 @@ def test_cli_scorecard_prints_the_day(tmp_path, capsys):
     shutil.copytree(demo, home)
     assert main(["--home", str(home), "scorecard", "--date", "2026-12-02"]) == 0
     assert "Scorecard 2026-12-02" in capsys.readouterr().out
+
+
+def test_minimum_day_is_a_check_in_plus_one_answer(tmp_path):
+    _write(tmp_path, "logs/health.csv", "date,sleep_h,gym,energy_1_5,note\n2026-12-02,6,no,2,\n")
+    assert scorecard.day_card(tmp_path, DAY)["tier"] == "none"
+    _write(tmp_path, "logs/hourly.jsonl", _events(_answered("b1", True)))
+    card = scorecard.day_card(tmp_path, DAY)
+    assert card["tier"] == "minimum" and card["done"] == 1
+
+
+def test_solid_day_adds_movement_or_study_hours(tmp_path):
+    _write(tmp_path, "logs/health.csv", "date,sleep_h,gym,energy_1_5,note\n2026-12-02,7,yes,3,\n")
+    _write(tmp_path, "logs/hourly.jsonl", _events(_answered("b1", True)))
+    assert scorecard.day_card(tmp_path, DAY)["tier"] == "solid"
