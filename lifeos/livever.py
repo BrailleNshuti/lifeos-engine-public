@@ -1,12 +1,13 @@
 """A short version stamp for the live cockpit: changes when a file in the data home or an engine file changes.
 
 It hashes only names, sizes and modification times (never file content), so `/api/version` leaks nothing the page does not
-already show. The page polls it and reloads when it changes (see liveui.py)."""
+already show. The page polls it (see liveui.py): a new engine reloads an idle page, new data only shows a banner. Lock, temp and log files are ignored."""
 import hashlib
 import os
 from pathlib import Path
 
 SKIP = {".git", "node_modules", "__pycache__", ".venv", ".pytest_cache"}
+IGNORED_SUFFIXES = (".lock", ".tmp", ".log", ".pyc")   # the cockpit touches its own lock file every few seconds
 LIMIT = 50000
 
 
@@ -14,6 +15,8 @@ def _stamp(root, hasher, count):
     for base, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP)
         for name in sorted(files):
+            if name.startswith(".") or name.endswith(IGNORED_SUFFIXES):
+                continue
             if count[0] >= LIMIT:
                 return
             path = Path(base) / name
@@ -25,9 +28,14 @@ def _stamp(root, hasher, count):
             count[0] += 1
 
 
+def versions(home):
+    """Three 12-character stamps: `data` (the data home), `code` (the engine package) and `v` (both, kept for older pages)."""
+    data, code, both = hashlib.sha1(), hashlib.sha1(), hashlib.sha1()
+    _stamp(Path(home), data, [0])
+    _stamp(Path(__file__).resolve().parent, code, [0])
+    both.update(data.digest() + code.digest())
+    return {"data": data.hexdigest()[:12], "code": code.hexdigest()[:12], "v": both.hexdigest()[:12]}
+
+
 def data_version(home):
-    """12-character stamp of the data home plus the engine package next to this file."""
-    hasher, count = hashlib.sha1(), [0]
-    _stamp(Path(home), hasher, count)
-    _stamp(Path(__file__).resolve().parent, hasher, count)
-    return hasher.hexdigest()[:12]
+    return versions(home)["v"]
