@@ -32,7 +32,7 @@ def run_life(life=LIFE, local_storage="{}"):
             f"const store={local_storage};const localStorage={{getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{{store[k]=v}}}};"
             f"const state={{}};function render(){{}};const DATA={{life:{json.dumps(life)}}};{lifeui.LIFE_JS}"
             "console.log(renderLife(new Date(2026,11,1,14,0)));")  # Tuesday 1 Dec 2026, 14:00
-    return subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
 
 def test_page_wires_the_life_script_once(demo):
