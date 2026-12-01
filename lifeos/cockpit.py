@@ -44,7 +44,7 @@ def _classify_lane(task_id, goal):
     return "personal"
 
 
-DEFAULT_AREAS = [{"id": "study", "label": "study"}, {"id": "lab", "label": "lab"}, {"id": "work", "label": "work"}]
+DEFAULT_AREAS = [{"id": "german", "label": "german"}, {"id": "study", "label": "study"}, {"id": "lab", "label": "lab"}, {"id": "work", "label": "work"}]
 
 
 def _load_profile(home):
@@ -147,6 +147,23 @@ def _parse_now_sections(home):
         "top3": grab_list("## Top 3"),
         "deadlines": grab_list("## Deadlines"),
     }
+
+
+def _parse_laws(home):
+    """Numbered rules under '## The Code' in the owner's rules.md: title is the first sentence, detail the rest."""
+    try:
+        text = (Path(home) / "rules.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return []
+    m = re.search(r"^## The Code.*?\n(.*?)(?=^## |\Z)", text, flags=re.M | re.S)
+    laws = []
+    for line in (m.group(1).splitlines() if m else []):
+        n = re.match(r"\s*\d+\.\s+(.*\S)", line)
+        if n:
+            split = re.match(r"(.*?[.!?:])(?:\s+(.*))?$", n.group(1), re.S)
+            title, detail = (split.group(1), split.group(2)) if split else (n.group(1), "")
+            laws.append({"title": title.strip(), "detail": (detail or "").strip()})
+    return laws[:20]
 
 
 def _list_study_packs(home):
@@ -333,6 +350,7 @@ def build_cockpit_data(home, week=None, month=None):
     skills = _parse_skills(home)
     return {
         "now": _parse_now_sections(home),
+        "laws": _parse_laws(home),
         "profile": _load_profile(home),
         "week": week_data,
         "kaizen": system_health(home, month=month),
