@@ -7,6 +7,7 @@ Dates are release dates. Newest first.
 - `lifeos daily`: one PDF a day with a one-page lesson each for class, career and german (new standard-library `minipdf` writer handles ä ö ü ß), lesson order and log in `logs/daily.csv`.
 - Telegram bot: quiz items of lessons already served by `lifeos daily` become questions and come back first, 1, 3, 7 and 21 days after the lesson (`l:<track>-<lesson>:<n>` ids; answers may list alternatives with `;`).
 - `lifeos scorecard`: the day's six proofs (pack, questions, lesson test, study hours, gym, sleep), each with what was found; a card on the cockpit Today tab.
+- Cockpit: a Radars tab shows the four radars from `logs/radar.csv` (fresh or stale, date, detail, source link; links only when http or https).
 - Telegram bot: `/score` (results by topic), `/weak` (open mistakes with the answer), `/notes`, `next <topic>`; a question with no open quiz question gets a hint instead of "Noted."; voice, audio and video notes are forwarded as a marker (never the file) and answered with "please type". Update the Cloudflare Worker code to get the voice marker.
 - Telegram Worker: Cloudflare Cron Trigger starts the hourly check-in (`telegram-tick`), because GitHub's own schedule can skip runs; Live replies guide rewritten step by step.
 - `lifeos telegram reply` and a Cloudflare Worker (`integrations/telegram-worker.js`): replies in about a minute; commands `next`, `/plan`, `/summary`; the hourly job no longer fails when a webhook is set.
