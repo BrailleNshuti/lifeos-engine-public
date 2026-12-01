@@ -78,3 +78,28 @@ def test_empty_life_folder_shows_how_to_start_and_does_not_crash():
 
 def test_script_escapes_text():
     assert "esc(" in lifeui.LIFE_JS and "innerHTML" not in lifeui.LIFE_JS
+
+
+def test_rail_has_plain_names_and_radars_one_tap_away(demo):
+    html = cockpit.render_cockpit_html(demo)
+    rail = html[html.index("<aside"):html.index("</aside>")]
+    main, more = rail.split('<details class="more"', 1)
+    assert 'data-tab="radar"' in main and 'data-tab="life"' in main and 'data-tab="today"' in main
+    assert "#build" not in rail and "#reply" not in rail and "#system" not in rail and "Forge" not in rail
+    assert all(f'data-tab="{t}"' in more for t in ("study", "practice", "drill", "exam", "mastery", "build", "projects", "reflection", "communications", "system"))
+
+
+def test_polish_css_is_in_the_page_once(demo):
+    html = cockpit.render_cockpit_html(demo)
+    assert html.count("/* polish */") == 1 and "__LIFEOS" not in html
+
+
+def test_system_audit_trail_is_folded(demo):
+    html = cockpit.render_cockpit_html(demo)
+    i = html.index("Immutable Execution Kernel Audit")
+    assert "<details" in html[i - 200:i + 200]
+
+
+def test_polish_module_is_valid_css_text():
+    from lifeos import polishui
+    assert polishui.POLISH_CSS.count("{") == polishui.POLISH_CSS.count("}") and ":focus-visible" in polishui.POLISH_CSS

@@ -70,6 +70,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 .today-grid{display:grid;gap:16px}@media (min-width:1000px){.today-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}.slot{display:flex;gap:14px;padding:9px 0;border-top:1px solid var(--hair);font-size:.9rem}.slot:first-child{border-top:0}.slot .t{font:600 .8rem var(--font-mono);color:var(--blue);min-width:48px}.slot.next{font-weight:700}
 .gymday{font:700 clamp(1.5rem,3vw,2.2rem)/1.1 var(--font-display);color:var(--moss)}.split{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.split div{border:1px solid var(--line);border-radius:10px;padding:8px 6px;font-size:.74rem;text-align:center}.split div.today{border-color:var(--moss);background:color-mix(in srgb,var(--moss) 10%,transparent)}.split b{display:block;font-size:.66rem;color:var(--mute)}
 .chk{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--hair);font-size:.92rem;cursor:pointer}.chk input{width:20px;height:20px}.chk.done span{text-decoration:line-through;color:var(--faint)}.empty{color:var(--mute);font-size:.86rem;line-height:1.6}
+/*__LIFEOS_POLISH_CSS__*/
 </style>
 </head>
 <body>
@@ -83,19 +84,20 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     </div>
     <div class="grp">Every day</div>
     <button class="nav on" data-tab="today"><span>Today</span><span class="mono">now</span></button>
-    <button class="nav" data-tab="life"><span>Life · body, food, week</span><span class="mono">plan</span></button>
+    <button class="nav" data-tab="life"><span>Life · body, food</span><span class="mono">plan</span></button>
     <button class="nav" data-tab="learning"><span>Study Desk</span><span class="mono">today</span></button>
+    __LIFEOS_RADAR_NAV__
     <details class="more"><summary>More tools</summary>
-    <button class="nav" data-tab="study"><span>Source Library</span><span class="mono" id="nav-source-count"></span></button>
-    <button class="nav" data-tab="practice"><span>Recall Studio</span><span class="mono" id="nav-recall-count"></span></button>
+    <button class="nav" data-tab="study"><span>Sources</span><span class="mono" id="nav-source-count"></span></button>
+    <button class="nav" data-tab="practice"><span>Recall</span><span class="mono" id="nav-recall-count"></span></button>
     __LIFEOS_DRILL_NAV__
-    <button class="nav" data-tab="exam"><span>Exam Forge</span><span class="mono" id="nav-exam-count"></span></button>
-    <button class="nav" data-tab="mastery"><span>Knowledge Map</span><span class="mono" id="nav-mastery"></span></button>
-    <button class="nav" data-tab="build"><span>#build · Project Chamber</span><span class="mono" id="nav-project-count"></span></button>
-    <button class="nav" data-tab="projects"><span>#projects · Tasks</span><span class="mono" id="nav-tasks-count"></span></button>
-    <button class="nav" data-tab="reflection"><span>#reflect · Weekly Loop</span><span class="mono">review</span></button>
-    <button class="nav" data-tab="communications"><span>#reply · Communication Hub</span><span class="mono">draft-first</span></button>
-    <button class="nav" data-tab="system"><span>#system · Reliability</span><span class="mono" id="nav-runs-count"></span></button>
+    <button class="nav" data-tab="exam"><span>Exams</span><span class="mono" id="nav-exam-count"></span></button>
+    <button class="nav" data-tab="mastery"><span>Knowledge map</span><span class="mono" id="nav-mastery"></span></button>
+    <button class="nav" data-tab="build"><span>Build projects</span><span class="mono" id="nav-project-count"></span></button>
+    <button class="nav" data-tab="projects"><span>Tasks</span><span class="mono" id="nav-tasks-count"></span></button>
+    <button class="nav" data-tab="reflection"><span>Weekly review</span><span class="mono">review</span></button>
+    <button class="nav" data-tab="communications"><span>Replies</span><span class="mono">draft-first</span></button>
+    <button class="nav" data-tab="system"><span>System health</span><span class="mono" id="nav-runs-count"></span></button>
     </details>
   </div></aside>
   <main class="main" id="view"></main>
@@ -725,10 +727,10 @@ function renderAgents(){
       <h3>Synthetic Offline Prompt Cards</h3>
       <ul class="list">${cards}</ul>
     </div>
-    <div class="card" style="margin-top:16px">
-      <span class="eyebrow">Immutable Execution Kernel Audit (logs/runs.jsonl)</span>
+    <details class="card" style="margin-top:16px">
+      <summary class="eyebrow" style="cursor:pointer">Immutable Execution Kernel Audit (logs/runs.jsonl) · tap to open</summary>
       <ul class="list">${runRows}</ul>
-    </div>
+    </details>
   `;
 }
 

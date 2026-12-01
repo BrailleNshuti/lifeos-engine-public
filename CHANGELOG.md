@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit design pass: Radars tab shows one radar at a time with count chips, search, stale rows first and tap-to-open detail (`lifeos/radarui.py`); Practice lab uses tap-to-choose chips and says when a page is only an export (`lifeos/drillui.py`); the side rail is regrouped with plain names and Radars next to Today and Life; calmer headline sizes, tighter padding and a visible focus ring on every tab (`lifeos/polishui.py`); the System audit trail is folded. `tests/test_radar_tab.py`, `tests/test_drill_tab.py`, `tests/test_life_tab.py`.
 - Cockpit Life tab redesigned (`lifeos/lifeui.py`): today first (training, next slot, class, meal and protein totals for today), a week strip, the day as a timeline with past slots dimmed, groceries with a progress bar and bought items folded away, and the full week of meals, rules and the shopping plan in folds. `tests/test_life_tab.py`.
 - `lifeos radar`: masters, jobs, projects and ideas radars from one dated file (`logs/radar.csv`), stale items after 30 days, `radar add` with a required link and a privacy check. `tests/test_radar.py`.
 - `lifeos daily`: one PDF a day with a one-page lesson each for class, career and german (new standard-library `minipdf` writer handles ä ö ü ß), lesson order and log in `logs/daily.csv`.
