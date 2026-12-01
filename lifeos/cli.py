@@ -962,7 +962,7 @@ def build_parser():
     dri_p.add_argument("--json", action="store_true")
     dri_p.set_defaults(func=drill.cmd_drill)
     tg_p = sub.add_parser("telegram", help="hourly: read your replies, grade them, send the next question, plans and the evening summary")
-    tg_p.add_argument("action", choices=["tick"])
+    tg_p.add_argument("action", choices=["tick", "reply"], help="reply: handle the message in TELEGRAM_TEXT now (live mode)")
     tg_p.add_argument("--tz", default="Europe/Berlin", help="your time zone (default Europe/Berlin)")
     tg_p.add_argument("--at", metavar="ISO", help=argparse.SUPPRESS)
     tg_p.set_defaults(func=telegram.cmd_telegram)
