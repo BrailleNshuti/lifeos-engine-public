@@ -106,7 +106,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 <script>
 const DATA = __LIFEOS_DATA_JSON__;
 const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
-let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+new Date().toISOString().slice(0,10)) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
+let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+isoLocal(new Date())) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
 if(localStorage.getItem('lifeos_theme') === 'night') document.body.classList.add('night');
 
 function esc(value){
@@ -126,7 +126,7 @@ async function apiPost(path, payload){
     if(!r.ok) throw new Error(d.error || 'Request failed');
     return d;
   } catch(e) {
-    toast('Static export mode (run `lifeos cockpit --serve` to write directly): ' + e.message);
+    toast(location.protocol === 'file:' ? 'Static export mode (run `lifeos cockpit --serve` to write directly): ' + e.message : 'Not saved: ' + e.message);
     return null;
   }
 }
@@ -282,7 +282,7 @@ function dayPanel(){
 }
 function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); const pct = c.total ? Math.round(c.done * 100 / c.total) : 0; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><div class="bar mint"><b style="width:${pct}%"></b></div><p class="q" style="margin:4px 0 0">${todo ? 'Next win: ' + esc(todo.label) + '.' : 'Six of six. Close the laptop proud.'}</p><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul></section>`; }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
-function setCk(key, val){ state.ck = Object.assign({gym:'yes', energy:null}, state.ck||{}, {[key]:val}); render(); }
+function setCk(key, val){ state.ck = Object.assign({gym:'yes', energy:null}, state.ck||{}, {[key]:val}); document.querySelectorAll('[data-ck="' + key + '"]').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
 async function submitPulse(){
   const answer = document.getElementById('p-answer').value;
   const res = await apiPost('/api/log', {action:'pulse', answer});
@@ -290,6 +290,8 @@ async function submitPulse(){
 }
 async function submitCheckin(){
   const ck = Object.assign({gym:'yes', energy:null}, state.ck||{});
+  if(!ck.energy){ toast('Pick your energy, 1 to 5, then save.'); return; }
+  if(document.getElementById('h-sleep').value === ''){ toast('Add your sleep in hours. A rough number is fine, for example 7.'); return; }
   const res = await apiPost('/api/log', {action:'health', sleep:document.getElementById('h-sleep').value, gym:ck.gym, energy:ck.energy, note:document.getElementById('h-note').value});
   if(res){ toast('Evening logged: ' + res.line); location.reload(); }
 }
@@ -326,7 +328,7 @@ function renderToday(){
         </div>
       </div>
       ${scoreCard()}
-      <section class="card"><span class="eyebrow">Evening check-in</span><h3>Ten seconds. This is the one that counts.</h3><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></section>
+      <section class="card"><span class="eyebrow">Evening check-in</span><h3>Ten seconds. This is the one that counts.</h3><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></section>
       <details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>
     </div>
   `;
@@ -668,7 +670,7 @@ function renderLoops(){
 
 function saveCheckin(val){
   state.checkin = val;
-  localStorage.setItem('lifeos_checkin_'+new Date().toISOString().slice(0,10), val);
+  localStorage.setItem('lifeos_checkin_'+isoLocal(new Date()), val);
   toast('Check-in recorded: ' + val);
   render();
 }
@@ -774,7 +776,7 @@ async function finishStudySession(){
 
 function markRecall(index, rating){
   const skill = ((DATA.learning.due_skills || [])[index] || {}).skill || 'skill';
-  const key = 'lifeos_recall_' + new Date().toISOString().slice(0,10);
+  const key = 'lifeos_recall_' + isoLocal(new Date());
   const rows = JSON.parse(localStorage.getItem(key) || '[]');
   rows.push({skill, rating, at:new Date().toISOString()});
   localStorage.setItem(key, JSON.stringify(rows));
@@ -806,6 +808,7 @@ async function submitNewTask(){
 
 function render(){
   const el = document.getElementById('view');
+  document.querySelectorAll('.nav').forEach(b => { const on = b.dataset.tab === state.tab; b.classList.toggle('on', on); if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if(state.tab === 'today') el.innerHTML = renderToday();
   else if(state.tab === 'life') el.innerHTML = renderLife();
   else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();

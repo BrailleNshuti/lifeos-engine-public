@@ -4,7 +4,7 @@ Supports both static single-file HTML export (`lifeos cockpit --export FILE`) an
 (`lifeos cockpit --serve [--port 8765]`) backed by store_lock and the privacy guard.
 """
 import datetime as dt
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import re
 import secrets
@@ -403,6 +403,7 @@ def make_cockpit_handler(home, allow_hosts=()):
     write_nonce = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 10  # a phone that drops off the tailnet mid-request must not hold a connection open
         def log_message(self, fmt, *args):  # pragma: no cover - quiet server logs
             return
 
@@ -577,7 +578,8 @@ def make_cockpit_handler(home, allow_hosts=()):
 def serve_cockpit(home, host="127.0.0.1", port=8765, allow_hosts=()):  # pragma: no cover - interactive server loop
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("Refused non-local host: cockpit server binds only to localhost.")
-    server = HTTPServer((host, int(port)), make_cockpit_handler(home, allow_hosts=allow_hosts))
+    ThreadingHTTPServer.daemon_threads = True
+    server = ThreadingHTTPServer((host, int(port)), make_cockpit_handler(home, allow_hosts=allow_hosts))
     try:
         server.serve_forever()
     finally:
