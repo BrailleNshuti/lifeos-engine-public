@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Learning trust: a mixed quiz of an odd size no longer drops one SQL question and repeats a Python one; the Python grader fails on a missing, extra, malformed or error result instead of passing it; the mastery figure counts each skill up to its target only, so it never passes 100 % or hides a gap behind another skill.
 - Find: Ctrl+K (or the Find button, also on phones) opens one finder for pages, source titles and tasks, with arrow keys, Enter and Escape; focus returns to where you were.
 - Clock: `lifeos/clock.py` gives the cockpit, pulse, log and week one source for today; set `LIFEOS_TZ=Europe/Berlin` to pin the day to Berlin time on a machine that runs in another zone (a bad name, or a machine without a tz database such as plain Windows Python, falls back to local time).
 - Writes: tasks are created with exclusive create (no overwrite when two start together); pulse answers and drill results append under the store lock.

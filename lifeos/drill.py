@@ -11,6 +11,7 @@ import sqlite3
 import subprocess
 import sys
 from collections import Counter
+from itertools import zip_longest
 from pathlib import Path
 
 from .store import store_lock
@@ -146,8 +147,14 @@ def _grade_python(q, answer):
         return False, "Your code did not run to the end."
     if isinstance(got, dict):
         return False, f"Your code failed before the checks ({got.get('fatal')})."
+    if done.returncode != 0 or not isinstance(got, list) or len(got) != len(q["cases"]):
+        return False, "Your code did not return one result for every check."
     for case, want, res in zip(q["cases"], q["expected"], got):
-        if res.get("v") != json.loads(json.dumps(want)):
+        if not isinstance(res, dict) or not ("v" in res or "e" in res):
+            return False, "Your code did not return one result for every check."
+        if "e" in res:
+            return False, f"For input {json.dumps(case)[:80]} your code raised {str(res['e'])[:40]}."
+        if res["v"] != json.loads(json.dumps(want)):
             return False, f"For input {json.dumps(case)[:80]} expected {json.dumps(want)[:60]}."
     return True, ""
 
@@ -170,7 +177,7 @@ def build(kind, subject, seed, weak=()):
         qs.append({"topic": topic, "type": "sql", "prompt": prompt, "solution": solution})
     qs += _python_questions(seed, count - n_sql, weak)
     if subject == "mixed":
-        qs = [q for pair in zip(qs[:n_sql], qs[n_sql:]) for q in pair] + qs[2 * min(n_sql, count - n_sql):]
+        qs = [q for pair in zip_longest(qs[:n_sql], qs[n_sql:]) for q in pair if q is not None]
     for i, q in enumerate(qs, 1):
         q["id"] = f"q{i}"
     return qs

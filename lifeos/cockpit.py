@@ -291,7 +291,8 @@ def _learning_profile(home, tasks, packs, skills, week):
         for path in sorted(exam_dir.glob("exam-*.md"), reverse=True):
             exams.append({"path": path.relative_to(home).as_posix(), "title": path.stem.replace("exam-", "Exam ")})
 
-    level_total = sum(int(s.get("level", 0)) for s in skills)
+    # Per skill, a level above its target does not count twice or hide a gap in another skill.
+    level_total = sum(min(max(0, int(s.get("level", 0))), max(1, int(s.get("target", 0)))) for s in skills)
     target_total = sum(max(1, int(s.get("target", 0))) for s in skills)
     mastery = round(100 * level_total / target_total) if target_total else 0
     hours_by_area = week.get("hours_by_area") or {}
