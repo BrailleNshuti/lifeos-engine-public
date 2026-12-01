@@ -1,0 +1,95 @@
+"""The Projects and Knowledge map tabs of the cockpit: plain script strings kept out of cockpit_page.py (size budget).
+
+Projects shows one "start here" project first, a progress ring you move yourself ("Mark shipped" is stored only in this
+browser) and compact rows that open on demand. Knowledge map shows the skills as short rows with five level steps. Both only
+read `DATA`; every text goes through esc(); no innerHTML is built from data outside esc()."""
+
+NAV_BUTTON = '<button class="nav" data-tab="build"><span>Projects · build proofs</span><span class="mono" id="nav-project-count"></span></button>'
+
+BUILD_JS = r"""
+function buildStyle(){
+  if(typeof document === 'undefined' || document.getElementById('build-css')) return;
+  const st = document.createElement('style'); st.id = 'build-css';
+  st.textContent = `.pj-hero{display:grid;gap:18px;align-items:center}@media(min-width:760px){.pj-hero{grid-template-columns:auto 1fr}}
+.pj-ring{--p:0;width:104px;height:104px;border-radius:50%;background:conic-gradient(var(--moss) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center}.pj-ring b{width:82px;height:82px;border-radius:50%;background:var(--paper);display:grid;place-items:center;font:700 1.35rem var(--font-display)}
+.pj-next{border-left:5px solid var(--blue);display:grid;gap:10px}.pj-next ol{margin:0;padding-left:20px;display:grid;gap:4px;font-size:.9rem}
+.pj-filter{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.pj-row{padding:0;overflow:hidden}.pj-row>summary{list-style:none;cursor:pointer;padding:14px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center}.pj-row>summary::-webkit-details-marker{display:none}
+.pj-row .pj-id{font:700 .72rem var(--font-mono);color:var(--blue)}.pj-row h3{font-size:1rem}.pj-row .pj-meta{grid-column:2/4;display:flex;gap:6px;flex-wrap:wrap}.pj-body{padding:2px 18px 18px;display:grid;gap:10px;border-top:1px solid var(--hair)}.pj-row.done h3{text-decoration:line-through;color:var(--faint)}
+.pj-fold>summary{cursor:pointer;font-weight:650;padding:2px 0}.pj-fold{padding:14px 18px}
+.km-hero{display:grid;gap:6px}.km-row{display:grid;grid-template-columns:minmax(0,1.1fr) auto minmax(0,1.6fr);gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}.km-row:first-child{border-top:0}
+.km-steps{display:flex;gap:4px}.km-steps i{width:18px;height:8px;border-radius:3px;background:var(--line)}.km-steps i.on{background:var(--moss)}.km-steps i.goal{outline:1px dashed var(--blue);outline-offset:1px}
+.km-next{font-size:.84rem;color:var(--mute)}@media(max-width:759px){.km-row{grid-template-columns:1fr}}`;
+  document.head.appendChild(st);
+}
+function shippedSet(){ try{ return new Set(JSON.parse(localStorage.getItem('lifeos_shipped_v1') || '[]')); }catch(e){ return new Set(); } }
+function toggleShipped(id){ const s = shippedSet(); if(s.has(id)) s.delete(id); else s.add(id); try{ localStorage.setItem('lifeos_shipped_v1', JSON.stringify([...s])); }catch(e){} render(); }
+function projectFold(title, body){ return `<details class="card pj-fold"><summary>${esc(title)}</summary>${body}</details>`; }
+function renderProjectChamber(){
+  buildStyle();
+  const c = DATA.project_chamber || {};
+  const projects = c.projects || [];
+  const done = shippedSet();
+  const shipped = projects.filter(p => done.has(p.id)).length;
+  const pct = projects.length ? Math.round(shipped * 100 / projects.length) : 0;
+  const tracks = ['all', ...new Set(projects.map(p => p.track).filter(Boolean))];
+  const stages = ['all', ...new Set(projects.map(p => p.stage).filter(Boolean))];
+  const shown = projects.filter(p => (state.projectTrack === 'all' || p.track === state.projectTrack) && (state.projectStage === 'all' || p.stage === state.projectStage));
+  const next = shown.find(p => !done.has(p.id));
+  const nextCard = next ? `<section class="card pj-next"><span class="eyebrow">Start here · ${esc(next.id)} · ${esc(next.scope || '')}</span>
+      <h2>${esc(next.title)}</h2><p>${esc(next.outcome)}</p>
+      <ol>${(next.procedure || []).slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      <div class="chips"><button class="btn primary" onclick="state.pOpen='${esc(next.id)}';render();document.getElementById('pj-${esc(next.id)}').scrollIntoView({behavior:'smooth',block:'center'})">Open the full plan</button></div></section>`
+    : `<section class="card"><h2>${projects.length ? 'Everything here is shipped. Choose a harder track.' : 'No projects yet.'}</h2></section>`;
+  const rows = shown.map(p => {
+    const isDone = done.has(p.id);
+    const proofs = (p.proofs || []).map(x => `<li><span>${esc(x)}</span><span class="pill mint">Evidence</span></li>`).join('');
+    const qs = (p.interview_questions || []).map((q, i) => `<button class="chip" onclick="state.interviewProject=${projects.indexOf(p)};beginInterview(${projects.indexOf(p)},${i})">${esc(q)}</button>`).join('');
+    return `<details class="card pj-row ${isDone ? 'done' : ''}" id="pj-${esc(p.id)}" ${state.pOpen === p.id ? 'open' : ''} ontoggle="if(this.open){state.pOpen='${esc(p.id)}'}else if(state.pOpen==='${esc(p.id)}'){state.pOpen=''}">
+      <summary><span class="pj-id">${esc(p.id)}</span><h3>${esc(p.title)}</h3><span class="pill ${isDone ? 'mint' : ''}">${isDone ? 'shipped' : esc(p.stage)}</span>
+        <span class="pj-meta"><span class="pill copper">${esc(p.track)}</span><span class="pill">${esc(p.scope || '')}</span>${(p.skills || []).slice(0, 3).map(x => `<span class="pill">${esc(x)}</span>`).join('')}</span></summary>
+      <div class="pj-body"><div class="notice"><b>Why:</b> ${esc(p.why)}</div><p><b>Finished means:</b> ${esc(p.outcome)}</p>
+        <span class="eyebrow">Steps</span><ol class="steps">${(p.procedure || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+        <span class="eyebrow">Proof to keep</span><ul class="list">${proofs}</ul>
+        <span class="eyebrow">Practise explaining it</span><div class="chips">${qs}</div>
+        <div class="chips"><button class="btn ${isDone ? '' : 'primary'}" onclick="toggleShipped('${esc(p.id)}')">${isDone ? 'Undo shipped' : 'Mark shipped (I have the proof)'}</button></div></div></details>`;
+  }).join('');
+  const project = projects[Math.min(state.interviewProject, Math.max(0, projects.length - 1))] || {};
+  const questions = project.interview_questions || ['What problem did you solve and why did it matter?'];
+  const question = questions[state.interviewQuestion % questions.length];
+  const rubric = (c.interview_rubric || ['Problem', 'Ownership', 'Metric', 'Trade-off', 'Learning']).map((x, i) => `<label><input type="checkbox" class="interview-check" value="${i}"> ${esc(x)}</label>`).join('');
+  const room = `<div class="interview" style="display:grid;gap:10px;margin-top:10px"><select class="input" onchange="state.interviewProject=Number(this.value);state.interviewQuestion=0;render()">${projects.map((p, i) => `<option value="${i}" ${i === state.interviewProject ? 'selected' : ''}>${esc(p.id)} · ${esc(p.title)}</option>`).join('')}</select>
+      <h3>${esc(question)}</h3><textarea id="interview-answer" class="input" rows="6" placeholder="Problem, your decision, evidence, trade-off, lesson. Say it aloud first."></textarea>
+      <div class="rubric">${rubric}</div><div class="chips"><button class="btn primary" onclick="saveInterviewAnswer()">Score and save here</button><button class="btn" onclick="nextInterviewQuestion()">Next question</button></div>
+      <p class="mono">Aim: 90 seconds for a recruiter, 5 minutes for a hiring manager. Saved only in this browser.</p></div>`;
+  const signals = (c.market_signals || []).map(s => `<li><span><b>${esc(s.name || s.signal)}</b><br><span class="mono">${esc(s.demand || s.why || '')}</span></span></li>`).join('');
+  const method = (c.build_method || []).map(s => `<li><b>${esc(s.stage || s.name)}</b><br><span class="mono">${esc(s.done_when || s.outcome || '')}</span></li>`).join('');
+  const sources = (c.sources || []).filter(s => /^https?:\/\//.test(s.url || '')).map(s => `<li><span>${esc(s.label)}</span><a href="${esc(s.url)}" target="_blank" rel="noreferrer" class="mono">open</a></li>`).join('');
+  return `<section class="hero pj-hero"><div class="pj-ring" style="--p:${pct}"><b>${shipped}/${projects.length}</b></div>
+      <div><div class="eyebrow">Projects · one proof at a time</div><h1>Build what you can defend</h1>
+      <p>${shipped ? shipped + ' shipped.' : 'Nothing shipped yet, so the first one counts the most.'} ${next ? 'Next: ' + esc(next.title) + '.' : ''} Region: ${esc(c.region || 'Germany / EU')}.</p></div></section>
+    ${nextCard}
+    <div class="pj-filter">${tracks.map(x => `<button class="chip ${state.projectTrack === x ? 'on' : ''}" onclick="state.projectTrack='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
+    <div class="pj-filter">${stages.map(x => `<button class="chip ${state.projectStage === x ? 'on' : ''}" onclick="state.projectStage='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
+    <div class="grid" style="margin:10px 0 18px">${rows || '<div class="card empty">No projects match these filters.</div>'}</div>
+    ${projectFold('Practise the recruiter conversation', room)}
+    ${projectFold('What employers ask you to prove', `<ul class="list">${signals}</ul>`)}
+    ${projectFold('How to build each one (12 steps)', `<ol class="steps">${method}</ol>`)}
+    ${projectFold('Evidence sources', `<ul class="list">${sources}</ul>`)}`;
+}
+function renderCareer(){
+  buildStyle();
+  const skills = (DATA.skills || []).slice().sort((a, b) => (b.level - a.level) || a.skill.localeCompare(b.skill));
+  const total = skills.length, started = skills.filter(s => s.level > 0).length;
+  const pct = (DATA.learning || {}).mastery_pct || 0;
+  const rows = skills.map(s => {
+    const steps = [0, 1, 2, 3, 4].map(i => `<i class="${i < s.level ? 'on' : ''} ${i + 1 === s.target ? 'goal' : ''}"></i>`).join('');
+    return `<div class="km-row"><div><b>${esc(s.skill)}</b><div class="mono">${s.proof ? 'Proved: ' + esc(s.proof) : 'No proof yet'}</div></div>
+      <div class="km-steps" title="Level ${s.level} of target ${s.target}">${steps}</div><div class="km-next"><b>Next proof:</b> ${esc(s.next_proof || 'see learning/career-mastery/README.md')}</div></div>`;
+  }).join('');
+  const targets = ((DATA.profile || {}).targets || []).map((t, n) => `<li><span><b>${n + 1}. ${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · ' + esc(t.detail) : ''}</span></span></li>`).join('');
+  return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>${started} of ${total} skills started</h1>
+      <p>Each bar has five steps: 0 fresh, 3 timed without AI, 4 shipped. Mastery ${esc(pct)}%. Pick the skill whose next proof takes under an hour.</p></section>
+    <section class="card">${rows || '<div class="empty">No skills listed yet.</div>'}</section>
+    ${projectFold('Exam and certification targets', `<ul class="list">${targets || '<li><span class="mono">No targets yet. Add them under "targets" in cockpit.json.</span></li>'}</ul>`)}`;
+}
+"""

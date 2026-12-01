@@ -86,6 +86,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     <button class="nav on" data-tab="today"><span>Today</span><span class="mono">now</span></button>
     <button class="nav" data-tab="life"><span>Life · body, food</span><span class="mono">plan</span></button>
     <button class="nav" data-tab="learning"><span>Study Desk</span><span class="mono">today</span></button>
+    __LIFEOS_BUILD_NAV__
     __LIFEOS_RADAR_NAV__
     <details class="more"><summary>More tools</summary>
     <button class="nav" data-tab="study"><span>Sources</span><span class="mono" id="nav-source-count"></span></button>
@@ -93,7 +94,6 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
     __LIFEOS_DRILL_NAV__
     <button class="nav" data-tab="exam"><span>Exams</span><span class="mono" id="nav-exam-count"></span></button>
     <button class="nav" data-tab="mastery"><span>Knowledge map</span><span class="mono" id="nav-mastery"></span></button>
-    <button class="nav" data-tab="build"><span>Build projects</span><span class="mono" id="nav-project-count"></span></button>
     <button class="nav" data-tab="projects"><span>Tasks</span><span class="mono" id="nav-tasks-count"></span></button>
     <button class="nav" data-tab="reflection"><span>Weekly review</span><span class="mono">review</span></button>
     <button class="nav" data-tab="communications"><span>Replies</span><span class="mono">draft-first</span></button>
@@ -280,7 +280,7 @@ function dayPanel(){
   const h = d.health;
   return `<div class="dayp"><h3>${esc(d.weekday)} ${esc(d.date)}</h3>${d.gym_plan ? `<p><b>Gym plan</b> ${esc(d.gym_plan)}</p>` : ''}${li('Classes', d.classes)}${h ? `<p><b>Evening</b> sleep ${esc(h.sleep_h)} h · gym ${esc(h.gym)} · energy ${esc(h.energy)}${h.note ? ' · ' + esc(h.note) : ''}</p>` : '<p class="mono">No evening check-in for this day.</p>'}${li('Hours', d.hours.map(x => x.hours + ' h ' + x.area + (x.note ? ' (' + x.note + ')' : '')))}${li('Tasks due', d.tasks.map(x => x.id + ' ' + x.goal + ' [' + x.status + ']'))}${li('Answers', d.pulse.map(x => x.time + ' ' + x.answer))}</div>`;
 }
-function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul></section>`; }
+function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); const pct = c.total ? Math.round(c.done * 100 / c.total) : 0; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><div class="bar mint"><b style="width:${pct}%"></b></div><p class="q" style="margin:4px 0 0">${todo ? 'Next win: ' + esc(todo.label) + '.' : 'Six of six. Close the laptop proud.'}</p><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul></section>`; }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
 function setCk(key, val){ state.ck = Object.assign({gym:'yes', energy:null}, state.ck||{}, {[key]:val}); render(); }
 async function submitPulse(){
@@ -443,116 +443,6 @@ function renderExam(){
       <aside class="evidence-margin"><span class="eyebrow">Exam weather</span><div class="margin-note"><b>${verified>=10?'Ready for a mixed mock':'Coverage still building'}</b>${verified>=10?'You have enough verified items for a ten-question paper.':'Verify grounded questions in Recall Studio first.'}</div><div class="margin-note"><b>Realism rule</b>Match the real exam format, points, allowed aids and time before treating a score as evidence.</div><button class="btn" onclick="setTab('practice')">Review question trust</button></aside>
     </div>
     <section class="card" style="margin-top:20px"><span class="eyebrow">Frozen exam papers</span><ul class="list">${exams||'<li>No frozen source-grounded exam yet.</li>'}</ul></section>`;
-}
-
-function renderCareer(){
-  const skills = (DATA.skills||[]).map(s => {
-    const pct = Math.min(100, Math.round((s.level / 5) * 100));
-    return `
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <h3>${esc(s.skill)}</h3>
-          <span class="pill ${s.level>=3?'mint':'copper'}">Lvl ${s.level} → Target ${s.target}</span>
-        </div>
-        <div class="bar ${s.level>=3?'mint':''}"><b style="width:${pct}%"></b></div>
-        <div class="mono"><b>Verified Proof:</b> ${esc(s.proof || 'pending')}</div>
-        <div class="notice"><b>Next Small Proof:</b> ${esc(s.next_proof || 'See learning/career-mastery/README.md')}</div>
-      </div>
-    `;
-  }).join('');
-  return `
-    <section class="hero">
-      <div class="eyebrow">Verified mastery · Evidence replaces course completion</div>
-      <h1>Skill Map & Learning Progression</h1>
-      <p class="mono">Full reference packs in learning/career-mastery/: README.md · certifications-and-prep.md · sql-and-data-engineering-lab.md · ml-dl-and-ai-engineering-lab.md</p>
-    </section>
-    <div class="grid c3">
-      <div class="card">
-        <span class="eyebrow">Track A · Data Engineer</span>
-        <h3>Pipelines, SQL & Cloud IaC</h3>
-        <p class="mono">SQL Window Functions · OLTP vs Star Schema · SCD Type 2 · Data Quality Contracts · Docker & Scheduled Pipelines · AWS S3/CloudFront/Terraform</p>
-        <span class="pill mint">8-Step Ladder Ready</span>
-      </div>
-      <div class="card">
-        <span class="eyebrow">Track B · ML Engineer</span>
-        <h3>PyTorch, Vision & MLOps</h3>
-        <p class="mono">Leakage-Free Pipelines · PyTorch Autograd & Training Loops · MobileNetV2/ResNet Vision (P3 SDNET2018) · FastAPI Serving & PSI Drift Monitoring</p>
-        <span class="pill copper">Blueprints Ready</span>
-      </div>
-      <div class="card">
-        <span class="eyebrow">Track C · AI Engineer</span>
-        <h3>RAG, Agents & MCP</h3>
-        <p class="mono">Hybrid Search (BM25 + Dense RRF) · Citation Faithfulness & Recall@k (P2 Docs) · Multi-Agent Orchestration & 13 MCP Tools (LifeOS Engine)</p>
-        <span class="pill mint">Flagship Live</span>
-      </div>
-    </div>
-    <div class="card" style="margin-top:16px">
-      <span class="eyebrow">Exam and certification targets (cockpit.json in your data home)</span>
-      <ul class="list">${(DATA.profile.targets || []).map((t, n) => `<li><span><b>${n + 1}. ${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · ' + esc(t.detail) : ''}</span></span></li>`).join('') || '<li><span class="mono">No targets yet. Add them under "targets" in cockpit.json.</span></li>'}
-      </ul>
-    </div>
-    <h2 style="margin:22px 0 12px">19-Skill Reset Ledger (Level 0 = fresh baseline · Level 3 = timed no-AI · Level 4 = shipped)</h2>
-    <div class="notice" style="margin-bottom:12px"><b>Fresh start:</b> every progress bar is deliberately at zero. Old projects are study material; mastery returns only when you re-prove the skill from the basics.</div>
-    <div class="grid c2">${skills}</div>
-  `;
-}
-
-function renderProjectChamber(){
-  const c = DATA.project_chamber || {};
-  const projects = c.projects || [];
-  const tracks = ['all', ...new Set(projects.map(p=>p.track).filter(Boolean))];
-  const stages = ['all', ...new Set(projects.map(p=>p.stage).filter(Boolean))];
-  const filtered = projects.filter(p => (state.projectTrack==='all' || p.track===state.projectTrack) && (state.projectStage==='all' || p.stage===state.projectStage));
-  const signals = (c.market_signals || []).map(s => `
-    <div class="card"><span class="eyebrow">${esc(s.name || s.signal)}</span><h3>${esc(s.demand || s.why || '')}</h3><p class="mono">${esc(s.proof || s.evidence || '')}</p></div>
-  `).join('');
-  const method = (c.build_method || []).map(s => `<li><b>${esc(s.stage || s.name)}</b><br><span class="mono">${esc(s.done_when || s.outcome || '')}</span></li>`).join('');
-  const cards = filtered.map((p, projectIndex) => {
-    const procedure = (p.procedure || []).map(step=>`<li>${esc(step)}</li>`).join('');
-    const proofs = (p.proofs || []).map(x=>`<li><span>${esc(x)}</span><span class="pill mint">Evidence</span></li>`).join('');
-    const metrics = (p.metrics || []).map(x=>`<span class="pill steel">${esc(x)}</span>`).join('');
-    const questions = (p.interview_questions || []).map((q, questionIndex)=>`<button class="chip" onclick="beginInterview(${projects.indexOf(p)},${questionIndex})">${esc(q)}</button>`).join('');
-    return `<details class="card project-card">
-      <summary><span class="eyebrow">${esc(p.id)} · ${esc(p.stage)}</span><h3>${esc(p.title)}</h3><div class="project-meta"><span class="pill copper">${esc(p.track)}</span><span class="pill">${esc(p.scope || 'portfolio build')}</span>${(p.skills||[]).slice(0,4).map(x=>`<span class="pill">${esc(x)}</span>`).join('')}</div></summary>
-      <div class="notice"><b>Why this shapes you:</b> ${esc(p.why)}</div>
-      <p><b>Finished outcome:</b> ${esc(p.outcome)}</p>
-      <span class="eyebrow">Build procedure</span><ol class="steps">${procedure}</ol>
-      <span class="eyebrow">Proof required</span><ul class="list">${proofs}</ul>
-      <div class="chips">${metrics}</div>
-      <span class="eyebrow">Recruiter drill</span><div class="chips">${questions}</div>
-    </details>`;
-  }).join('');
-  const project = projects[Math.min(state.interviewProject, Math.max(0, projects.length-1))] || {};
-  const questions = project.interview_questions || ['What problem did you solve and why did it matter?'];
-  const question = questions[state.interviewQuestion % questions.length];
-  const rubric = (c.interview_rubric || ['Problem', 'Ownership', 'Metric', 'Trade-off', 'Learning']).map((x,i)=>`<label><input type="checkbox" class="interview-check" value="${i}"> ${esc(x)}</label>`).join('');
-  return `
-    <section class="hero">
-      <div class="eyebrow">Market → Fundamentals → Build → Measure → Explain</div>
-      <h1>Project Building Chamber</h1>
-      <p class="mono">A ${esc(c.region || 'Germany / EU')} career forge, refreshed ${esc(c.updated || 'when market evidence changes')}. Build fewer shallow demos; build cumulative systems you can defend without AI.</p>
-    </section>
-    <h2 style="margin-bottom:12px">What the market is asking you to prove</h2>
-    <div class="grid c3">${signals || '<div class="card">Market evidence is being prepared.</div>'}</div>
-    <div class="grid c2" style="margin-top:16px">
-      <div class="card"><span class="eyebrow">The production build method</span><ol class="steps">${method}</ol></div>
-      <div class="card interview">
-        <span class="eyebrow">Recruiter Room · Explain it without hiding behind the code</span>
-        <select class="input" onchange="state.interviewProject=Number(this.value);state.interviewQuestion=0;render()">${projects.map((p,i)=>`<option value="${i}" ${i===state.interviewProject?'selected':''}>${esc(p.id)} · ${esc(p.title)}</option>`).join('')}</select>
-        <h3>${esc(question)}</h3>
-        <textarea id="interview-answer" class="input" rows="7" placeholder="Answer aloud first, then write: problem → your decision → evidence → trade-off → lesson."></textarea>
-        <div class="rubric">${rubric}</div>
-        <div class="chips"><button class="btn primary" onclick="saveInterviewAnswer()">Score & save locally</button><button class="btn" onclick="nextInterviewQuestion()">Next question</button></div>
-        <p class="mono">Target: 90 seconds for a recruiter, 5 minutes for a hiring manager. Saved only in this browser.</p>
-      </div>
-    </div>
-    <section class="hero" style="margin-top:22px"><div class="eyebrow">Cumulative portfolio roadmap · ${filtered.length} of ${projects.length}</div><h2>Choose the next proof, not the next tutorial</h2>
-      <div class="chips">${tracks.map(x=>`<button class="chip ${state.projectTrack===x?'on':''}" onclick="state.projectTrack='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
-      <div class="chips">${stages.map(x=>`<button class="chip ${state.projectStage===x?'on':''}" onclick="state.projectStage='${esc(x)}';render()">${esc(x)}</button>`).join('')}</div>
-    </section>
-    <div class="grid c2">${cards || '<div class="card">No projects match these filters.</div>'}</div>
-    <div class="card" style="margin-top:16px"><span class="eyebrow">Evidence sources</span><ul class="list">${(c.sources||[]).map(s=>`<li><span>${esc(s.label)}</span><a href="${esc(s.url)}" target="_blank" rel="noreferrer" class="mono">source ↗</a></li>`).join('')}</ul></div>
-  `;
 }
 
 function beginInterview(projectIndex, questionIndex){
@@ -933,6 +823,7 @@ function render(){
 }
 __LIFEOS_DRILL_JS__
 render();
+__LIFEOS_LIVE_JS__
 </script>
 </body>
 </html>
