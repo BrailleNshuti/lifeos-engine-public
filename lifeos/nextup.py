@@ -19,7 +19,16 @@ def _waiting_gap(entry, day):
         return None
 
 
-def _rateable(home, item):
+STALE_RUN_DAYS = 7
+
+
+def _rateable(home, item, day=None):
+    if day is not None:
+        try:
+            if (day - dt.date.fromisoformat(str(item.get("date"))[:10])).days > STALE_RUN_DAYS:
+                return False
+        except ValueError:
+            pass
     try:
         task_file(home, item["task"])
         return True
@@ -40,7 +49,7 @@ def choose(home, day=None):
     if first and first["due"] and first["due"] < day.isoformat():
         return {"kind": "overdue", "text": f"{first['id']} is overdue (due {first['due']}): {first['goal']}",
                 "command": f"lifeos route {first['id']}"}
-    unrated = [item for item in view["unrated"] if _rateable(home, item)]
+    unrated = [item for item in view["unrated"] if _rateable(home, item, day)]
     if unrated:
         item = unrated[0]
         return {"kind": "rate", "text": f"{item['seat']} answered {item['task']} on {item['date']} and it has no rating yet.",
