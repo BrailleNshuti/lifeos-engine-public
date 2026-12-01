@@ -52,12 +52,23 @@ def test_live_script_is_wired_once_and_skips_file_exports(demo):
     assert "'Live · '" in liveui.LIVE_JS  # the badge shows when it last checked
 
 
-def test_version_changes_with_data_and_not_with_time(tmp_path):
+def test_version_ignores_lock_and_temp_files_and_splits_code_from_data(tmp_path):
     (tmp_path / "a.md").write_text("one", encoding="utf-8")
-    first = livever.data_version(tmp_path)
-    assert first == livever.data_version(tmp_path) and len(first) == 12
+    first = livever.versions(tmp_path)
+    assert set(first) == {"code", "data", "v"} and all(len(x) == 12 for x in first.values())
+    (tmp_path / ".store.lock").write_text("x", encoding="utf-8")       # touched by the cockpit itself, every few seconds
+    (tmp_path / "x.tmp").write_text("x", encoding="utf-8")
+    (tmp_path / "run.log").write_text("x", encoding="utf-8")
+    assert livever.versions(tmp_path) == first
     (tmp_path / "a.md").write_text("two!", encoding="utf-8")
-    assert livever.data_version(tmp_path) != first
+    changed = livever.versions(tmp_path)
+    assert changed["data"] != first["data"] and changed["code"] == first["code"] and changed["v"] != first["v"]
     (tmp_path / ".git").mkdir()
     (tmp_path / ".git" / "x").write_text("ignored", encoding="utf-8")
-    assert livever.data_version(tmp_path) == livever.data_version(tmp_path)
+    assert livever.versions(tmp_path) == changed
+
+
+def test_live_script_never_reloads_on_data_and_waits_for_idle_on_code():
+    js = liveui.LIVE_JS
+    assert "d.code !== seenCode" in js and "idleMs" in js and "d.data !== seenData" in js
+    assert js.count("location.reload()") == 2   # the badge tap and the idle engine update, nothing else
