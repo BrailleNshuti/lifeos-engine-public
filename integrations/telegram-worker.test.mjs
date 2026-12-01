@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { handle } from "./telegram-worker.js";
+import { handle, tick } from "./telegram-worker.js";
 
 const env = { TELEGRAM_SECRET: "s3cret", TELEGRAM_CHAT_ID: "42", GH_REPO: "me/data", GH_TOKEN: "tok" };
 const calls = [];
@@ -21,4 +21,13 @@ assert.equal(calls[0].init.headers.Authorization, "Bearer tok");
 assert.deepEqual(JSON.parse(calls[0].init.body), { event_type: "telegram-update", client_payload: { text: "having", update_id: 7 } });
 const fail = await handle(post(msg(42, "x")), env, async () => ({ ok: false }));
 assert.equal(fail.status, 502);
+// Hourly timer (Cloudflare cron): one dispatch, no message text, never leaks the token on failure.
+calls.length = 0;
+assert.equal(await tick(env, fakeFetch), true);
+assert.equal(calls.length, 1);
+assert.equal(calls[0].url, "https://api.github.com/repos/me/data/dispatches");
+assert.equal(calls[0].init.headers.Authorization, "Bearer tok");
+assert.deepEqual(JSON.parse(calls[0].init.body), { event_type: "telegram-tick" });
+assert.equal(await tick(env, async () => ({ ok: false })), false);
+assert.equal(await tick({ ...env, GH_TOKEN: "" }, fakeFetch), false, "no token, no call");
 console.log("worker ok");
