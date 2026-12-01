@@ -9,6 +9,8 @@ from .store import read_csv_rows
 
 NEED_ANSWERS = 3
 YES = {"yes", "y", "true", "1", "done"}
+RIGHT = {"good", "easy", "right", "correct"}
+STUDY_AREAS = ("study", "german")
 
 
 def _rows(home, name, iso):
@@ -29,9 +31,26 @@ def _answers(home, iso):
     return out
 
 
+def _attempts(home, iso):
+    """Study-bank attempts of the day count as answered questions too."""
+    path = Path(home) / "logs" / "study-attempts.jsonl"
+    out = []
+    if path.is_file():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and str(row.get("date", "")) == iso:
+                out.append({"ok": str(row.get("rating", "")).lower() in RIGHT})
+    return out
+
+
 def _hours(rows):
     total = 0.0
     for row in rows:
+        if (row.get("area") or "").strip().lower() not in STUDY_AREAS:
+            continue
         try:
             total += float((row.get("hours") or "0").strip() or 0)
         except ValueError:
@@ -41,10 +60,10 @@ def _hours(rows):
 
 def day_card(home, day):
     iso = day.isoformat()
-    answers = _answers(home, iso)
+    answers = _answers(home, iso) + _attempts(home, iso)
     right = sum(1 for a in answers if a.get("ok"))
     lessons = [a for a in answers if str(a.get("qid", "")).startswith("l:")]
-    health = (_rows(home, "health.csv", iso) or [{}])[0]
+    health = (_rows(home, "health.csv", iso) or [{}])[-1]
     hours = _hours(_rows(home, "hours.csv", iso))
     gym = (health.get("gym") or "").strip()
     items = [

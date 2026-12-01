@@ -45,7 +45,7 @@ def day_view(home, iso):
     weekday = day.strftime("%a")
     life = load_life(home)
     logs = Path(home) / "logs"
-    health = next((r for r in read_csv_rows(logs / "health.csv") if (r.get("date") or "").strip() == iso), None)
+    health = ([r for r in read_csv_rows(logs / "health.csv") if (r.get("date") or "").strip() == iso] or [None])[-1]
     hours = [{"area": (r.get("area") or "").strip(), "hours": (r.get("hours") or "").strip(), "note": (r.get("note") or "").strip()}
              for r in read_csv_rows(logs / "hours.csv") if (r.get("date") or "").strip() == iso]
     return {
