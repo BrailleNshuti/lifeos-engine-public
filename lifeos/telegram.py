@@ -189,7 +189,11 @@ def tick(home, api, chat_id, now):
     """One hourly run. `api` has send(text) and updates(offset) -> list of Telegram updates."""
     events = read_events(home)
     offset = max([e["n"] for e in events if e["t"] == "offset"] or [0])
-    for update in api.updates(offset):
+    try:
+        updates = api.updates(offset)
+    except Exception:  # a webhook is set (live mode): messages arrive through `reply` instead
+        updates = []
+    for update in updates:
         offset = max(offset, update["update_id"] + 1)
         message = update.get("message") or {}
         if (message.get("chat") or {}).get("id") == chat_id:
@@ -215,6 +219,31 @@ def tick(home, api, chat_id, now):
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
 
 
+HELP = "Commands: next (a question now), /plan (today), /summary (so far today). Otherwise just answer the open question."
+
+
+def reply(home, api, text, now):
+    """Handle one message right now (live mode): a command, or an answer to the open question. No polling."""
+    word = " ".join(str(text or "").lower().split())
+    if word in ("/start", "/help"):
+        api.send(HELP)
+    elif word in ("next", "/next"):
+        events = read_events(home)
+        pending = _pending(events)
+        if pending:
+            question = find_question(home, pending["qid"])
+        else:
+            question = _next_question(home, events)
+            _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
+        api.send(f"Question ({question['topic']}): {question['question']}")
+    elif word == "/plan":
+        api.send(_plan_text(home, now))
+    elif word == "/summary":
+        api.send(_evening_text(home, now))
+    else:
+        _handle_reply(home, api, text, now)
+
+
 class TelegramApi:  # pragma: no cover - needs the network and a real bot
     def __init__(self, token, chat_id):
         self.base, self.chat_id = f"https://api.telegram.org/bot{token}", chat_id
@@ -237,6 +266,10 @@ def cmd_telegram(args):
         print("error: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the environment (see guides/telegram.md).")
         return 2
     now = dt.datetime.fromisoformat(args.at) if args.at else dt.datetime.now(__import__("zoneinfo").ZoneInfo(args.tz)).replace(tzinfo=None)
-    tick(Path(args.home), TelegramApi(token, chat), int(chat), now)
-    print(f"tick done at {now:%Y-%m-%d %H:%M}")
+    api = TelegramApi(token, chat)
+    if args.action == "reply":
+        reply(Path(args.home), api, os.environ.get("TELEGRAM_TEXT", ""), now)
+    else:
+        tick(Path(args.home), api, int(chat), now)
+    print(f"{args.action} done at {now:%Y-%m-%d %H:%M}")
     return 0
