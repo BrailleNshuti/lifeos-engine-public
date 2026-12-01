@@ -3,7 +3,7 @@ import datetime as dt
 import json
 from pathlib import Path
 import sys
-from . import diag, vocab, lab, seats, sortcsv, study
+from . import diag, radar, vocab, lab, seats, sortcsv, study
 from .check import QUOTE_MIN_SOURCE, quote_report, task_check_inputs
 from .ask import PROVIDERS, AskError, ToolMissing, provider_status
 from .guard import scan_paths, scan_staged, staged_files
@@ -299,4 +299,29 @@ When a seat fails    lifeos delegate <task> tries the next seat; private tasks n
 
 def cmd_help_me(args):
     print(HELP_ME)
+    return 0
+
+
+def cmd_radar(args):
+    """`lifeos radar [masters|jobs|projects|ideas] [--all]` shows the four radars; `lifeos radar add KIND ITEM DETAIL LINK` logs a row."""
+    import datetime as dt
+
+    home = find_home(args.home)
+    words = args.words
+    if words and words[0] == "add":
+        if len(words) != 5:
+            print("lifeos: usage: radar add KIND ITEM DETAIL LINK", file=sys.stderr)
+            return 2
+        try:
+            row = radar.add(home, words[1], words[2], words[3], words[4], dt.date.today())
+        except ValueError as error:
+            print(f"lifeos: {error}", file=sys.stderr)
+            return 1
+        print(f"logged {row['radar']}: {row['item']} ({row['date']})")
+        return 0
+    kind = words[0] if words else None
+    if kind and kind not in radar.KINDS:
+        print(f"lifeos: radar must be one of: {', '.join(radar.KINDS)}", file=sys.stderr)
+        return 1
+    print(radar.render(radar.summary(home, dt.date.today()), kind, detail=args.all))
     return 0
