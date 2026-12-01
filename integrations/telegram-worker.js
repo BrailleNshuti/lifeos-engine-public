@@ -5,6 +5,7 @@
 //   TELEGRAM_CHAT_ID your chat id (numbers only)
 //   GH_REPO          owner/name of your data repo
 //   GH_TOKEN         fine-grained GitHub token for that repo only, with Contents: read and write
+// Cron Trigger (Settings, Triggers): `7 * * * *` makes the hourly check-in run on time.
 const MAX_TEXT = 400;
 
 function same(a, b) {
@@ -12,6 +13,24 @@ function same(a, b) {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+async function dispatch(env, body, doFetch) {
+  if (!env.GH_TOKEN || !env.GH_REPO) return false;
+  const res = await doFetch(`https://api.github.com/repos/${env.GH_REPO}/dispatches`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json",
+      "User-Agent": "lifeos-telegram-worker", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  return Boolean(res.ok);
+}
+
+// Hourly timer: Cloudflare cron calls this. GitHub's own schedule is unreliable, this one is not.
+export function tick(env, doFetch = fetch) {
+  return dispatch(env, { event_type: "telegram-tick" }, doFetch);
 }
 
 export async function handle(request, env, doFetch = fetch) {
@@ -27,15 +46,11 @@ export async function handle(request, env, doFetch = fetch) {
   }
   const text = message.text.trim().slice(0, MAX_TEXT);
   if (!text) return new Response("ok");
-  const res = await doFetch(`https://api.github.com/repos/${env.GH_REPO}/dispatches`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json",
-      "User-Agent": "lifeos-telegram-worker", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }),
-  });
-  return new Response(res.ok ? "ok" : "forward failed", { status: res.ok ? 200 : 502 });
+  const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
+  return new Response(ok ? "ok" : "forward failed", { status: ok ? 200 : 502 });
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+export default {
+  fetch: (request, env) => handle(request, env),
+  scheduled: (_event, env, ctx) => ctx.waitUntil(tick(env)),
+};
