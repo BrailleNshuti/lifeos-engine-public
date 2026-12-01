@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse, urlsplit
 
 from .guard import private_patterns, scan_text
+from . import clock
 from .appicon import icon_png, manifest_json
 from .dayview import day_view
 from .kaizen import system_health
@@ -261,7 +262,7 @@ def _load_project_chamber(home):
 
 def _learning_profile(home, tasks, packs, skills, week):
     """Build a deterministic learning queue from tasks, practice dates and study packs."""
-    today = dt.date.today()
+    today = clock.today()
     study_tasks = [t for t in tasks if t.get("lane") == "study" and t.get("status") != "done"]
     study_tasks.sort(key=lambda t: (t.get("due") or "9999-99-99", t.get("status") != "doing", t.get("id", "")))
 
@@ -366,8 +367,8 @@ def build_cockpit_data(home, week=None, month=None):
         "communications": _load_communications(home),
         "life": load_life(home),
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
-        "scorecard": scorecard.day_card(home, dt.date.today()),
-        "radar": radar.summary(home, dt.date.today()),
+        "scorecard": scorecard.day_card(home, clock.today()),
+        "radar": radar.summary(home, clock.today()),
     }
 
 
