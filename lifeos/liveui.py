@@ -16,18 +16,26 @@ LIVE_JS = r"""
   const badge = document.createElement('button');
   badge.id = 'live-badge'; badge.type = 'button';
   badge.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:98;border:1px solid var(--line-strong);background:var(--paper);color:var(--text);border-radius:99px;padding:6px 12px;font:600 .72rem var(--font-mono);cursor:pointer;opacity:.9';
-  badge.onclick = () => location.reload();
+  let kind = '';
+  badge.onclick = async () => {
+    if(kind === 'data'){
+      try{
+        const d = await (await fetch('/api/version', {cache:'no-store'})).json();
+        if(await refreshState()){ seenData = d.data; kind = ''; note('Live · ' + new Date().toTimeString().slice(0, 5), false); }
+      }catch(e){}
+    } else location.reload();
+  };
   document.body.appendChild(badge);
   const typed = () => Array.from(document.querySelectorAll('textarea,input:not([type=checkbox]):not([type=radio]):not([type=button])')).some(a => (a.value || '').length > 0);
-  const note = (text, hot) => { badge.textContent = text; badge.className = hot ? 'hot' : ''; };
+  const note = (text, hot, k) => { badge.textContent = text; badge.className = hot ? 'hot' : ''; kind = hot ? (k || '') : ''; };
   async function tick(){
     if(document.hidden) return;
     try{
       const r = await fetch('/api/version', {cache:'no-store'}); const d = await r.json(); bad = 0;
       if(seenCode === null){ seenCode = d.code; seenData = d.data; }
       if(d.code !== seenCode){
-        if(idleMs() > 45000 && !typed()) location.reload(); else note('Updated · tap to refresh', true);
-      } else if(d.data !== seenData){ note('Data changed · tap to refresh', true); }
+        if(idleMs() > 45000 && !typed()) location.reload(); else note('Updated · tap to refresh', true, 'code');
+      } else if(d.data !== seenData){ note('Data changed · tap to refresh', true, 'data'); }
       else note('Live · ' + new Date().toTimeString().slice(0, 5), false);
     }catch(e){ bad += 1; if(bad > 1) note('Offline · retrying', false); }
   }

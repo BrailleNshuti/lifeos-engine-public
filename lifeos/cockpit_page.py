@@ -126,6 +126,7 @@ async function apiPost(path, payload){
     const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-LifeOS-Nonce':WRITE_NONCE}, body:JSON.stringify(payload)});
     const d = await r.json();
     if(!r.ok) throw new Error(d.error || 'Request failed');
+    if(typeof draftsSent === 'function') draftsSent(payload);
     return d;
   } catch(e) {
     toast(location.protocol === 'file:' ? 'Static export mode (run `lifeos cockpit --serve` to write directly): ' + e.message : 'Not saved: ' + e.message);
@@ -247,7 +248,7 @@ function renderPractice(){
     return `<section class="hero"><div class="eyebrow">Recall Studio · commitment before feedback</div><h1>Your memory desk is clear.</h1><p>No verified question is due. Review grounded drafts below or open a source and create a bank.</p></section><div class="atelier"><aside class="syllabus"><span class="eyebrow">Trust queue</span>${grounded.slice(0,20).map((x,i)=>`<button class="book-spine" onclick="reviewGrounded(${esc(JSON.stringify(x.bank_path))},${esc(JSON.stringify(x.id))},${i})">${esc(x.prompt)}</button>`).join('')||'<p class="mono">No grounded drafts yet.</p>'}</aside><section class="desk-paper work-surface" id="grounded-review"><h2>Verification is part of learning.</h2><p>Select a grounded draft. Check its prompt, exact source answer and citation before promoting it to verified.</p></section><aside class="evidence-margin"><div class="margin-note"><b>Draft</b>Unusable for scoring</div><div class="margin-note"><b>Grounded</b>Exact source span exists</div><div class="margin-note"><b>Verified</b>You checked prompt and answer</div><div class="margin-note"><b>Trusted</b>Clean practice history</div></aside></div>`;
   }
   const evaluation = state.revealedAnswer?.evaluation;
-  const feedback = state.revealedAnswer ? `<div class="answer-sheet"><span class="eyebrow">Corrective feedback</span>${evaluation?.graded?`<div class="score-badge">${Math.round((evaluation.score||0)*100)}% rubric coverage</div>${(evaluation.missing_concepts||[]).length?`<p><b>Repair these ideas:</b> ${(evaluation.missing_concepts||[]).map(esc).join(' · ')}</p>`:'<p>All explicit key points were present.</p>'}`:''}<p>${esc(state.revealedAnswer.answer)}</p><span class="mono">${esc(state.revealedAnswer.citation)}</span></div>${state.revealedAnswer.recorded?`<button class="btn primary" onclick="location.reload()">Continue to the next due item</button>`:`<div class="chips"><button class="chip" onclick="ratePractice('again')">Again · missed</button><button class="chip" onclick="ratePractice('hard')">Hard · partial</button><button class="chip" onclick="ratePractice('good')">Good · correct</button><button class="chip" onclick="ratePractice('easy')">Easy · fluent</button></div>`}` : `<button class="btn primary" onclick="revealPractice(${esc(JSON.stringify(q.id))})">Commit answer & reveal source</button>`;
+  const feedback = state.revealedAnswer ? `<div class="answer-sheet"><span class="eyebrow">Corrective feedback</span>${evaluation?.graded?`<div class="score-badge">${Math.round((evaluation.score||0)*100)}% rubric coverage</div>${(evaluation.missing_concepts||[]).length?`<p><b>Repair these ideas:</b> ${(evaluation.missing_concepts||[]).map(esc).join(' · ')}</p>`:'<p>All explicit key points were present.</p>'}`:''}<p>${esc(state.revealedAnswer.answer)}</p><span class="mono">${esc(state.revealedAnswer.citation)}</span></div>${state.revealedAnswer.recorded?`<button class="btn primary" onclick="state.revealedAnswer=null;state.committedResponse='';state.practiceIndex=0;refreshState()">Continue to the next due item</button>`:`<div class="chips"><button class="chip" onclick="ratePractice('again')">Again · missed</button><button class="chip" onclick="ratePractice('hard')">Hard · partial</button><button class="chip" onclick="ratePractice('good')">Good · correct</button><button class="chip" onclick="ratePractice('easy')">Easy · fluent</button></div>`}` : `<button class="btn primary" onclick="revealPractice(${esc(JSON.stringify(q.id))})">Commit answer & reveal source</button>`;
   return `
     <section class="hero"><div class="eyebrow">Recall Studio · ${state.practiceIndex+1} of ${due.length}</div><h1>Answer before you look.</h1><p class="mono">Source and answer remain sealed until you commit. “Good” means substantially correct without notes.</p></section>
     <div class="atelier">
@@ -298,9 +299,10 @@ async function submitCheckin(){
   if(!ck.gym){ toast('Pick yes or no for moving today, then save.'); return; }
   if(document.getElementById('h-sleep').value === ''){ toast('Add your sleep in hours. A rough number is fine, for example 7.'); return; }
   const res = await apiPost('/api/log', {action:'health', sleep:document.getElementById('h-sleep').value, gym:ck.gym, energy:ck.energy, note:document.getElementById('h-note').value});
-  if(res){ toast('Evening logged: ' + res.line); location.reload(); }
+  if(res){ toast('Evening logged: ' + res.line); refreshState(); }
 }
 function renderToday(){
+  const shape = todayShape(state.checkin);
   const w = DATA.week, pf = DATA.profile || {}, h = w.health || {}, life = DATA.life || {};
   const active = (DATA.tasks || []).filter(t => !['done','archived'].includes(t.status));
   const hour = new Date().getHours();
@@ -312,7 +314,7 @@ function renderToday(){
   if(h.sleep_avg && h.sleep_avg < 7) recommendations.push({title:'Protect tonight’s recovery', detail:`Sleep is averaging ${h.sleep_avg} h. Choose a finish time before adding more work.`, tab:'life'});
   else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg || 'not logged'}/5.`, tab:'life'});
   if(recommendations.length < 3) recommendations.push({title:'Create one visible proof', detail:'Log the smallest result that makes today real.', tab:'today'});
-  const recs = recommendations.slice(0,3).map((r,i) => `<div class="recommendation"><span class="recommendation-mark">0${i+1}</span><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Start</button></div></div>`).join('');
+  const recs = recommendations.slice(0, shape.moves).map((r,i) => `<div class="recommendation"><span class="recommendation-mark">0${i+1}</span><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Start</button></div></div>`).join('');
   const wk = weekStrip(), slot = currentSlot(), ck = Object.assign({gym:null, energy:null}, state.ck||{});
   const dayName = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()], gymToday = (life.gym||{})[dayName];
   const todayIso = isoLocal(new Date()), classToday = (life.classes||[]).filter(c => c.date === todayIso).map(c => c.what), nextClass = (life.classes||[]).find(c => c.date > todayIso), nowHm = new Date().toTimeString().slice(0,5), plan = (life.schedule||[]).filter(x => x.time >= nowHm).slice(0,4);
@@ -323,19 +325,19 @@ function renderToday(){
   const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
   return `
     <div class="compass">
-      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div><div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div></section>
+      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div>${shape.gentle ? '<p class="mono">Gentle day · one move, one check-in. Tap “I’m ready” to bring the full day back.</p>' : ''}<div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div></section>
       ${rescueCard()}
-      <section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>
+      ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       <div class="today-grid">
-        <section class="card"><span class="eyebrow">Recommended next moves</span><h2>Three useful moves. Not twenty obligations.</h2>${recs}</section>
+        <section class="card"><span class="eyebrow">Recommended next moves</span><h2>${shape.gentle ? 'One move is enough today.' : 'Three useful moves. Not twenty obligations.'}</h2>${recs}</section>
         <div class="grid">
           <section class="card"><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn primary" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</section>
           <section class="card"><span class="eyebrow">Today</span>${gymToday ? `<div class="gymday">${esc(gymToday)}</div>` : ''}${planHtml}</section>
         </div>
       </div>
-      ${scoreCard()}
+      ${shape.score ? scoreCard() : ''}
       <section class="card"><span class="eyebrow">Evening check-in</span><h3>Ten seconds. This is the one that counts.</h3><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></section>
-      <details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>
+      ${shape.extras ? `<details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>` : ''}
     </div>
   `;
 }
@@ -413,7 +415,7 @@ function renderStudy(){
         <button class="btn" onclick="refreshCurriculum(${esc(JSON.stringify(curriculum?.id||''))})">Generate missing questions</button>
       </aside>
       <section class="work-surface desk-paper">
-        ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><pre class="note-body">${esc(selected.content || selected.excerpt)}</pre>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture margin, or add Markdown under learning/sources.</p>'}
+        ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><div class="note-body md">${mdSafe(selected.content || selected.excerpt)}</div>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture margin, or add Markdown under learning/sources.</p>'}
       </section>
       <aside class="evidence-margin">
         <span class="eyebrow">Lesson evidence</span>
@@ -508,7 +510,7 @@ function openJourneyStep(sourcePath){
 
 async function refreshCurriculum(curriculum){
   const result = await apiPost('/api/study/refresh', {curriculum});
-  if(result){ toast(`${result.created} bank(s) created · ${result.needs_verification} question(s) need review`); setTimeout(()=>location.reload(),600); }
+  if(result){ toast(`${result.created} bank(s) created · ${result.needs_verification} question(s) need review`); refreshState(); }
 }
 
 async function saveStudyNote(){
@@ -518,7 +520,7 @@ async function saveStudyNote(){
   const content = (document.getElementById('note-content') || {}).value || '';
   if(!title.trim() || !content.trim()){ toast('Give the note a title and useful content first.'); return; }
   const result = await apiPost('/api/study/note', {title, subject, source_url, content});
-  if(result){ toast('Source saved · '+result.path); setTimeout(()=>location.reload(), 450); }
+  if(result){ toast('Source saved · '+result.path); refreshState(); }
 }
 
 async function createQuestionBank(source){
@@ -529,7 +531,7 @@ async function createQuestionBank(source){
     if(!overwrite) return;
   }
   const result = await apiPost('/api/study/bank', {source, overwrite});
-  if(result){ toast('Grounded question bank created · verify it in Recall Studio'); setTimeout(()=>{ location.hash='#practice'; location.reload(); }, 350); }
+  if(result){ toast('Grounded question bank created · verify it in Recall Studio'); location.hash='#practice'; showTab('practice'); refreshState(); }
 }
 
 function selectPractice(index){
@@ -554,7 +556,7 @@ async function ratePractice(rating){
   if(!question) return;
   const elapsed_seconds = Math.max(0, Math.round((Date.now() - state.practiceStartedAt) / 1000));
   const result = await apiPost('/api/study/attempt', {question_id:question.id, rating, elapsed_seconds, response:state.committedResponse});
-  if(result){ toast('Review recorded · next due '+result.due); setTimeout(()=>location.reload(), 450); }
+  if(result){ toast('Review recorded · next due '+result.due); refreshState(); }
 }
 
 async function reviewGrounded(bankPath, questionId){
@@ -569,7 +571,7 @@ async function reviewGrounded(bankPath, questionId){
 
 async function verifyGrounded(bankPath, questionId, trust){
   const result = await apiPost('/api/study/trust', {bank:bankPath, question_id:questionId, trust});
-  if(result){ toast('Question trust changed to '+trust); setTimeout(()=>location.reload(), 450); }
+  if(result){ toast('Question trust changed to '+trust); refreshState(); }
 }
 
 async function forgeExam(){
@@ -578,7 +580,7 @@ async function forgeExam(){
   const count = Number((document.getElementById('exam-count') || {}).value || 10);
   const minutes = Number((document.getElementById('exam-minutes') || {}).value || 60);
   const result = await apiPost('/api/study/exam', {title, subject, count, minutes});
-  if(result){ toast('Exam frozen · paper '+result.exam_path); setTimeout(()=>location.reload(), 600); }
+  if(result){ toast('Exam frozen · paper '+result.exam_path); refreshState(); }
 }
 
 function startQuickExam(){
@@ -675,9 +677,10 @@ function toggleTimer(){
   const button = document.getElementById('timer-toggle');
   if(button) button.textContent = state.timerRunning ? 'Pause' : 'Start closed-book block';
   if(state.timerRunning){
+    const endsAt = Date.now() + state.timerSec * 1000;
     window._timerInt = setInterval(()=>{
+      state.timerSec = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
       if(state.timerSec > 0){
-        state.timerSec--;
         const clock = document.getElementById('session-clock');
         if(clock){
           const mins = String(Math.floor(state.timerSec/60)).padStart(2,'0');
@@ -765,7 +768,7 @@ async function finishStudySession(){
   state.timerRunning = false;
   if(window._timerInt) clearInterval(window._timerInt);
   const res = await apiPost('/api/log', {action:'hours', area:'study', hours, note});
-  if(res){ toast('Learning session logged: ' + elapsedMin.toFixed(0) + ' min'); location.reload(); }
+  if(res){ toast('Learning session logged: ' + elapsedMin.toFixed(0) + ' min'); refreshState(); }
 }
 
 function markRecall(index, rating){
@@ -782,7 +785,7 @@ async function submitHours(){
   const hours = document.getElementById('q-hours').value;
   const note = document.getElementById('q-note').value;
   const res = await apiPost('/api/log', {action:'hours', area, hours, note});
-  if(res){ toast('Logged to hours.csv: ' + res.line); location.reload(); }
+  if(res){ toast('Logged to hours.csv: ' + res.line); refreshState(); }
 }
 
 async function submitHealth(){
@@ -790,14 +793,14 @@ async function submitHealth(){
   const gym = document.getElementById('h-gym').value;
   const energy = document.getElementById('h-energy').value;
   const res = await apiPost('/api/log', {action:'health', sleep, gym, energy});
-  if(res){ toast('Logged to health.csv: ' + res.line); location.reload(); }
+  if(res){ toast('Logged to health.csv: ' + res.line); refreshState(); }
 }
 
 async function submitNewTask(){
   const sentence = document.getElementById('t-sentence').value;
   const level = document.getElementById('t-level').value;
   const res = await apiPost('/api/task', {sentence, level});
-  if(res){ toast('Created ' + res.path); location.reload(); }
+  if(res){ toast('Created ' + res.path); refreshState(); }
 }
 
 function render(){
