@@ -665,6 +665,9 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     )
                     self._send_json(200, {"ok": True, **result})
                     return
+                if parsed.path == "/api/syllabus/read":
+                    self._send_json(200, syllabus.read(home, str(body.get("repo", ""))[:200], str(body.get("path", ""))[:300]))
+                    return
                 if parsed.path == "/api/drill/new":
                     self._send_json(200, drill.new_drill(home, body.get("kind", ""), body.get("subject", "")))
                     return
