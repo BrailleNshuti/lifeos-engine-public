@@ -673,6 +673,14 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     answers = {str(k)[:8]: str(v)[:4000] for k, v in (body.get("answers") or {}).items()}
                     self._send_json(200, drill.grade(home, body.get("kind", ""), body.get("subject", ""), body.get("seed", 0), answers))
                     return
+                if parsed.path == "/api/drill/retry":
+                    if self._tailnet():
+                        self._send_json(403, {"error": "Python grading runs only on the laptop itself."})
+                        return
+                    ok, note = drill.retry(home, body.get("kind", ""), body.get("subject", ""), body.get("seed", 0),
+                                           str(body.get("qid", ""))[:8], str(body.get("answer", ""))[:4000], weak=body.get("weak") or [])
+                    self._send_json(200, {"ok": ok, "note": note})
+                    return
                 if parsed.path == "/api/study/exam":
                     result = study.compose_exam(
                         home, title=body.get("title", "Practice Exam"), subject=body.get("subject", ""),
