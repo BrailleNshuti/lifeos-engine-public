@@ -18,7 +18,7 @@ function buildStyle(){
 .pj-fold>summary{cursor:pointer;font-weight:650;padding:2px 0}.pj-fold{padding:14px 18px}
 .km-hero{display:grid;gap:6px}.km-row{display:grid;grid-template-columns:minmax(0,1.1fr) auto minmax(0,1.6fr);gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}.km-row:first-child{border-top:0}
 .km-steps{display:flex;gap:4px}.km-steps i{width:18px;height:8px;border-radius:3px;background:var(--line)}.km-steps i.on{background:var(--moss)}.km-steps i.goal{outline:1px dashed var(--blue);outline-offset:1px}
-.km-next{font-size:.84rem;color:var(--mute)}@media(max-width:759px){.km-row{grid-template-columns:1fr}}`;
+.km-next{font-size:.84rem;color:var(--mute)}.km-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.km-track{padding:14px;border:1px solid var(--hair);border-radius:var(--r-s)}.km-track strong{font:700 1.25rem var(--font-display)}@media(max-width:759px){.km-row{grid-template-columns:1fr}}`;
   document.head.appendChild(st);
 }
 function shippedSet(){ try{ return new Set(JSON.parse(localStorage.getItem('lifeos_shipped_v1') || '[]')); }catch(e){ return new Set(); } }
@@ -81,6 +81,8 @@ function renderCareer(){
   const skills = (DATA.skills || []).slice().sort((a, b) => (b.level - a.level) || a.skill.localeCompare(b.skill));
   const total = skills.length, started = skills.filter(s => s.level > 0).length;
   const pct = (DATA.learning || {}).mastery_pct || 0;
+  const direction = DATA.career_direction || {tracks:[]};
+  const trackCards = (direction.tracks || []).map(t => `<div class="km-track"><div class="eyebrow">${esc(t.title)}</div><strong>${esc(t.evidence_pct)}%</strong><p class="mono">${esc(t.proved)}/${esc(t.total)} skills at target</p><p><b>${esc(t.next_skill)}</b><br>Next proof: ${esc(t.next_proof)}</p></div>`).join('');
   const rows = skills.map(s => {
     const steps = [0, 1, 2, 3, 4].map(i => `<i class="${i < s.level ? 'on' : ''} ${i + 1 === s.target ? 'goal' : ''}"></i>`).join('');
     return `<div class="km-row"><div><b>${esc(s.skill)}</b><div class="mono">${s.proof ? 'Proved: ' + esc(s.proof) : 'No proof yet'}</div></div>
@@ -89,6 +91,7 @@ function renderCareer(){
   const targets = ((DATA.profile || {}).targets || []).map((t, n) => `<li><span><b>${n + 1}. ${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · ' + esc(t.detail) : ''}</span></span></li>`).join('');
   return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>${started} of ${total} skills started</h1>
       <p>Each bar has five steps: 0 fresh, 3 timed without AI, 4 shipped. Mastery ${esc(pct)}%. Pick the skill whose next proof takes under an hour.</p></section>
+    ${trackCards ? `<section class="card"><div class="eyebrow">Role evidence coverage · not an employability score</div><h2>Weakest track: ${esc(direction.weakest_track)}</h2><div class="km-tracks">${trackCards}</div></section>` : ''}
     <section class="card">${rows || '<div class="empty">No skills listed yet.</div>'}</section>
     ${projectFold('Exam and certification targets', `<ul class="list">${targets || '<li><span class="mono">No targets yet. Add them under "targets" in cockpit.json.</span></li>'}</ul>`)}`;
 }
