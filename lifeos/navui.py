@@ -183,9 +183,9 @@ function verifyDesk(s, v){
   if(!grounded.length) return '<section class="hero"><div class="eyebrow">Verify · check before you trust</div><h1>Nothing waits to be checked.</h1><p>Every grounded draft has been checked. Open a source and make a question bank to get more.</p>' + (v.due ? '<button class="btn primary" onclick="setPracticeMode(\'recall\')">Back to recall · ' + v.due + ' due</button>' : '') + '</section>';
   const list = grounded.slice(0, 20).map((x, i) => '<button class="book-spine" onclick="reviewGrounded(' + esc(JSON.stringify(x.bank_path)) + ',' + esc(JSON.stringify(x.id)) + ',' + i + ')">' + esc(x.prompt) + '</button>').join('');
   return '<section class="hero"><div class="eyebrow">Verify · check before you trust</div><h1>Check each draft against its source.</h1><p>Only verified questions enter your recall schedule. Compare the prompt, the answer and the citation word by word.</p></section>'
-    + '<div class="atelier"><aside class="syllabus"><span class="eyebrow">To check · ' + grounded.length + '</span>' + list + '</aside>'
+    + '<div class="atelier"><aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">To check · ' + grounded.length + '</span>' + list + '</aside>'
     + '<section class="desk-paper work-surface" id="grounded-review"><h2>Pick a draft.</h2><p>Its answer and citation open here. Mark it verified only when all three agree.</p></section>'
-    + '<aside class="evidence-margin"><div class="margin-note"><b>Draft</b>Unusable for scoring</div><div class="margin-note"><b>Grounded</b>Exact source span exists</div><div class="margin-note"><b>Verified</b>You checked prompt and answer</div><div class="margin-note"><b>Trusted</b>Clean practice history</div></aside></div>';
+    + '<aside class="evidence-margin" aria-label="Evidence notes"><div class="margin-note"><b>Draft</b>Unusable for scoring</div><div class="margin-note"><b>Grounded</b>Exact source span exists</div><div class="margin-note"><b>Verified</b>You checked prompt and answer</div><div class="margin-note"><b>Trusted</b>Clean practice history</div></aside></div>';
 }
 function todayShape(checkin){ const gentle = checkin === 'low-energy'; return {gentle, moves: gentle ? 1 : 3, week: !gentle, score: !gentle, extras: !gentle}; }
 function mdInline(t){

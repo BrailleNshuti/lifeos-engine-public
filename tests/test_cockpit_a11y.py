@@ -1,0 +1,36 @@
+"""Landmark names and heading order in the cockpit page (found by an axe audit)."""
+import re
+from pathlib import Path
+
+LIFEOS = Path(__file__).resolve().parent.parent / "lifeos"
+
+
+def _sources():
+    return [(p.name, p.read_text(encoding="utf-8")) for p in sorted(LIFEOS.glob("*.py"))]
+
+
+def test_every_aside_has_an_accessible_name():
+    bare = []
+    for name, text in _sources():
+        for m in re.finditer(r"<aside\b([^>]*)>", text):
+            if "aria-label" not in m.group(1):
+                bare.append(name)
+    assert bare == []
+
+
+def test_aside_names_are_distinct_by_role():
+    text = (LIFEOS / "cockpit_page.py").read_text(encoding="utf-8")
+    labels = set(re.findall(r'<aside class="(rail|syllabus|evidence-margin)"[^>]*aria-label="([^"]+)"', text))
+    by_class = {}
+    for cls, label in labels:
+        by_class.setdefault(cls, set()).add(label)
+    assert all(len(v) == 1 for v in by_class.values())
+    names = [next(iter(v)) for v in by_class.values()]
+    assert len(names) == len(set(names)) == 3
+
+
+def test_sections_do_not_skip_from_h1_to_h3():
+    page = (LIFEOS / "cockpit_page.py").read_text(encoding="utf-8")
+    for needle in ("5-Question Diagnostic", "Synthetic Offline Prompt Cards", "${esc(ch.label)}"):
+        assert f"<h3>{needle}" not in page
+        assert f'<h2 class="sub">{needle}' in page

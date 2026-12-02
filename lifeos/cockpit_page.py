@@ -28,6 +28,7 @@ body.night{color-scheme:dark;--desk:#080B12;--paper:#111722;--paper-2:#182131;--
 html{scroll-behavior:smooth} body{margin:0;background:radial-gradient(circle at 72% -10%,color-mix(in srgb,var(--blue) 9%,transparent),transparent 35rem),var(--desk);color:var(--text);font-family:var(--font-sans);line-height:1.58;min-height:100dvh}
 button,input,select,textarea{font:inherit} button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
 h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 var(--font-display);letter-spacing:-.055em} h2{font:650 clamp(1.35rem,2.4vw,2.05rem)/1.1 var(--font-display);letter-spacing:-.025em} h3{font-size:1rem;font-weight:700}
+h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;letter-spacing:0}
 .eyebrow{font:600 .68rem/1.4 var(--font-mono);letter-spacing:.13em;text-transform:uppercase;color:var(--ochre)} .mono{font:400 .72rem/1.55 var(--font-mono);color:var(--mute)}
 .shell{display:grid;min-height:100dvh}.rail{background:linear-gradient(180deg,var(--rail),var(--rail-2));color:var(--rail-text);align-self:stretch;z-index:5;border-right:1px solid rgba(255,255,255,.09)}.rail-in{position:sticky;top:0;max-height:100dvh;overflow:auto;padding:24px 15px;box-sizing:border-box}
 @media (min-width:920px){.shell{grid-template-columns:248px minmax(0,1fr)}}
@@ -76,7 +77,7 @@ h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 
 <body>
 <div class="shell">
   <a class="skip" href="#view" onclick="event.preventDefault();var m=document.getElementById('view');m.setAttribute('tabindex','-1');m.focus()">Skip to content</a>
-  <aside class="rail"><div class="rail-in">
+  <aside class="rail" aria-label="LifeOS sidebar"><div class="rail-in">
     <div class="brand">
       <span class="eyebrow">LifeOS · one place</span>
       <b>Braille · LifeOS</b>
@@ -204,7 +205,7 @@ function renderLearning(){
       </div></details>
     </section>
     <div class="atelier">
-      <aside class="syllabus">
+      <aside class="syllabus" aria-label="Queue and sources">
         <span class="eyebrow">Today’s choices</span>
         <ul class="list">${focus}</ul>
         <button class="book-spine" onclick="setTab('practice')"><b>Retrieve what is due</b><br><span class="mono">${s.due_count} question${s.due_count===1?'':'s'}</span></button>
@@ -220,7 +221,7 @@ function renderLearning(){
         <div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div>
         <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':'Begin the contract'}</button><button class="btn" onclick="finishStudySession()">Finish with proof</button><button class="btn" onclick="toggleFocus()">Quiet the room</button></div>
       </section>
-      <aside class="evidence-margin">
+      <aside class="evidence-margin" aria-label="Evidence notes">
         <span class="eyebrow">Evidence margin</span>
         <div class="margin-note"><b>Exam weather</b>${esc(weather)}</div>
         <div class="margin-note"><b>Question trust</b>${verified} verified · ${s.trust_counts.grounded || 0} waiting for review</div>
@@ -252,9 +253,9 @@ function renderPractice(){
   return `
     ${practiceSwitch(pv)}<section class="hero"><div class="eyebrow">Recall Studio · ${state.practiceIndex+1} of ${due.length}</div><h1>Answer before you look.</h1><p class="mono">Source and answer remain sealed until you commit. “Good” means substantially correct without notes.</p></section>
     <div class="atelier">
-      <aside class="syllabus"><span class="eyebrow">Due queue</span>${due.map((x,i)=>`<button class="book-spine ${i===state.practiceIndex?'on':''}" onclick="selectPractice(${i})"><b>${esc(x.prompt)}</b><br><span class="mono">${esc(x.trust)} · ${esc(x.due)}</span></button>`).join('')}</aside>
+      <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Due queue</span>${due.map((x,i)=>`<button class="book-spine ${i===state.practiceIndex?'on':''}" onclick="selectPractice(${i})"><b>${esc(x.prompt)}</b><br><span class="mono">${esc(x.trust)} · ${esc(x.due)}</span></button>`).join('')}</aside>
       <section class="desk-paper work-surface"><span class="eyebrow">Closed source · ${esc(q.type)} · difficulty ${Number(q.difficulty)||2}</span><div class="review-prompt">${esc(q.prompt)}</div><textarea id="recall-draft" class="input" rows="8" ${state.revealedAnswer?'disabled':''} placeholder="Commit your explanation, code outline or derivation here before revealing...">${esc(state.committedResponse)}</textarea>${feedback}</section>
-      <aside class="evidence-margin"><div class="margin-note"><b>Source seal</b>${esc(q.source_path)}</div><div class="margin-note"><b>Trust</b>${esc(q.trust)} · SHA ${esc((q.source_sha256||'').slice(0,10))}</div><div class="margin-note"><b>Last result</b>${esc(q.last_rating || 'first retrieval')}</div><p class="mono">Answers are fetched only from the nonce-protected localhost server. Static exports never contain them.</p></aside>
+      <aside class="evidence-margin" aria-label="Evidence notes"><div class="margin-note"><b>Source seal</b>${esc(q.source_path)}</div><div class="margin-note"><b>Trust</b>${esc(q.trust)} · SHA ${esc((q.source_sha256||'').slice(0,10))}</div><div class="margin-note"><b>Last result</b>${esc(q.last_rating || 'first retrieval')}</div><p class="mono">Answers are fetched only from the nonce-protected localhost server. Static exports never contain them.</p></aside>
     </div>`;
 }
 
@@ -407,7 +408,7 @@ function renderStudy(){
       <div class="journey-tabs">${curricula.map((row,index)=>`<button class="chip ${index===state.selectedCurriculum?'on':''}" onclick="selectCurriculum(${index})">${esc(row.title)} · ${row.progress_pct}%</button>`).join('')}</div>
     </section>
     <div class="atelier">
-      <aside class="syllabus">
+      <aside class="syllabus" aria-label="Queue and sources">
         <span class="eyebrow">${esc(curriculum?.skill || 'Study path')}</span>
         <div class="bar" style="margin:10px 0"><b style="width:${Number(curriculum?.progress_pct)||0}%"></b></div>
         <span class="mono">${Number(curriculum?.completed_steps)||0} / ${curriculum?.steps?.length||0} lessons proved</span>
@@ -417,7 +418,7 @@ function renderStudy(){
       <section class="work-surface desk-paper">
         ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><div class="note-body md">${mdSafe(selected.content || selected.excerpt)}</div>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture margin, or add Markdown under learning/sources.</p>'}
       </section>
-      <aside class="evidence-margin">
+      <aside class="evidence-margin" aria-label="Evidence notes">
         <span class="eyebrow">Lesson evidence</span>
         ${selected ? `<div class="margin-note"><b>Path</b>${esc(selected.path)}</div><div class="margin-note"><b>Outline</b>${(selected.headings||[]).slice(0,8).map(h=>esc(h)).join('<br>') || 'No headings found'}</div><div class="margin-note"><b>Question bank</b>${bank ? bank.question_count+' questions · '+(bank.counts.verified||0)+' verified' : 'Not created yet'}</div><button class="btn primary" onclick="createQuestionBank(${esc(JSON.stringify(selected.path))})">${bank?'Regenerate grounded bank':'Create grounded questions'}</button>` : ''}
         <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
@@ -449,9 +450,9 @@ function renderExam(){
     <section class="hero"><div class="eyebrow">Exam Forge · blueprint before questions · separate sealed key</div><h1>Practise the exam you will actually face.</h1><p>Only human-verified, source-grounded questions can enter a mock. The printable paper contains no answers; its key is written separately under learning/exam-keys.</p></section>
     <div class="trust-pipeline"><div class="trust-step"><strong>Draft · ${s.trust_counts.draft||0}</strong>Not eligible</div><div class="trust-step"><strong>Grounded · ${s.trust_counts.grounded||0}</strong>Exact source span</div><div class="trust-step"><strong>Verified · ${s.trust_counts.verified||0}</strong>Human checked</div><div class="trust-step"><strong>Trusted · ${s.trust_counts.trusted||0}</strong>Clean practice history</div></div>
     <div class="atelier">
-      <aside class="syllabus"><span class="eyebrow">Blueprint coverage</span>${subjects.map(subject=>`<div class="margin-note"><b>${esc(subject)}</b>${(s.sources||[]).filter(x=>x.subject===subject).length} source(s)</div>`).join('')||'<p class="mono">Capture sources first.</p>'}</aside>
+      <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Blueprint coverage</span>${subjects.map(subject=>`<div class="margin-note"><b>${esc(subject)}</b>${(s.sources||[]).filter(x=>x.subject===subject).length} source(s)</div>`).join('')||'<p class="mono">Capture sources first.</p>'}</aside>
       <section class="desk-paper work-surface"><span class="eyebrow">Test now or freeze a paper</span><h2>Exam Blueprint</h2><label class="mono">Name</label><input id="exam-title" class="input" value="Practice Exam"><label class="mono">Subject or module</label><select id="exam-subject" class="input"><option value="">Mixed verified questions</option>${subjects.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select><div class="grid c2"><div><label class="mono">Questions</label><input id="exam-count" class="input" type="number" min="1" max="50" value="10"></div><div><label class="mono">Minutes</label><input id="exam-minutes" class="input" type="number" min="5" max="240" value="60"></div></div><div class="exam-seal">${verified} verified questions currently available. The engine refuses an exam larger than verified coverage.</div><div class="chips"><button class="btn primary" onclick="startQuickExam()">Start interactive test</button><button class="btn" onclick="forgeExam()">Create printable paper & key</button></div></section>
-      <aside class="evidence-margin"><span class="eyebrow">Exam weather</span><div class="margin-note"><b>${verified>=10?'Ready for a mixed mock':'Coverage still building'}</b>${verified>=10?'You have enough verified items for a ten-question paper.':'Verify grounded questions in Recall Studio first.'}</div><div class="margin-note"><b>Realism rule</b>Match the real exam format, points, allowed aids and time before treating a score as evidence.</div><button class="btn" onclick="setTab('practice')">Review question trust</button></aside>
+      <aside class="evidence-margin" aria-label="Evidence notes"><span class="eyebrow">Exam weather</span><div class="margin-note"><b>${verified>=10?'Ready for a mixed mock':'Coverage still building'}</b>${verified>=10?'You have enough verified items for a ten-question paper.':'Verify grounded questions in Recall Studio first.'}</div><div class="margin-note"><b>Realism rule</b>Match the real exam format, points, allowed aids and time before treating a score as evidence.</div><button class="btn" onclick="setTab('practice')">Review question trust</button></aside>
     </div>
     <section class="card" style="margin-top:20px"><span class="eyebrow">Frozen exam papers</span><ul class="list">${exams||'<li>No frozen source-grounded exam yet.</li>'}</ul></section>`;
 }
@@ -625,7 +626,7 @@ function renderAgents(){
     </div>
     <div class="card" style="margin-top:16px">
       <span class="eyebrow">Work Lane Separation · Prompt Lab Cards</span>
-      <h3>Synthetic Offline Prompt Cards</h3>
+      <h2 class="sub">Synthetic Offline Prompt Cards</h2>
       <ul class="list">${cards}</ul>
     </div>
     <details class="card" style="margin-top:16px">
@@ -646,7 +647,7 @@ function renderLoops(){
     <div class="grid c2">
       <div class="card">
         <span class="eyebrow">Monthly System Health (lifeos kaizen)</span>
-        <h3>5-Question Diagnostic (${k.from} to ${k.to})</h3>
+        <h2 class="sub">5-Question Diagnostic (${k.from} to ${k.to})</h2>
         <ul class="list">
           <li><span><b>1. Routing waste:</b> ${k.routing_waste.total_runs} runs; non-ok: ${esc(JSON.stringify(k.routing_waste.non_ok_statuses))}</span></li>
           <li><span><b>2. Move to Tier 0:</b> ${(k.tier0_candidates||[]).map(c=>esc(c.task+' ('+c.count+'x)')).join(', ') || 'none'}</span></li>
@@ -705,7 +706,7 @@ function renderCommunications(){
   const channels = (c.channels || []).map(ch => `
     <article class="card channel">
       <div class="channel-mark">${esc(marks[ch.id] || ch.label.slice(0,2).toUpperCase())}</div>
-      <div><h3>${esc(ch.label)}</h3><p>${esc(ch.detail)}</p></div>
+      <div><h2 class="sub">${esc(ch.label)}</h2><p>${esc(ch.detail)}</p></div>
       <span class="pill ${ch.status==='ready'?'mint':ch.status==='setup'?'copper':'steel'}">${esc(labels[ch.status] || ch.status)}</span>
     </article>`).join('');
   return `
