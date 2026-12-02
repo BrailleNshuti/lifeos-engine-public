@@ -51,7 +51,8 @@ DEFAULT_AREAS = [{"id": "german", "label": "german"}, {"id": "study", "label": "
 
 def _load_profile(home):
     """Read the owner's own labels and targets from `cockpit.json` in the data home; a missing or bad file means neutral defaults."""
-    profile = {"owner": "", "focus": "", "horizon": "", "targets": [], "courses": [], "areas": [dict(a) for a in DEFAULT_AREAS]}
+    profile = {"owner": "", "focus": "", "horizon": "", "targets": [], "courses": [], "career_tracks": [],
+               "areas": [dict(a) for a in DEFAULT_AREAS]}
     try:
         raw = json.loads((Path(home) / "cockpit.json").read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -73,6 +74,14 @@ def _load_profile(home):
             {k: str(course.get(k, ""))[:300] for k in ("code", "title", "focus")}
             for course in courses if isinstance(course, dict) and course.get("title")
         ][:12]
+    tracks = raw.get("career_tracks")
+    if isinstance(tracks, list):
+        for track in tracks[:6]:
+            if not isinstance(track, dict) or not isinstance(track.get("title"), str) or not isinstance(track.get("skills"), list):
+                continue
+            names = [name.strip()[:100] for name in track["skills"] if isinstance(name, str) and name.strip()][:30]
+            if names:
+                profile["career_tracks"].append({"title": track["title"].strip()[:100], "skills": names})
     areas = raw.get("areas")
     if isinstance(areas, list):
         clean, seen = [], set()
@@ -231,6 +240,35 @@ def _parse_skills(home):
     return skills
 
 
+def _career_direction(profile, skills):
+    """Measure configured role coverage from the same evidence levels as the Knowledge Map."""
+    by_name = {row["skill"].casefold(): row for row in skills}
+    tracks = []
+    for track in profile.get("career_tracks", []):
+        rows = []
+        for name in track["skills"]:
+            skill = by_name.get(name.casefold())
+            target = max(1, int(skill.get("target", 4))) if skill else 4
+            level = min(target, max(0, int(skill.get("level", 0)))) if skill else 0
+            rows.append({
+                "name": name, "level": level, "target": target,
+                "next_proof": skill.get("next_proof", "") if skill else "Add this skill to logs/skills.md with a proof.",
+            })
+        earned = sum(row["level"] for row in rows)
+        possible = sum(row["target"] for row in rows)
+        weakest = min(rows, key=lambda row: (row["level"] / row["target"], row["name"].casefold()))
+        tracks.append({
+            "title": track["title"],
+            "evidence_pct": int(100 * earned / possible + 0.5),
+            "proved": sum(row["level"] >= row["target"] for row in rows),
+            "total": len(rows),
+            "next_skill": weakest["name"],
+            "next_proof": weakest["next_proof"],
+        })
+    weakest_track = min(tracks, key=lambda row: row["evidence_pct"])["title"] if tracks else ""
+    return {"tracks": tracks, "weakest_track": weakest_track}
+
+
 def _load_project_chamber(home):
     """Load the versioned, user-owned career project roadmap without coupling it to the engine."""
     path = Path(home) / "learning" / "career-mastery" / "project-building-chamber.json"
@@ -351,10 +389,11 @@ def build_cockpit_data(home, week=None, month=None):
     week_data = week_numbers(home, week=week)
     packs = _list_study_packs(home)
     skills = _parse_skills(home)
+    profile = _load_profile(home)
     return {
         "now": _parse_now_sections(home),
         "laws": _parse_laws(home),
-        "profile": _load_profile(home),
+        "profile": profile,
         "week": week_data,
         "kaizen": system_health(home, month=month),
         "runs": summarize_runs(home, limit=15),
@@ -362,6 +401,7 @@ def build_cockpit_data(home, week=None, month=None):
         "study_packs": packs,
         "prompt_cards": _list_prompt_cards(home),
         "skills": skills,
+        "career_direction": _career_direction(profile, skills),
         "learning": _learning_profile(home, detailed_tasks, packs, skills, week_data),
         "study_engine": study.study_snapshot(home, include_content=True),
         "project_chamber": _load_project_chamber(home),

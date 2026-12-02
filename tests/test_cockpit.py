@@ -51,21 +51,59 @@ def test_cockpit_reads_targets_and_labels_from_the_data_home(home):
         "owner": "Sam", "focus": "Made-up focus line", "horizon": "Demo milestone (2030-01-01)",
         "targets": [{"title": "Example Cloud Practitioner (made up)", "when": "Spring 2030", "detail": "Invented notes"}],
         "courses": [{"code": "DEMO-101", "title": "Example Algorithms", "focus": "Graphs and trees"}],
+        "career_tracks": [{"title": "Example data role", "skills": ["Python engineering", "SQL"]}],
         "areas": [{"id": "study", "label": "made-up study"}],
     }), encoding="utf-8")
     data = cockpit.build_cockpit_data(home)
     assert data["profile"]["targets"][0]["title"] == "Example Cloud Practitioner (made up)"
     assert data["profile"]["courses"] == [{"code": "DEMO-101", "title": "Example Algorithms", "focus": "Graphs and trees"}]
+    assert data["profile"]["career_tracks"] == [
+        {"title": "Example data role", "skills": ["Python engineering", "SQL"]}
+    ]
     assert data["profile"]["areas"] == [{"id": "study", "label": "made-up study"}]
     assert "Example Cloud Practitioner (made up)" in cockpit.render_cockpit_html(home)
+
+
+def test_cockpit_career_direction_finds_each_tracks_weakest_evidence(home):
+    (home / "cockpit.json").write_text(json.dumps({"career_tracks": [
+        {"title": "Data Engineering", "skills": ["Python engineering", "SQL"]},
+        {"title": "ML Engineering", "skills": ["Python engineering", "Statistics"]},
+        {"title": "AI Engineering", "skills": ["Python engineering", "Model evaluation"]},
+    ]}), encoding="utf-8")
+    logs = home / "logs"
+    logs.mkdir(exist_ok=True)
+    (logs / "skills.md").write_text(
+        "| skill | level 1-5 | target | proof | last deliberate practice | next small proof | last exam % |\n"
+        "|---|---:|---:|---|---|---|---:|\n"
+        "| Python engineering | 4 | 4 | shipped service | 2026-12-01 | harder service | 86% |\n"
+        "| SQL | 2 | 4 | query kata | 2026-12-01 | tune a real query | 70% |\n"
+        "| Model evaluation | 1 | 4 | baseline | 2026-12-01 | build a golden set | 55% |\n",
+        encoding="utf-8",
+    )
+
+    direction = cockpit.build_cockpit_data(home)["career_direction"]
+
+    assert [(row["title"], row["evidence_pct"]) for row in direction["tracks"]] == [
+        ("Data Engineering", 75), ("ML Engineering", 50), ("AI Engineering", 63)
+    ]
+    assert direction["weakest_track"] == "ML Engineering"
+    assert direction["tracks"][0]["next_skill"] == "SQL"
+    assert direction["tracks"][0]["next_proof"] == "tune a real query"
+    assert direction["tracks"][1]["next_skill"] == "Statistics"
+    assert direction["tracks"][1]["next_proof"].startswith("Add this skill")
 
 
 def test_cockpit_broken_config_falls_back_to_defaults(home):
     (home / "cockpit.json").write_text("{not json", encoding="utf-8")
     assert cockpit.build_cockpit_data(home)["profile"]["targets"] == []
-    (home / "cockpit.json").write_text(json.dumps({"targets": "nope", "courses": [1, {"code": "missing title"}], "areas": [1, {"label": "no id"}]}), encoding="utf-8")
+    (home / "cockpit.json").write_text(json.dumps({
+        "targets": "nope", "courses": [1, {"code": "missing title"}],
+        "career_tracks": [1, {"title": "No skills"}, {"skills": ["SQL"]}],
+        "areas": [1, {"label": "no id"}],
+    }), encoding="utf-8")
     profile = cockpit.build_cockpit_data(home)["profile"]
     assert profile["targets"] == [] and profile["courses"] == []
+    assert profile["career_tracks"] == []
     assert [a["id"] for a in profile["areas"]] == ["german", "study", "lab", "work"]
 
 
