@@ -131,16 +131,58 @@ function subnavHtml(tab){
   return '<nav class="subnav" aria-label="' + esc(g.id) + ' sections">' + g.tabs.map(p => '<button class="chip' + (p[0] === t ? ' on' : '') + '"' + (p[0] === t ? ' aria-current="page"' : '') + ' onclick="setTab(\'' + p[0] + '\')">' + esc(p[1]) + (tabCount(p[0]) ? '<span class="mono">' + esc(tabCount(p[0])) + '</span>' : '') + '</button>').join('') + '</nav>';
 }
 state.drafts = state.drafts || {};
-const DRAFT_IDS = ['p-answer','h-sleep','h-note','q-note','q-hours'];
-function clearDraft(id){ delete state.drafts[id]; }
+const DRAFT_KEY = 'lifeos_drafts_v1';
+function draftOk(f){ return !!(f && f.id && (f.tagName === 'TEXTAREA' || f.tagName === 'INPUT') && !['password','hidden','checkbox','radio','button','file','submit'].includes(f.type)); }
+function draftStore(){ try{ return typeof sessionStorage !== 'undefined' ? sessionStorage : null; }catch(e){ return null; } }
+function draftPersist(){ const s = draftStore(); if(s){ try{ s.setItem(DRAFT_KEY, JSON.stringify(state.drafts)); }catch(e){} } }
+function draftsLoad(){ const s = draftStore(); if(!s) return; try{ Object.assign(state.drafts, JSON.parse(s.getItem(DRAFT_KEY) || '{}')); }catch(e){} }
+function draftSave(f){ if(!draftOk(f)) return; if(f.value) state.drafts[f.id] = f.value; else delete state.drafts[f.id]; draftPersist(); }
+function clearDraft(id){ delete state.drafts[id]; draftPersist(); }
+function draftsSent(payload){
+  const vals = Object.values(payload || {}).filter(x => typeof x === 'string');
+  Object.keys(state.drafts).forEach(id => { const v = state.drafts[id]; if(vals.some(x => x === v || (v.length >= 3 && x.includes(v)))) delete state.drafts[id]; });
+  draftPersist();
+}
+draftsLoad();
 function afterRender(el){
   el.insertAdjacentHTML('afterbegin', subnavHtml(state.tab));
   el.querySelectorAll('input,select,textarea').forEach(f => {
+    if(draftOk(f) && !f.value && state.drafts[f.id]) f.value = state.drafts[f.id];
     if(f.type === 'hidden' || f.getAttribute('aria-label') || f.getAttribute('aria-labelledby') || (f.id && el.querySelector('label[for="' + f.id + '"]'))) return;
     const name = f.getAttribute('placeholder') || f.getAttribute('title') || (f.previousElementSibling && f.previousElementSibling.textContent) || f.id || 'field';
     f.setAttribute('aria-label', String(name).trim().slice(0, 80));
   });
-  DRAFT_IDS.forEach(id => { const f = document.getElementById(id); if(f && !f.value && state.drafts[id]) f.value = state.drafts[id]; });
 }
-document.addEventListener('input', e => { if(e.target && DRAFT_IDS.includes(e.target.id)) state.drafts[e.target.id] = e.target.value; });
+document.addEventListener('input', e => draftSave(e.target));
+async function refreshState(){
+  if(typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return false;
+  try{
+    const r = await fetch('/api/state', {cache:'no-store'});
+    if(!r.ok) throw new Error('state ' + r.status);
+    const next = await r.json();
+    Object.keys(DATA).forEach(k => { delete DATA[k]; });
+    Object.assign(DATA, next);
+    render();
+    return true;
+  }catch(e){ toast('Could not refresh. Your screen is unchanged.'); return false; }
+}
+function todayShape(checkin){ const gentle = checkin === 'low-energy'; return {gentle, moves: gentle ? 1 : 3, week: !gentle, score: !gentle, extras: !gentle}; }
+function mdInline(t){
+  return t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)"'<>]+)\)/g, (m, a, u) => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + a + '</a>');
+}
+function mdSafe(src){
+  const out = []; let list = false, para = [];
+  const flush = () => { if(para.length){ out.push('<p>' + mdInline(para.join(' ')) + '</p>'); para = []; } };
+  const close = () => { if(list){ out.push('</ul>'); list = false; } };
+  String(esc(src || '')).split('\n').forEach(ln => {
+    let m;
+    if(!ln.trim()){ flush(); close(); }
+    else if((m = ln.match(/^(#{1,3})\s+(.*)$/))){ flush(); close(); const lv = m[1].length + 1; out.push('<h' + lv + '>' + mdInline(m[2]) + '</h' + lv + '>'); }
+    else if((m = ln.match(/^\s*[-*]\s+(.*)$/))){ flush(); if(!list){ out.push('<ul>'); list = true; } out.push('<li>' + mdInline(m[1]) + '</li>'); }
+    else { close(); para.push(ln.trim()); }
+  });
+  flush(); close();
+  return out.join('');
+}
 """
