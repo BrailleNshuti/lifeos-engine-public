@@ -18,7 +18,7 @@ function buildStyle(){
 .pj-fold>summary{cursor:pointer;font-weight:650;padding:2px 0}.pj-fold{padding:14px 18px}
 .km-hero{display:grid;gap:6px}.km-row{display:grid;grid-template-columns:minmax(0,1.1fr) auto minmax(0,1.6fr);gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}.km-row:first-child{border-top:0}
 .km-steps{display:flex;gap:4px}.km-steps i{width:18px;height:8px;border-radius:3px;background:var(--line)}.km-steps i.on{background:var(--moss)}.km-steps i.goal{outline:1px dashed var(--blue);outline-offset:1px}
-.km-next{font-size:.84rem;color:var(--mute)}.km-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.km-track{padding:14px;border:1px solid var(--hair);border-radius:var(--r-s)}.km-track strong{font:700 1.25rem var(--font-display)}@media(max-width:759px){.km-row{grid-template-columns:1fr}}`;
+.km-next{font-size:.84rem;color:var(--mute)}.km-syl{grid-column:1/-1;font-size:.84rem}.km-syl>summary{cursor:pointer;font-weight:650;color:var(--blue)}.km-repo{padding:8px 0 4px}.km-repo ul{margin:6px 0 0;padding-left:18px;max-height:260px;overflow:auto;display:grid;gap:2px;list-style:none}.km-repo a{color:var(--blue)}.km-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.km-track{padding:14px;border:1px solid var(--hair);border-radius:var(--r-s)}.km-track strong{font:700 1.25rem var(--font-display)}@media(max-width:759px){.km-row{grid-template-columns:1fr}}`;
   document.head.appendChild(st);
 }
 function shippedSet(){ try{ return new Set(JSON.parse(localStorage.getItem('lifeos_shipped_v1') || '[]')); }catch(e){ return new Set(); } }
@@ -76,6 +76,16 @@ function renderProjectChamber(){
     ${projectFold('How to build each one (12 steps)', `<ol class="steps">${method}</ol>`)}
     ${projectFold('Evidence sources', `<ul class="list">${sources}</ul>`)}`;
 }
+function sylFold(name){
+  const row = ((DATA.syllabus || []).find(r => r.skill === name));
+  if(!row || !(row.repos || []).length) return '';
+  const body = row.repos.map(r => {
+    const link = /^https:\/\/github\.com\//.test(r.url || '') ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.repo)}</a>` : `<span>${esc(r.repo)}</span>`;
+    const items = (r.outline || []).map(i => `<li style="margin-left:${Math.max(0, (Number(i.level) || 1) - 1) * 14}px">${esc(i.text)}</li>`).join('');
+    return `<div class="km-repo"><b>${link}</b>${r.fetched ? ` <span class="mono">copied ${esc(r.fetched)}</span>` : ''}${items ? `<ul>${items}</ul>` : '<p class="mono">No outline copied. In a terminal: lifeos syllabus sync (a few repos have no README.md; open the link instead)</p>'}</div>`;
+  }).join('');
+  return `<details class="km-syl"><summary>Study from GitHub · ${row.repos.length} repo${row.repos.length === 1 ? '' : 's'}</summary>${body}</details>`;
+}
 function renderCareer(){
   buildStyle();
   const skills = (DATA.skills || []).slice().sort((a, b) => (b.level - a.level) || a.skill.localeCompare(b.skill));
@@ -86,7 +96,7 @@ function renderCareer(){
   const rows = skills.map(s => {
     const steps = [0, 1, 2, 3, 4].map(i => `<i class="${i < s.level ? 'on' : ''} ${i + 1 === s.target ? 'goal' : ''}"></i>`).join('');
     return `<div class="km-row"><div><b>${esc(s.skill)}</b><div class="mono">${s.proof ? 'Proved: ' + esc(s.proof) : 'No proof yet'}</div></div>
-      <div class="km-steps" title="Level ${s.level} of target ${s.target}">${steps}</div><div class="km-next"><b>Next proof:</b> ${esc(s.next_proof || 'see learning/career-mastery/README.md')}</div></div>`;
+      <div class="km-steps" title="Level ${s.level} of target ${s.target}">${steps}</div><div class="km-next"><b>Next proof:</b> ${esc(s.next_proof || 'see learning/career-mastery/README.md')}</div>${sylFold(s.skill)}</div>`;
   }).join('');
   const targets = ((DATA.profile || {}).targets || []).map((t, n) => `<li><span><b>${n + 1}. ${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · ' + esc(t.detail) : ''}</span></span></li>`).join('');
   return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>${started} of ${total} skills started</h1>
