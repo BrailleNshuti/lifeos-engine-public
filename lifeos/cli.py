@@ -9,7 +9,7 @@ import sys
 
 from . import __version__
 from . import commandsdoc, dashdata, egress, nextup, ratewalk, selfcheck, sunday, taskclose, waiting
-from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, exam, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
+from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
 from .delegate import run_delegate
 from .notes import post_notes, pre_notes
 from .ask import ADAPTERS, MINIMAL, PROVIDERS, AskError, Blocked, ToolMissing, provider_status, run_ask, run_review
@@ -965,6 +965,10 @@ def build_parser():
     dri_p.add_argument("--seed", type=int, help="same seed, same questions")
     dri_p.add_argument("--json", action="store_true")
     dri_p.set_defaults(func=drill.cmd_drill)
+    syl_p = sub.add_parser("syllabus", help="copy the table of contents of the GitHub repos listed in logs/skills.md, then read them in the Cockpit")
+    syl_p.add_argument("action", choices=["sync", "show"])
+    syl_p.add_argument("skill", nargs="?", help="show: only this skill")
+    syl_p.set_defaults(func=syllabus.cmd_syllabus)
     tg_p = sub.add_parser("telegram", help="hourly: read your replies, grade them, send the next question, plans and the evening summary")
     tg_p.add_argument("action", choices=["tick", "reply"], help="reply: handle the message in TELEGRAM_TEXT now (live mode)")
     tg_p.add_argument("--tz", default="Europe/Berlin", help="your time zone (default Europe/Berlin)")

@@ -21,7 +21,7 @@ from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
-from . import drill, heat, radar, scorecard, study
+from . import drill, heat, radar, scorecard, study, syllabus
 from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
@@ -408,6 +408,7 @@ def build_cockpit_data(home, week=None, month=None):
         "communications": _load_communications(home),
         "life": load_life(home),
         "heat": heat.heat(home, clock.today()),
+        "syllabus": syllabus.for_cockpit(home),
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
         "scorecard": scorecard.day_card(home, clock.today()),
         "radar": radar.summary(home, clock.today()),
