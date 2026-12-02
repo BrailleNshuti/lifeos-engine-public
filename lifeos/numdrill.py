@@ -1,4 +1,4 @@
-"""Numeric drills for Neural Nets and Computer Vision: made from a seed, answered with one number, graded locally.
+"""Numeric drills for Neural Nets, Computer Vision, Robotics and Cloud: made from a seed, answered with one number, graded locally.
 
 Every question carries its answer, the decimals it is rounded to (`dp`) and a short worked solution, so the grader needs
 no key on disk and a wrong answer shows how to get there. Only the standard library is used; no code you type is run."""
@@ -41,6 +41,64 @@ def iou(a, b):
 
 def f1(tp, fp, fn):
     return 2 * tp / (2 * tp + fp + fn)
+
+
+def fk_x(l1, l2, a, b):
+    """x of the tip of a two-link planar arm; angles in degrees, the second measured from the first link."""
+    return l1 * math.cos(math.radians(a)) + l2 * math.cos(math.radians(a + b))
+
+
+def diff_drive(vl, vr, track):
+    """Forward speed and turn rate of a differential-drive robot."""
+    return (vr + vl) / 2, (vr - vl) / track
+
+
+def pid(kp, ki, kd, error, integral, d_error):
+    return kp * error + ki * integral + kd * d_error
+
+
+def rotate_x(x, y, deg):
+    return x * math.cos(math.radians(deg)) - y * math.sin(math.radians(deg))
+
+
+def kalman_gain(p, r):
+    return p / (p + r)
+
+
+HOURS_PER_MONTH = 730
+MINUTES_PER_30_DAYS = 43200
+
+
+def monthly_cost(n, hourly):
+    return n * hourly * HOURS_PER_MONTH
+
+
+def series_availability(parts):
+    out = 1.0
+    for a in parts:
+        out *= a / 100
+    return out * 100
+
+
+def parallel_availability(a, n):
+    return (1 - (1 - a / 100) ** n) * 100
+
+
+def downtime_minutes(a):
+    return (1 - a / 100) * MINUTES_PER_30_DAYS
+
+
+def transfer_seconds(gb, mbps):
+    return gb * 8000 / mbps
+
+
+def instances_needed(rps, per_instance):
+    return -(-rps // per_instance)
+
+
+def subnet_hosts(prefix):
+    """Usable addresses in a cloud subnet; the provider keeps 5 per subnet."""
+    return 2 ** (32 - prefix) - 5
 
 
 def _q(topic, prompt, answer, dp, solution):
@@ -166,13 +224,133 @@ def _normalise(rng):
 
 
 VISION = [_conv_size, _conv_params, _patch, _pool, _rf, _iou, _f1, _normalise]
-GENERATORS = {"neural": NEURAL, "vision": VISION}
+
+
+def _fk(rng):
+    l1, l2, a, b = rng.randint(1, 5), rng.randint(1, 5), rng.choice([0, 30, 45, 60, 90]), rng.choice([30, 45, 60, 90])
+    v = fk_x(l1, l2, a, b)
+    return _q("forward kinematics", f"A planar arm has links of {l1} and {l2} units. Joint 1 is {a}° from the x-axis and joint 2 is {b}° further. What is the x position of the tip? Round to 3 decimals.",
+              v, 3, f"x = {l1}·cos({a}°) + {l2}·cos({a + b}°) = {v:.3f}.")
+
+
+def _drive_v(rng):
+    vl, vr = rng.randint(1, 9) / 10, rng.randint(1, 9) / 10
+    v = diff_drive(vl, vr, 1)[0]
+    return _q("drive speed", f"A differential-drive robot has a left wheel at {vl} m/s and a right wheel at {vr} m/s. What is its forward speed in m/s? Round to 2 decimals.",
+              v, 2, f"v = (vL + vR) / 2 = ({vl} + {vr}) / 2 = {v:.2f}.")
+
+
+def _drive_w(rng):
+    vl, vr, track = rng.randint(1, 9) / 10, rng.randint(1, 9) / 10, rng.choice([0.2, 0.25, 0.4, 0.5])
+    w = diff_drive(vl, vr, track)[1]
+    return _q("turn rate", f"Wheels at {vl} m/s (left) and {vr} m/s (right), {track} m apart. What is the turn rate in rad/s (positive = left)? Round to 3 decimals.",
+              w, 3, f"ω = (vR - vL) / track = ({vr} - {vl}) / {track} = {w:.3f}.")
+
+
+def _pid(rng):
+    kp, ki, kd, e, i, d = rng.randint(1, 5), rng.randint(0, 3), rng.randint(0, 4), rng.randint(-5, 5), rng.randint(-6, 6), rng.randint(-4, 4)
+    u = pid(kp, ki, kd, e, i, d)
+    return _q("pid output", f"A PID controller has Kp={kp}, Ki={ki}, Kd={kd}. The error is {e}, its running integral is {i} and its rate of change is {d}. What is the output?",
+              u, 0, f"u = {kp}·{e} + {ki}·{i} + {kd}·{d} = {u}.")
+
+
+def _rotate(rng):
+    x, y, deg = rng.randint(-4, 4), rng.randint(-4, 4), rng.choice([30, 45, 60, 90, 120])
+    v = rotate_x(x, y, deg)
+    return _q("rotation", f"Rotate the point ({x}, {y}) by {deg}° anticlockwise about the origin. What is the new x? Round to 3 decimals.",
+              v, 3, f"x' = x·cos θ - y·sin θ = {x}·cos({deg}°) - {y}·sin({deg}°) = {v:.3f}.")
+
+
+def _odometry(rng):
+    x, v, deg, dt = rng.randint(0, 5), rng.randint(1, 4), rng.choice([0, 30, 45, 60, 90]), rng.choice([0.5, 1, 2])
+    nx = x + v * math.cos(math.radians(deg)) * dt
+    return _q("dead reckoning", f"A robot at x={x} m drives at {v} m/s with heading {deg}° from the x-axis for {dt} s. What is its new x in metres? Round to 3 decimals.",
+              nx, 3, f"x + v·cos θ·dt = {x} + {v}·cos({deg}°)·{dt} = {nx:.3f}.")
+
+
+def _gear(rng):
+    tau, ratio, eff = rng.randint(1, 8), rng.choice([5, 10, 20, 50]), rng.choice([0.8, 0.9])
+    out = tau * ratio * eff
+    return _q("gear torque", f"A motor gives {tau} N·m through a {ratio}:1 gearbox that is {int(eff * 100)}% efficient. What torque reaches the wheel in N·m? Round to 1 decimal.",
+              out, 1, f"{tau} · {ratio} · {eff} = {out:.1f}.")
+
+
+def _kalman(rng):
+    p, r = rng.randint(1, 9), rng.randint(1, 9)
+    k = kalman_gain(p, r)
+    return _q("kalman gain", f"A one-dimensional Kalman filter has estimate variance {p} and measurement variance {r}. What is the Kalman gain? Round to 3 decimals.",
+              k, 3, f"K = P / (P + R) = {p} / ({p} + {r}) = {k:.3f}.")
+
+
+ROBOTICS = [_fk, _drive_v, _drive_w, _pid, _rotate, _odometry, _gear, _kalman]
+
+
+def _cost(rng):
+    n, price = rng.randint(2, 12), rng.choice([0.05, 0.096, 0.12, 0.2])
+    v = monthly_cost(n, price)
+    return _q("monthly cost", f"{n} servers run all month at ${price} per hour each. Using {HOURS_PER_MONTH} hours in a month, what is the monthly bill in dollars? Round to 2 decimals.",
+              v, 2, f"{n} · {price} · {HOURS_PER_MONTH} = {v:.2f}.")
+
+
+def _serial(rng):
+    parts = [rng.choice([99, 99.5, 99.9, 99.95]) for _ in range(rng.choice([2, 3]))]
+    v = series_availability(parts)
+    return _q("serial availability", f"A request needs all of these services to work, with availabilities {parts} (%). What is the overall availability in %? Round to 3 decimals.",
+              v, 3, f"Multiply: {' × '.join(str(a / 100) for a in parts)} = {v / 100:.5f}, which is {v:.3f}%.")
+
+
+def _parallel(rng):
+    a, n = rng.choice([90, 95, 99, 99.5]), rng.choice([2, 3])
+    v = parallel_availability(a, n)
+    return _q("parallel availability", f"{n} independent replicas each have {a}% availability and any one is enough. What is the overall availability in %? Round to 4 decimals.",
+              v, 4, f"1 - (1 - {a / 100})^{n} = {v / 100:.6f}, which is {v:.4f}%.")
+
+
+def _downtime(rng):
+    a = rng.choice([99, 99.5, 99.9, 99.95, 99.99])
+    v = downtime_minutes(a)
+    return _q("downtime", f"A service promises {a}% availability. How many minutes of downtime does that allow in a 30-day month? Round to 2 decimals.",
+              v, 2, f"(1 - {a / 100}) · {MINUTES_PER_30_DAYS} minutes = {v:.2f}.")
+
+
+def _transfer(rng):
+    gb, mbps = rng.choice([5, 10, 40, 100, 250]), rng.choice([100, 200, 500, 1000])
+    v = transfer_seconds(gb, mbps)
+    return _q("transfer time", f"How many seconds does it take to upload {gb} GB over a {mbps} Mbps link, with no overhead (1 GB = 8000 megabits)? Round to 1 decimal.",
+              v, 1, f"{gb} · 8000 / {mbps} = {v:.1f} s.")
+
+
+def _scale(rng):
+    cap = rng.choice([50, 120, 200, 350])
+    rps = rng.randint(2 * cap, 9 * cap) + rng.randint(1, cap - 1)
+    n = instances_needed(rps, cap)
+    return _q("autoscaling", f"Traffic is {rps} requests per second and one instance handles {cap}. You keep one spare instance. How many instances do you run?",
+              n + 1, 0, f"ceil({rps} / {cap}) = {n}, plus one spare = {n + 1}.")
+
+
+def _little(rng):
+    lam, w = rng.choice([20, 50, 120, 400]), rng.choice([0.05, 0.1, 0.25, 0.5])
+    v = lam * w
+    return _q("littles law", f"A service gets {lam} requests per second and each takes {w} s on average. How many requests are in flight on average? Round to 1 decimal.",
+              v, 1, f"L = λ·W = {lam} · {w} = {v:.1f}.")
+
+
+def _cidr(rng):
+    p = rng.choice([16, 20, 22, 24, 26, 28])
+    return _q("subnet size", f"A cloud subnet is a /{p} and the provider reserves 5 addresses. How many addresses can you use?",
+              subnet_hosts(p), 0, f"2^(32 - {p}) - 5 = {subnet_hosts(p)}.")
+
+
+CLOUD = [_cost, _serial, _parallel, _downtime, _transfer, _scale, _little, _cidr]
+
+GENERATORS = {"neural": NEURAL, "vision": VISION, "robotics": ROBOTICS, "cloud": CLOUD}
+SALT = {"neural": 1, "vision": 2, "robotics": 3, "cloud": 4}
 
 
 def questions(subject, seed, count, order=()):
     """`count` numeric questions; topics you missed come first, then the rest in a fixed rotation."""
     import random
-    rng = random.Random(seed * 7919 + (1 if subject == "neural" else 2))
+    rng = random.Random(seed * 7919 + SALT[subject])
     gens = GENERATORS[subject]
     probe = random.Random(0)
     names = [g(probe)["topic"] for g in gens]
