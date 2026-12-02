@@ -18,7 +18,7 @@ function buildStyle(){
 .pj-fold>summary{cursor:pointer;font-weight:650;padding:2px 0}.pj-fold{padding:14px 18px}
 .km-hero{display:grid;gap:6px}.km-row{display:grid;grid-template-columns:minmax(0,1.1fr) auto minmax(0,1.6fr);gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}.km-row:first-child{border-top:0}
 .km-steps{display:flex;gap:4px}.km-steps i{width:18px;height:8px;border-radius:3px;background:var(--line)}.km-steps i.on{background:var(--moss)}.km-steps i.goal{outline:1px dashed var(--blue);outline-offset:1px}
-.km-next{font-size:.84rem;color:var(--mute)}.km-syl{grid-column:1/-1;font-size:.84rem}.km-syl>summary{cursor:pointer;font-weight:650;color:var(--blue)}.km-repo{padding:8px 0 4px}.km-repo ul{margin:6px 0 0;padding-left:18px;max-height:260px;overflow:auto;display:grid;gap:2px;list-style:none}.km-repo a{color:var(--blue)}.km-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.km-track{padding:14px;border:1px solid var(--hair);border-radius:var(--r-s)}.km-track strong{font:700 1.25rem var(--font-display)}@media(max-width:759px){.km-row{grid-template-columns:1fr}}`;
+.km-next{font-size:.84rem;color:var(--mute)}.km-syl{grid-column:1/-1;font-size:.84rem}.km-syl>summary{cursor:pointer;font-weight:650;color:var(--blue)}.km-repo{padding:8px 0 4px}.km-repo ul{margin:6px 0 0;padding-left:18px;max-height:260px;overflow:auto;display:grid;gap:2px;list-style:none}.km-repo a{color:var(--blue)}.km-lesson{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;text-align:left;font:inherit;text-decoration:underline}.km-pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:70vh;overflow:auto;font:.85rem/1.55 var(--font-mono);padding:12px;border:1px solid var(--hair);border-radius:10px}.km-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.km-track{padding:14px;border:1px solid var(--hair);border-radius:var(--r-s)}.km-track strong{font:700 1.25rem var(--font-display)}@media(max-width:759px){.km-row{grid-template-columns:1fr}}`;
   document.head.appendChild(st);
 }
 function shippedSet(){ try{ return new Set(JSON.parse(localStorage.getItem('lifeos_shipped_v1') || '[]')); }catch(e){ return new Set(); } }
@@ -81,10 +81,26 @@ function sylFold(name){
   if(!row || !(row.repos || []).length) return '';
   const body = row.repos.map(r => {
     const link = /^https:\/\/github\.com\//.test(r.url || '') ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.repo)}</a>` : `<span>${esc(r.repo)}</span>`;
-    const items = (r.outline || []).map(i => `<li style="margin-left:${Math.max(0, (Number(i.level) || 1) - 1) * 14}px">${esc(i.text)}</li>`).join('');
-    return `<div class="km-repo"><b>${link}</b>${r.fetched ? ` <span class="mono">copied ${esc(r.fetched)}</span>` : ''}${items ? `<ul>${items}</ul>` : '<p class="mono">No outline copied. In a terminal: lifeos syllabus sync (a few repos have no README.md; open the link instead)</p>'}</div>`;
+    const readBtn = (path, text) => `<button class="km-lesson" onclick="sylRead(${esc(JSON.stringify(r.repo))},${esc(JSON.stringify(path))})">${esc(text)}</button>`;
+    const items = (r.outline || []).map(i => `<li style="margin-left:${Math.max(0, (Number(i.level) || 1) - 1) * 14}px">${i.path ? readBtn(i.path, i.text) : esc(i.text)}</li>`).join('');
+    const lessons = (r.lessons || []).map(i => `<li>${readBtn(i.path, i.text)}</li>`).join('');
+    return `<div class="km-repo"><b>${link}</b> ${readBtn('README.md', 'Read README')}${r.fetched ? ` <span class="mono">copied ${esc(r.fetched)}</span>` : ''}${lessons ? `<div class="mono">Lessons (${(r.lessons || []).length})</div><ul>${lessons}</ul>` : ''}${items ? `<ul>${items}</ul>` : (lessons ? '' : '<p class="mono">No outline copied. In a terminal: lifeos syllabus sync (a few repos have no README.md; open the link instead)</p>')}</div>`;
   }).join('');
   return `<details class="km-syl"><summary>Study from GitHub · ${row.repos.length} repo${row.repos.length === 1 ? '' : 's'}</summary>${body}</details>`;
+}
+async function sylRead(repo, path){
+  const r = await apiPost('/api/syllabus/read', {repo, path});
+  if(!r) return;
+  state.reader = r; render();
+  const el = document.querySelector('.km-reader h2'); if(el){ el.setAttribute('tabindex', '-1'); el.scrollIntoView({block:'start'}); el.focus({preventScroll:true}); }
+}
+function sylReader(){
+  const r = state.reader;
+  if(!r) return '';
+  const gh = /^https:\/\/github\.com\//.test(r.url || '') ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open on GitHub</a>` : '';
+  return `<section class="card km-reader"><div class="eyebrow">Reading from GitHub${r.cached ? ' · saved copy' : ''}</div><h2>${esc(r.repo)} · ${esc(r.path)}</h2>
+    <div class="chips">${gh}<button class="btn" onclick="state.reader=null;render()">Close</button></div>
+    ${r.truncated ? '<p class="mono">The text was cut for the screen. Open it on GitHub for the rest.</p>' : ''}<pre class="km-pre">${esc(r.text)}</pre></section>`;
 }
 function renderCareer(){
   buildStyle();
@@ -101,6 +117,7 @@ function renderCareer(){
   const targets = ((DATA.profile || {}).targets || []).map((t, n) => `<li><span><b>${n + 1}. ${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · ' + esc(t.detail) : ''}</span></span></li>`).join('');
   return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>${started} of ${total} skills started</h1>
       <p>Each bar has five steps: 0 fresh, 3 timed without AI, 4 shipped. Mastery ${esc(pct)}%. Pick the skill whose next proof takes under an hour.</p></section>
+    ${sylReader()}
     ${trackCards ? `<section class="card"><div class="eyebrow">Role evidence coverage · not an employability score</div><h2>Weakest track: ${esc(direction.weakest_track)}</h2><div class="km-tracks">${trackCards}</div></section>` : ''}
     <section class="card">${rows || '<div class="empty">No skills listed yet.</div>'}</section>
     ${projectFold('Exam and certification targets', `<ul class="list">${targets || '<li><span class="mono">No targets yet. Add them under "targets" in cockpit.json.</span></li>'}</ul>`)}`;
