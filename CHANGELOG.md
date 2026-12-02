@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Mistake clinic: after a drill, each wrong answer shows what you typed beside the reference and a Retry box that grades again at once without touching the log (`/api/drill/retry`, laptop only); a summary names the topics to fix.
 - Never lose what you type (design PR B): saving no longer reloads the page, it swaps in fresh data and redraws, so open fields keep their text; every text field with an id is drafted in this tab (session storage, cleared once its value is saved); the study timer follows the clock, so a throttled background tab no longer runs slow; "Keep today gentle" now really shrinks Today to one move, one check-in and no week or score; study notes render as safe Markdown (HTML escaped first, only http(s) links).
 - Numeric drills: the Practice lab and `lifeos drill --subject neural|vision` make seeded number questions for Neural Nets (neuron, sigmoid, softmax, cross-entropy, gradient step, parameter count, MSE, backprop) and Computer Vision (conv size and parameters, convolution value, pooling, receptive field, IoU, F1, normalisation). One number per answer, graded locally to the rounding shown, with a worked solution on a miss; missed topics come first next time. No code is run.
 - Career direction: `cockpit.json` can map skills to several target roles; the Knowledge Map shows evidence coverage for each role and names the weakest next proof without presenting it as an employability score.
