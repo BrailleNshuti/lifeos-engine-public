@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Career direction: `cockpit.json` can map skills to several target roles; the Knowledge Map shows evidence coverage for each role and names the weakest next proof without presenting it as an employability score.
 - Design unity (PR A): Ctrl+K now lands on the exact source or task (two sources with one title stay distinct); the finder is a proper combobox with a close button and readable selected rows in dark mode; contrast raised for ochre and faint text; one radius scale (8/14/20 px); tabular numbers on timers, rings and counters; 16 px nav icons; a frosted phone header and a toast that clears the tab bar; the five-step loop is collapsed by default; the rescue card is calm and says what it does; Life week pills are shorter; the week badge reads `W49 · 30 Nov – 6 Dec`.
 - Learning trust: a mixed quiz of an odd size no longer drops one SQL question and repeats a Python one; the Python grader fails on a missing, extra, malformed or error result instead of passing it; the mastery figure counts each skill up to its target only, so it never passes 100 % or hides a gap behind another skill.
 - Find: Ctrl+K (or the Find button, also on phones) opens one finder for pages, source titles and tasks, with arrow keys, Enter and Escape; focus returns to where you were.

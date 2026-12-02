@@ -13,13 +13,17 @@ CHAMBER = {"region": "Germany", "projects": [
     {"id": "F02", "title": "Kata", "track": "Core", "stage": "Foundation", "scope": "1 week", "why": "w", "outcome": "o",
      "procedure": ["a"], "proofs": [], "skills": [], "interview_questions": []}]}
 SKILLS = [{"skill": "SQL", "level": 2, "target": 4, "proof": "", "next_proof": "join"}, {"skill": "Git", "level": 0, "target": 4, "next_proof": "pr"}]
+DIRECTION = {"weakest_track": "ML Engineering", "tracks": [
+    {"title": "Data Engineering", "evidence_pct": 75, "proved": 1, "total": 2, "next_skill": "SQL", "next_proof": "tune a query"},
+    {"title": "ML Engineering", "evidence_pct": 50, "proved": 1, "total": 2, "next_skill": "Statistics", "next_proof": "closed-book exam"},
+]}
 
 
 def run(fn, shipped="[]"):
     code = ("const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\"/g,'&quot;');"
             f"const store={{lifeos_shipped_v1:{json.dumps(shipped)}}};const localStorage={{getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{{store[k]=v}}}};"
             "const state={projectTrack:'all',projectStage:'all',interviewProject:0,interviewQuestion:0,pOpen:''};function render(){}"
-            f"const DATA={{project_chamber:{json.dumps(CHAMBER)},skills:{json.dumps(SKILLS)},learning:{{mastery_pct:7}},profile:{{targets:[]}}}};"
+            f"const DATA={{project_chamber:{json.dumps(CHAMBER)},skills:{json.dumps(SKILLS)},career_direction:{json.dumps(DIRECTION)},learning:{{mastery_pct:7}},profile:{{targets:[]}}}};"
             f"{buildui.BUILD_JS}console.log({fn}());")
     return subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
@@ -37,6 +41,8 @@ def test_project_text_is_escaped_and_knowledge_map_sorts_by_level():
     assert "Toolkit &lt;b" in out and "Toolkit <b>" not in out
     km = run("renderCareer")
     assert km.index("SQL") < km.index("Git") and "1 of 2 skills started" in km
+    assert "Role evidence coverage" in km and "Data Engineering" in km and "75%" in km
+    assert "Weakest track: ML Engineering" in km and "Next proof: closed-book exam" in km
 
 
 def test_projects_sit_in_the_front_rail_under_direction(demo):
