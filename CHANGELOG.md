@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Recall vs Verify: the Recall tab has a two-way switch (Recall · N due, Verify · N to check), so grounded drafts can be checked while questions are due. Only verified questions enter the schedule; the choice is kept while you work.
 - Numeric drills for Robotics (kinematics, differential drive, PID, rotation, dead reckoning, gearing, Kalman gain) and Cloud (cost, availability, downtime, transfer time, autoscaling, Little's law, subnets): seeded, graded locally, worked solutions, same mistake clinic.
 - Mistake clinic: after a drill, each wrong answer shows what you typed beside the reference and a Retry box that grades again at once without touching the log (`/api/drill/retry`, laptop only); a summary names the topics to fix.
 - Never lose what you type (design PR B): saving no longer reloads the page, it swaps in fresh data and redraws, so open fields keep their text; every text field with an id is drafted in this tab (session storage, cleared once its value is saved); the study timer follows the clock, so a throttled background tab no longer runs slow; "Keep today gentle" now really shrinks Today to one move, one check-in and no week or score; study notes render as safe Markdown (HTML escaped first, only http(s) links).
