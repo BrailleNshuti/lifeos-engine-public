@@ -19,7 +19,7 @@ function renderDrill(){
   const d = state.drill, chip = (field, v) => `<button class="dr-chip ${v === d[field] ? 'on' : ''}" onclick="pickDrill('${field}','${v}')">${v}</button>`;
   const live = typeof location === 'undefined' || location.protocol !== 'file:';
   const pick = `<div class="dr-pick"><div class="dr-row"><small>kind</small>${['quiz','test','midterm','exam'].map(v => chip('kind', v)).join('')}</div>
-    <div class="dr-row"><small>subject</small>${['sql','python','mixed','neural','vision'].map(v => chip('subject', v)).join('')}</div>
+    <div class="dr-row"><small>subject</small>${['sql','python','mixed','neural','vision','robotics','cloud'].map(v => chip('subject', v)).join('')}</div>
     <div class="dr-row"><button class="btn primary" onclick="newDrill()" ${live ? '' : 'disabled'}>${d.busy ? 'Working…' : 'Create now'}</button></div></div>`;
   let body = `<p class="empty">${live ? 'Pick a kind and a subject, then create. Each drill is built fresh; misses come back first next time.' : 'This page is an export. Creating a drill needs the live cockpit: run lifeos cockpit --serve and open it.'}</p>`;
   if(d.result){

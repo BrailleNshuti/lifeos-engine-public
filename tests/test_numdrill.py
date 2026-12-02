@@ -11,7 +11,7 @@ def test_subjects_include_neural_and_vision_but_mixed_stays_sql_python():
     assert kinds == {"sql", "python"}
 
 
-@pytest.mark.parametrize("subject", ["neural", "vision"])
+@pytest.mark.parametrize("subject", ["neural", "vision", "robotics", "cloud"])
 def test_numeric_drill_has_fixed_size_hides_answers_and_is_seeded(tmp_path, subject):
     a = drill.new_drill(tmp_path, "test", subject, seed=11)
     assert len(a["questions"]) == 8 and {q["type"] for q in a["questions"]} == {"num"}
@@ -21,7 +21,7 @@ def test_numeric_drill_has_fixed_size_hides_answers_and_is_seeded(tmp_path, subj
     assert a != drill.new_drill(tmp_path, "test", subject, seed=12)
 
 
-@pytest.mark.parametrize("subject", ["neural", "vision"])
+@pytest.mark.parametrize("subject", ["neural", "vision", "robotics", "cloud"])
 def test_reference_numbers_score_full_marks_for_many_seeds(tmp_path, subject):
     for seed in range(1, 25):
         qs = drill.build("exam", subject, seed)
@@ -86,3 +86,34 @@ def test_cockpit_ui_offers_both_subjects_and_a_single_line_number_box():
     js = drillui.DRILL_JS
     assert "'neural'" in js and "'vision'" in js
     assert "type=\"text\"" in js and "inputmode=\"decimal\"" in js
+
+
+def test_robotics_and_cloud_are_offered_and_mixed_stays_sql_python():
+    assert "robotics" in drill.SUBJECTS and "cloud" in drill.SUBJECTS
+    js = drillui.DRILL_JS
+    assert "'robotics'" in js and "'cloud'" in js
+    assert {q["type"] for q in drill.build("exam", "mixed", 3)} == {"sql", "python"}
+
+
+def test_robotics_and_cloud_cover_many_topics():
+    for subject in ("robotics", "cloud"):
+        assert len({q["topic"] for q in drill.build("exam", subject, 1)}) >= 7, subject
+
+
+def test_robotics_formulas_against_hand_worked_values():
+    assert numdrill.fk_x(2, 1, 0, 90) == pytest.approx(2.0)
+    assert numdrill.fk_x(1, 1, 90, 90) == pytest.approx(-1.0)
+    assert numdrill.diff_drive(0.4, 0.6, 0.5) == pytest.approx((0.5, 0.4))
+    assert numdrill.pid(2, 1, 3, 4, 5, -2) == 2 * 4 + 1 * 5 + 3 * -2
+    assert numdrill.rotate_x(1, 0, 90) == pytest.approx(0, abs=1e-9)
+    assert numdrill.kalman_gain(2, 2) == pytest.approx(0.5)
+
+
+def test_cloud_formulas_against_hand_worked_values():
+    assert numdrill.monthly_cost(3, 0.1) == pytest.approx(219.0)
+    assert numdrill.series_availability([99.9, 99.9]) == pytest.approx(99.8001)
+    assert numdrill.parallel_availability(99.0, 2) == pytest.approx(99.99)
+    assert numdrill.downtime_minutes(99.9) == pytest.approx(43.2)
+    assert numdrill.transfer_seconds(10, 1000) == pytest.approx(80.0)
+    assert numdrill.instances_needed(950, 200) == 5
+    assert numdrill.subnet_hosts(24) == 251

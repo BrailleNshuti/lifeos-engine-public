@@ -19,7 +19,7 @@ from . import numdrill
 from .store import store_lock
 
 KINDS = {"quiz": 5, "test": 8, "midterm": 12, "exam": 20}
-SUBJECTS = ("sql", "python", "mixed", "neural", "vision")
+SUBJECTS = ("sql", "python", "mixed", "neural", "vision", "robotics", "cloud")
 PY_TIMEOUT = 5
 
 # ---------------------------------------------------------------- SQL
