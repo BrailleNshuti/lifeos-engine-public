@@ -6,6 +6,7 @@ SQL answers run against a small made-up SQLite database that only allows SELECT.
 come first in your next drill. No model call, no network, no personal data."""
 import datetime as dt
 import json
+import math
 import random
 import sqlite3
 import subprocess
@@ -14,10 +15,11 @@ from collections import Counter
 from itertools import zip_longest
 from pathlib import Path
 
+from . import numdrill
 from .store import store_lock
 
 KINDS = {"quiz": 5, "test": 8, "midterm": 12, "exam": 20}
-SUBJECTS = ("sql", "python", "mixed")
+SUBJECTS = ("sql", "python", "mixed", "neural", "vision")
 PY_TIMEOUT = 5
 
 # ---------------------------------------------------------------- SQL
@@ -167,6 +169,11 @@ def build(kind, subject, seed, weak=()):
     if subject not in SUBJECTS:
         raise ValueError(f"subject must be one of: {', '.join(SUBJECTS)}")
     count = KINDS[kind]
+    if subject in numdrill.GENERATORS:
+        qs = numdrill.questions(subject, seed, count, weak)
+        for i, q in enumerate(qs, 1):
+            q["id"] = f"q{i}"
+        return qs
     n_sql = count if subject == "sql" else 0 if subject == "python" else count // 2 + count % 2
     qs = []
     topics = [t[0] for t in _sql_templates(random.Random(seed))]
@@ -204,6 +211,22 @@ def new_drill(home, kind, subject, seed=None):
             "questions": [{k: q[k] for k in keep if k in q} for q in qs]}
 
 
+def _grade_num(q, answer):
+    text = (answer or "").strip().replace(",", ".") if "," in (answer or "") and "." not in (answer or "") else (answer or "").strip()
+    if not text:
+        return False, "No answer."
+    try:
+        got = float(text)
+    except ValueError:
+        return False, "That is not a number."
+    if not math.isfinite(got):
+        return False, "That is not a number."
+    tol = 0.5 * 10 ** -q["dp"] + 1e-9 if q["dp"] else 1e-9
+    if abs(got - q["answer"]) <= tol:
+        return True, ""
+    return False, "Not quite. Check the working below."
+
+
 def grade(home, kind, subject, seed, answers):
     """Grade answers (qid -> text). Rebuilds the drill from the seed, logs it, returns score and corrections."""
     weak = tuple(weak_topics(home))
@@ -211,7 +234,8 @@ def grade(home, kind, subject, seed, answers):
     items, missed = [], []
     for q in qs:
         answer = (answers or {}).get(q["id"], "")
-        ok, note = _grade_sql(int(seed), q, answer) if q["type"] == "sql" else _grade_python(q, answer)
+        ok, note = (_grade_sql(int(seed), q, answer) if q["type"] == "sql" else
+                    _grade_num(q, answer) if q["type"] == "num" else _grade_python(q, answer))
         if not ok:
             missed.append(q["topic"])
         items.append({"id": q["id"], "topic": q["topic"], "ok": ok, "note": note,

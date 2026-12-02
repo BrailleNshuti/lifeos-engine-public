@@ -19,7 +19,7 @@ function renderDrill(){
   const d = state.drill, chip = (field, v) => `<button class="dr-chip ${v === d[field] ? 'on' : ''}" onclick="pickDrill('${field}','${v}')">${v}</button>`;
   const live = typeof location === 'undefined' || location.protocol !== 'file:';
   const pick = `<div class="dr-pick"><div class="dr-row"><small>kind</small>${['quiz','test','midterm','exam'].map(v => chip('kind', v)).join('')}</div>
-    <div class="dr-row"><small>subject</small>${['sql','python','mixed'].map(v => chip('subject', v)).join('')}</div>
+    <div class="dr-row"><small>subject</small>${['sql','python','mixed','neural','vision'].map(v => chip('subject', v)).join('')}</div>
     <div class="dr-row"><button class="btn primary" onclick="newDrill()" ${live ? '' : 'disabled'}>${d.busy ? 'Working…' : 'Create now'}</button></div></div>`;
   let body = `<p class="empty">${live ? 'Pick a kind and a subject, then create. Each drill is built fresh; misses come back first next time.' : 'This page is an export. Creating a drill needs the live cockpit: run lifeos cockpit --serve and open it.'}</p>`;
   if(d.result){
@@ -29,7 +29,7 @@ function renderDrill(){
       `<button class="btn primary" onclick="state.drill.result=null;state.drill.made=null;render()">New drill</button>`;
   } else if(d.made){
     body = `<p class="mono">${d.made.questions.length} questions · ${esc(d.made.kind)} · ${esc(d.made.subject)}</p>` + d.made.questions.map(q => `<div class="card dr-q"><span class="pill steel">${esc(q.id)} · ${esc(q.topic)} · ${esc(q.type)}</span><p>${esc(q.prompt)}</p>
-      <textarea id="ans-${esc(q.id)}" class="input mono" rows="${q.type === 'sql' ? 3 : 6}" spellcheck="false" placeholder="${q.type === 'sql' ? 'One SELECT statement' : 'Your function'}"></textarea></div>`).join('') +
+      ${q.type === 'num' ? `<input id="ans-${esc(q.id)}" class="input mono" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="One number">` : `<textarea id="ans-${esc(q.id)}" class="input mono" rows="${q.type === 'sql' ? 3 : 6}" spellcheck="false" placeholder="${q.type === 'sql' ? 'One SELECT statement' : 'Your function'}"></textarea>`}</div>`).join('') +
       `<button class="btn primary" onclick="gradeDrill()">${d.busy ? 'Grading…' : 'Hand in'}</button>`;
   }
   return `<section class="hero"><span class="eyebrow">Practice lab</span><h1>Made when you ask.</h1>${pick}</section><div class="work-surface">${body}</div>`;
