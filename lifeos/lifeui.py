@@ -15,10 +15,33 @@ function lifeStyle(){
 .lf-meal{display:grid;grid-template-columns:78px minmax(0,1fr);gap:4px 12px;padding:10px 0;border-top:1px solid var(--hair)}.lf-meal:first-of-type{border-top:0}.lf-meal b{font-size:.74rem;color:var(--blue);text-transform:capitalize}.lf-meal small{grid-column:2;color:var(--faint);font:.7rem var(--font-mono)}
 .slot.past{opacity:.45}.slot.next .t{color:var(--moss)}.slot.next{background:color-mix(in srgb,var(--moss) 8%,transparent);border-radius:8px;padding-left:8px}
 .lf-fold{border-top:1px solid var(--hair);padding-top:8px}.lf-fold summary{cursor:pointer;color:var(--mute);font-size:.84rem;padding:4px 0}.lf-fold[open] summary{color:var(--text)}.lf-fold .lf-day{margin-top:10px}.lf-fold h4{margin:12px 0 2px;font-size:.78rem;color:var(--blue)}
-.lf-list{display:grid;column-gap:28px}@media (min-width:1000px){.lf-list{grid-template-columns:1fr 1fr}}.lf-list .chk{padding:7px 0}.lf-progress{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.lf-progress b{display:block;height:100%;background:var(--moss)}.lf-note{font-size:.84rem;color:var(--muted);padding:5px 0}`;
+.lf-list{display:grid;column-gap:28px}@media (min-width:1000px){.lf-list{grid-template-columns:1fr 1fr}}.lf-list .chk{padding:7px 0}.lf-progress{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.lf-progress b{display:block;height:100%;background:var(--moss)}.lf-note{font-size:.84rem;color:var(--muted);padding:5px 0}.hm-wrap{display:flex;gap:3px;overflow-x:auto;padding:4px 0}.hm-col{display:grid;gap:3px}.hm,.hk{display:block;width:14px;height:14px;border-radius:3px;background:var(--line)}.hm.l1,.hk.l1{background:color-mix(in srgb,var(--moss) 28%,var(--paper))}.hm.l2,.hk.l2{background:color-mix(in srgb,var(--moss) 48%,var(--paper))}.hm.l3,.hk.l3{background:color-mix(in srgb,var(--moss) 72%,var(--paper))}.hm.l4,.hk.l4{background:var(--moss)}.hm.fut{background:transparent;border:1px dashed var(--hair)}.hm-lab i{width:auto;height:14px;font:normal .6rem/14px var(--font-mono);color:var(--faint);padding-right:4px}.hm-key{display:flex;align-items:center;gap:4px;font:.7rem var(--font-mono);color:var(--faint);margin:6px 0}.hm-tab{width:100%;border-collapse:collapse;font-size:.8rem}.hm-tab td,.hm-tab th{padding:4px 8px;text-align:left;border-top:1px solid var(--hair)}`;
   document.head.appendChild(st);
 }
 function toggleGrocery(i){ const g = (DATA.life.groceries || [])[i] || {}, k = 'lifeos_groc_' + i + '_' + (g.item || ''); localStorage.setItem(k, localStorage.getItem(k) === '1' ? '0' : '1'); render(); }
+const QUICK_AREAS = {german: 'German', study: 'Study', lab: 'Lab'};
+let quickBusy = false;
+async function quickLog(area){
+  if(!QUICK_AREAS[area] || quickBusy) return;
+  quickBusy = true;
+  try{
+    const r = await apiPost('/api/log', {action: 'hours', area, hours: '0.5'});
+    if(r){ toast('Logged 30 min · ' + QUICK_AREAS[area]); refreshState(); }
+  } finally { setTimeout(() => { quickBusy = false; }, 1500); }
+}
+function renderHeat(h){
+  if(!h || !(h.weeks || []).length) return '';
+  const label = d => d.future ? '' : d.date + ': ' + ((d.kinds || []).length ? d.kinds.join(', ') : 'no evidence');
+  const lab = '<div class="hm-col hm-lab" aria-hidden="true">' + ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map(t => '<i>' + t + '</i>').join('') + '</div>';
+  const cols = lab + h.weeks.map(w => '<div class="hm-col">' + w.days.map(d => '<i class="hm l' + d.level + (d.future ? ' fut' : '') + '" title="' + esc(label(d)) + '"></i>').join('') + '</div>').join('');
+  const summary = h.active_days + ' of ' + h.total_days + ' days had evidence in the last ' + h.weeks.length + ' weeks';
+  const kinds = Object.keys(h.kinds || {}).map(k => h.kinds[k] + ' days with ' + k).join(' · ');
+  const rows = h.weeks.map(w => '<tr><td>' + esc(w.start) + '</td><td>' + w.days.filter(d => d.level > 0).length + ' of 7 days</td></tr>').join('');
+  return '<div class="hm-wrap" role="img" aria-label="' + esc(summary) + '">' + cols + '</div>'
+    + '<div class="hm-key"><span>fewer kinds</span><i class="hk l0"></i><i class="hk l1"></i><i class="hk l2"></i><i class="hk l3"></i><i class="hk l4"></i><span>more kinds</span></div>'
+    + '<p class="lf-note"><b>' + esc(summary) + '.</b>' + (kinds ? ' ' + esc(kinds) + '.' : '') + ' A day counts when it has a check-in, hours, a proof, a recall answer or a drill. Different kinds make it darker; ten rows of one kind do not.</p>'
+    + '<details class="lf-fold"><summary>Week by week</summary><table class="hm-tab"><thead><tr><th>Week starting</th><th>Days with evidence</th></tr></thead><tbody>' + rows + '</tbody></table></details>';
+}
 function renderLife(now){
   lifeStyle(); now = now || new Date();
   const life = DATA.life || {}, order = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], dn = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][now.getDay()];
@@ -57,8 +80,11 @@ function renderLife(now){
   const ruleFold = rules.length ? `<details class="lf-fold"><summary>Rules and notes (${rules.length})</summary>${rules.map(x => `<p class="lf-note"><b>${esc(x.what)}</b> ${esc(x.detail)}</p>`).join('')}</details>` : '';
   const mealCard = meals.length ? `<section class="card"><span class="eyebrow">Today’s meals</span>${kcal ? `<div class="lf-chips"><span class="lf-chip">${kcal} kcal</span>${prot ? `<span class="lf-chip">${prot} g protein</span>` : ''}</div>` : ''}${todays.map(mealRow).join('') || '<p class="empty">No meals planned for today.</p>'}${fold}${ruleFold}</section>`
     : '<section class="card"><span class="eyebrow">Meals</span><p class="empty">Add life/meals.md: “- Sunday prep: rice, chicken, lentils”.</p></section>';
+  const heatCard = DATA.heat ? `<section class="card"><span class="eyebrow">Evidence · last ${DATA.heat.weeks.length} weeks</span>${renderHeat(DATA.heat)}</section>` : '';
+  const quickCard = `<section class="card"><span class="eyebrow">Log a 30-minute block</span><div class="chips">${Object.keys(QUICK_AREAS).map(a => `<button class="btn" onclick="quickLog('${a}')">${esc(QUICK_AREAS[a])}</button>`).join('')}</div><p class="lf-note">One tap adds one row of 0.5 hours to today’s hours log. Rows are never edited from here, so tap once.</p></section>`;
   return `<div class="lf"><section class="lf-hero"><span class="eyebrow">${esc(dn)} · ${esc(iso)}</span><h1>${esc(title(gym[dn]) || 'Rest day')}</h1>${(gym[dn] || '').match(/\(.*\)/) ? `<span class="mono">${esc((gym[dn].match(/\((.*)\)/) || [])[1])}</span>` : ''}<div class="lf-sub">${nextLine}${classLine}</div><div class="lf-week">${strip}</div></section>
     <div class="lf-grid"><section class="card"><span class="eyebrow">Your day</span>${sched}</section>${mealCard}</div>
+    <div class="lf-grid">${heatCard}${quickCard}</div>
     <section class="card"><span class="eyebrow">Groceries</span>${groceries}</section></div>`;
 }
 """

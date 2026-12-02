@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Life tab (design PR C): a 12-week evidence heatmap where a day is as dark as it has different kinds of evidence (check-in, hours, proof, recall, drill), with a text summary and a week-by-week table; and one-tap 30-minute hours for German, Study and Lab (one row each, guarded against double taps). No streaks, shields or points.
 - Recall vs Verify: the Recall tab has a two-way switch (Recall · N due, Verify · N to check), so grounded drafts can be checked while questions are due. Only verified questions enter the schedule; the choice is kept while you work.
 - Numeric drills for Robotics (kinematics, differential drive, PID, rotation, dead reckoning, gearing, Kalman gain) and Cloud (cost, availability, downtime, transfer time, autoscaling, Little's law, subnets): seeded, graded locally, worked solutions, same mistake clinic.
 - Mistake clinic: after a drill, each wrong answer shows what you typed beside the reference and a Retry box that grades again at once without touching the log (`/api/drill/retry`, laptop only); a summary names the topics to fix.
