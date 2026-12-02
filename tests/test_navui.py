@@ -26,7 +26,7 @@ def test_phone_rail_is_a_bottom_bar_and_page_has_a_skip_link(demo):
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_fields_get_names_and_drafts_survive_a_tab_switch():
     code = navui.NAV_JS + """
-const field = (id, extra) => Object.assign({id, type:'text', value:'', attrs:{}, getAttribute(k){return this.attrs[k] || null}, setAttribute(k,v){this.attrs[k]=v}, previousElementSibling:null}, extra||{});
+const field = (id, extra) => Object.assign({id, tagName:'INPUT', type:'text', value:'', attrs:{}, getAttribute(k){return this.attrs[k] || null}, setAttribute(k,v){this.attrs[k]=v}, previousElementSibling:null}, extra||{});
 const a = field('h-sleep', {attrs:{placeholder:'Sleep last night (hours)'}}), b = field('q-note', {attrs:{'aria-label':'Note'}});
 const el = {insertAdjacentHTML(){}, querySelectorAll:()=>[a,b], querySelector:()=>null};
 document.getElementById = id => id === 'h-sleep' ? a : null;
