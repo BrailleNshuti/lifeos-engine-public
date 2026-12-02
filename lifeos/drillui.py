@@ -23,10 +23,17 @@ function renderDrill(){
     <div class="dr-row"><button class="btn primary" onclick="newDrill()" ${live ? '' : 'disabled'}>${d.busy ? 'Working…' : 'Create now'}</button></div></div>`;
   let body = `<p class="empty">${live ? 'Pick a kind and a subject, then create. Each drill is built fresh; misses come back first next time.' : 'This page is an export. Creating a drill needs the live cockpit: run lifeos cockpit --serve and open it.'}</p>`;
   if(d.result){
-    body = `<div class="score-badge">${d.result.score}/${d.result.total} · ${d.result.percent}%</div>` + d.result.items.map((it, i) =>
-      `<div class="card soft"><span class="pill ${it.ok ? 'mint' : 'clay'}">${it.ok ? 'right' : 'wrong'} · ${esc(it.topic)}</span><p>${esc(d.made.questions[i].prompt)}</p>
-       ${it.ok ? '' : `<p>${esc(it.note)}</p><pre class="mono">${esc(it.correction)}</pre>`}</div>`).join('') +
-      `<button class="btn primary" onclick="state.drill.result=null;state.drill.made=null;render()">New drill</button>`;
+    const wrong = d.result.items.filter(it => !it.ok);
+    const topics = [...new Set(wrong.map(it => it.topic))];
+    body = `<div class="score-badge">${d.result.score}/${d.result.total} · ${d.result.percent}%</div>` +
+      (wrong.length ? `<section class="card"><span class="eyebrow">Mistake clinic</span><h2>${wrong.length} to fix. Do them now, while the steps are fresh.</h2><p class="mono">Topics: ${topics.map(esc).join(' · ')}</p></section>` : `<section class="card"><span class="eyebrow">Mistake clinic</span><h2>Nothing to fix.</h2></section>`) +
+      d.result.items.map((it, i) => {
+        const fixed = (d.fixed || {})[it.id], q = d.made.questions[i];
+        return `<div class="card soft"><span class="pill ${it.ok || fixed ? 'mint' : 'clay'}">${it.ok ? 'right' : fixed ? 'fixed on retry' : 'wrong'} · ${esc(it.topic)}</span><p>${esc(q.prompt)}</p>
+       ${it.ok ? '' : `<p class="mono">Your answer</p><pre class="mono">${esc(it.your || '(blank)')}</pre><p class="mono">Reference</p><pre class="mono">${esc(it.correction)}</pre>
+       ${fixed ? '' : `<div class="dr-row">${q.type === 'python' ? `<textarea id="retry-${esc(it.id)}" class="input mono" rows="5" spellcheck="false" placeholder="Try it again without looking"></textarea>` : `<input id="retry-${esc(it.id)}" class="input mono" type="text" autocomplete="off" spellcheck="false" placeholder="Try it again without looking">`}<button class="btn" onclick="retryDrill('${esc(it.id)}')">Retry</button></div>`}`}</div>`;
+      }).join('') +
+      `<button class="btn primary" onclick="state.drill.result=null;state.drill.made=null;state.drill.fixed={};render()">New drill</button>`;
   } else if(d.made){
     body = `<p class="mono">${d.made.questions.length} questions · ${esc(d.made.kind)} · ${esc(d.made.subject)}</p>` + d.made.questions.map(q => `<div class="card dr-q"><span class="pill steel">${esc(q.id)} · ${esc(q.topic)} · ${esc(q.type)}</span><p>${esc(q.prompt)}</p>
       ${q.type === 'num' ? `<input id="ans-${esc(q.id)}" class="input mono" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="One number">` : `<textarea id="ans-${esc(q.id)}" class="input mono" rows="${q.type === 'sql' ? 3 : 6}" spellcheck="false" placeholder="${q.type === 'sql' ? 'One SELECT statement' : 'Your function'}"></textarea>`}</div>`).join('') +
@@ -39,6 +46,14 @@ async function newDrill(){
   d.busy = true; d.result = null; render();
   const res = await apiPost('/api/drill/new', {kind: d.kind, subject: d.subject});
   d.busy = false; d.made = res && res.questions ? res : null; render();
+}
+async function retryDrill(id){
+  const d = state.drill, el = document.getElementById('retry-' + id);
+  const res = await apiPost('/api/drill/retry', {kind: d.made.kind, subject: d.made.subject, seed: d.made.seed, qid: id, answer: el ? el.value : '', weak: d.result.weak || []});
+  if(!res) return;
+  if(res.ok){ d.fixed = Object.assign({}, d.fixed, {[id]: true}); toast('Fixed. That one is yours now.'); }
+  else toast(res.note || 'Not yet. Compare with the reference and try again.');
+  render();
 }
 async function gradeDrill(){
   const d = state.drill, answers = {};

@@ -238,11 +238,11 @@ def grade(home, kind, subject, seed, answers):
                     _grade_num(q, answer) if q["type"] == "num" else _grade_python(q, answer))
         if not ok:
             missed.append(q["topic"])
-        items.append({"id": q["id"], "topic": q["topic"], "ok": ok, "note": note,
+        items.append({"id": q["id"], "topic": q["topic"], "ok": ok, "note": note, "your": str(answer or "")[:600],
                       "correction": "" if ok else q["solution"]})
     score = sum(i["ok"] for i in items)
     result = {"kind": kind, "subject": subject, "seed": int(seed), "score": score, "total": len(items),
-              "percent": round(100 * score / len(items)), "items": items}
+              "percent": round(100 * score / len(items)), "items": items, "weak": list(weak)}
     path = Path(home) / "logs" / "drill.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     line = {"at": dt.datetime.now().isoformat(timespec="minutes"), "kind": kind, "subject": subject, "seed": int(seed),
@@ -250,6 +250,18 @@ def grade(home, kind, subject, seed, answers):
     with store_lock(home), path.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(line) + "\n")
     return result
+
+
+def retry(home, kind, subject, seed, qid, answer, weak=()):
+    """Grade one answer again without logging it. `weak` is the list `grade` returned, so the same question comes back."""
+    if not isinstance(weak, (list, tuple)) or len(weak) > 60 or not all(isinstance(t, str) for t in weak):
+        raise ValueError("weak must be a list of topic names")
+    qs = build(kind, subject, int(seed), weak=tuple(weak))
+    q = next((x for x in qs if x["id"] == qid), None)
+    if q is None:
+        raise ValueError("unknown question")
+    return (_grade_sql(int(seed), q, answer) if q["type"] == "sql" else
+            _grade_num(q, answer) if q["type"] == "num" else _grade_python(q, answer))
 
 
 def cmd_drill(args):
