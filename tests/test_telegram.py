@@ -10,7 +10,7 @@ class Fake:
     def __init__(self, incoming=()):
         self.sent, self.incoming, self.offsets = [], list(incoming), []
 
-    def send(self, text):
+    def send(self, text, buttons=None):
         self.sent.append(text)
 
     def updates(self, offset):

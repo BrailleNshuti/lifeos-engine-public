@@ -9,7 +9,7 @@ One bot, only you. About ten minutes. The bot token is a password: enter it only
 5. **Answer in a few words.** A right answer gets one line. A wrong answer gets the correct answer and a short why, and that question returns later. Anything private-looking is refused, not saved.
 
 Hours: 06:00 plan, 09:00 top three, 07:00-21:00 one question, 22:00 graded summary with a quote.
-Your own questions: `life/hourly.md`, one per line: `topic | question | answer; other answer | explanation`.
+Your own questions: `life/hourly.md`, one per line: `topic | question | answer; other answer | explanation`. Add a fifth part with three wrong options (`| wrong; wrong; wrong`) and the question comes with A to D buttons; you can still type. In lesson files the same is `- Q: ... | A: answer | W: wrong; wrong; wrong`. Update the engine before you commit data that uses the fifth part: an older engine skips such lines.
 Records: `logs/hourly.jsonl` (append-only). Data goes through Telegram's servers; keep questions and plans free of personal data.
 
 ## Live replies and a reliable hourly timer (about 15 minutes, once)
@@ -27,6 +27,8 @@ GitHub's own hourly schedule is unreliable (it can skip runs for hours). The sam
 5. **Hourly timer.** Worker, Settings, Triggers, Cron Triggers, Add, enter `7 * * * *`, Add. (Times are UTC; every hour is every hour.)
 6. **Point Telegram at the Worker.** Open this once in your browser, filled in with no spaces: `https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=<WORKER_ADDRESS>&secret_token=<TELEGRAM_SECRET>`. You should see `"ok":true`. To go back to hourly-only, open `.../deleteWebhook`.
 7. **Test.** Send `/start` to your bot: it answers within a minute. In Cloudflare, Worker, Triggers, Cron Triggers also has a Test button for the timer; in GitHub, Actions, `telegram-hourly` shows a run for each.
+
+Buttons: the Worker forwards a tap on A to D as `/pick N` (only from your chat id). Optional secret `TELEGRAM_BOT_TOKEN` makes the tapped button stop spinning; grading never needs it. Paste the new `integrations/telegram-worker.js` into the Worker and deploy again; no new webhook is needed (Telegram sends taps to the same address).
 
 The data repo workflow must accept both event types (`telegram-update` for your messages, `telegram-tick` for the timer) and run `reply` only for the first; the shipped `telegram-hourly.yml` does.
 

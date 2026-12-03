@@ -5,6 +5,7 @@
 //   TELEGRAM_CHAT_ID your chat id (numbers only)
 //   GH_REPO          owner/name of your data repo
 //   GH_TOKEN         fine-grained GitHub token for that repo only, with Contents: read and write
+//   TELEGRAM_BOT_TOKEN  optional: lets the Worker stop a tapped button from spinning (never needed for grading)
 // Cron Trigger (Settings, Triggers): `7 * * * *` makes the hourly check-in run on time.
 const MAX_TEXT = 400;
 
@@ -33,6 +34,21 @@ export function tick(env, doFetch = fetch) {
   return dispatch(env, { event_type: "telegram-tick" }, doFetch);
 }
 
+// A tap on A to D under a question: only `pick:1` to `pick:9` from your own chat, forwarded as "/pick N".
+async function handleTap(update, tap, env, doFetch) {
+  const chat = String(((tap.message || {}).chat || {}).id);
+  const pick = /^pick:([1-9])$/.exec(String(tap.data));
+  if (chat !== String(env.TELEGRAM_CHAT_ID) || !pick) return new Response("ok");
+  const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text: `/pick ${pick[1]}`, update_id: update.update_id } }, doFetch);
+  if (env.TELEGRAM_BOT_TOKEN && tap.id) {
+    try {
+      await doFetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ callback_query_id: tap.id }) });
+    } catch { /* cosmetic only */ }
+  }
+  return new Response(ok ? "ok" : "forward failed", { status: ok ? 200 : 502 });
+}
+
 export async function handle(request, env, doFetch = fetch) {
   if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
   if (!same(request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "", env.TELEGRAM_SECRET || "-")) {
@@ -40,6 +56,8 @@ export async function handle(request, env, doFetch = fetch) {
   }
   let update;
   try { update = await request.json(); } catch { return new Response("ok"); }
+  const tap = update && update.callback_query;
+  if (tap) return handleTap(update, tap, env, doFetch);
   const message = update && update.message;
   if (!message || String((message.chat || {}).id) !== String(env.TELEGRAM_CHAT_ID)) return new Response("ok");
   const media = message.voice || message.audio || message.video_note;  // never forward the file, only a marker
