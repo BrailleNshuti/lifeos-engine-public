@@ -1,12 +1,12 @@
 """The Practice lab tab of the cockpit: a plain script string, kept out of cockpit_page.py to respect its size budget.
 
 It talks to `/api/drill/new` and `/api/drill/grade` (see drill.py). Answers are typed into text boxes; nothing leaves
-the machine."""
+the machine. The `choose` format (see quizbank.py) shows options A to D to tap; it uses `/api/choice/new` and `/api/choice/grade`."""
 
 NAV_BUTTON = '<button class="nav" data-tab="drill"><span>Practice lab · quiz, test, exam</span><span class="mono">on demand</span></button>'
 
 DRILL_JS = r"""
-state.drill = state.drill || {made: null, result: null, kind: 'quiz', subject: 'sql', busy: false};
+state.drill = state.drill || {made: null, result: null, kind: 'quiz', subject: 'sql', busy: false, format: 'type', choice: null, picks: {}, cresult: null};
 function drillStyle(){
   if(typeof document === 'undefined' || document.getElementById('drill-css')) return;
   const st = document.createElement('style'); st.id = 'drill-css';
@@ -20,7 +20,9 @@ function renderDrill(){
   const live = typeof location === 'undefined' || location.protocol !== 'file:';
   const pick = `<div class="dr-pick"><div class="dr-row"><small>kind</small>${['quiz','test','midterm','exam'].map(v => chip('kind', v)).join('')}</div>
     <div class="dr-row"><small>subject</small>${['sql','python','mixed','neural','vision','robotics','cloud'].map(v => chip('subject', v)).join('')}</div>
-    <div class="dr-row"><button class="btn primary" onclick="newDrill()" ${live ? '' : 'disabled'}>${d.busy ? 'Working…' : 'Create now'}</button></div></div>`;
+    <div class="dr-row"><small>format</small>${['type','choose'].map(v => chip('format', v)).join('')}</div>
+    <div class="dr-row"><button class="btn primary" onclick="${d.format === 'choose' ? 'newChoice()' : 'newDrill()'}" ${live ? '' : 'disabled'}>${d.busy ? 'Working…' : 'Create now'}</button></div></div>`;
+  if(d.format === 'choose') return `<section class="hero"><span class="eyebrow">Practice lab</span><h1>Tap the right one.</h1>${pick}</section><div class="work-surface">${renderChoice(live)}</div>`;
   let body = `<p class="empty">${live ? 'Pick a kind and a subject, then create. Each drill is built fresh; misses come back first next time.' : 'This page is an export. Creating a drill needs the live cockpit: run lifeos cockpit --serve and open it.'}</p>`;
   if(d.result){
     const wrong = d.result.items.filter(it => !it.ok);
@@ -40,6 +42,27 @@ function renderDrill(){
       `<button class="btn primary" onclick="gradeDrill()">${d.busy ? 'Grading…' : 'Hand in'}</button>`;
   }
   return `<section class="hero"><span class="eyebrow">Practice lab</span><h1>Made when you ask.</h1>${pick}</section><div class="work-surface">${body}</div>`;
+}
+function pickChoice(i, j){ const d = state.drill; d.picks[d.choice.questions[i].qid] = d.choice.questions[i].options[j]; render(); }
+function renderChoice(live){
+  const d = state.drill, c = d.choice, r = d.cresult;
+  if(r) return `<div class="score-badge">${r.score}/${r.total} · ${r.percent}%</div>` + r.items.map(it => `<div class="card soft"><span class="pill ${it.ok ? 'mint' : 'clay'}">${it.ok ? 'right' : 'wrong'} · ${esc(it.topic)}</span><p>${esc(it.prompt)}</p>${it.ok ? '' : `<p class="mono">Your answer</p><pre class="mono">${esc(it.your || '(none)')}</pre><p class="mono">Right answer</p><pre class="mono">${esc(it.correction)}</pre><p>${esc(it.why)}</p>`}</div>`).join('') +
+    `<button class="btn primary" onclick="state.drill.cresult=null;state.drill.choice=null;state.drill.picks={};render()">New quiz</button>`;
+  if(!c) return `<p class="empty">${live ? 'Pick a kind and a topic, then create. Each question has four options; tap one.' : 'This page is an export. Creating a quiz needs the live cockpit: run lifeos cockpit --serve and open it.'}</p>`;
+  return `<p class="mono">${c.questions.length} questions · tap one option each</p>` + c.questions.map((q, i) => `<div class="card dr-q"><span class="pill steel">${esc(q.id)} · ${esc(q.topic)}</span><p>${esc(q.prompt)}</p><div class="dr-row" role="radiogroup" aria-label="${esc(q.id)}">${q.options.map((o, j) => `<button class="dr-chip ${d.picks[q.qid] === o ? 'on' : ''}" role="radio" aria-checked="${d.picks[q.qid] === o}" onclick="pickChoice(${i},${j})">${'ABCD'[j]}) ${esc(o)}</button>`).join('')}</div></div>`).join('') +
+    `<button class="btn primary" onclick="gradeChoice()">${d.busy ? 'Grading…' : 'Hand in'}</button>`;
+}
+async function newChoice(){
+  const d = state.drill;
+  d.busy = true; d.cresult = null; d.picks = {}; render();
+  const res = await apiPost('/api/choice/new', {kind: d.kind, topic: ['sql', 'python'].includes(d.subject) ? d.subject : ''});
+  d.busy = false; d.choice = res && res.questions ? res : null; render();
+}
+async function gradeChoice(){
+  const d = state.drill;
+  d.busy = true; render();
+  const res = await apiPost('/api/choice/grade', {answers: d.picks});
+  d.busy = false; if(res) d.cresult = res; render();
 }
 async function newDrill(){
   const d = state.drill;

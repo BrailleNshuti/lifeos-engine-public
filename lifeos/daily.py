@@ -7,7 +7,7 @@ import csv
 import datetime as dt
 from pathlib import Path
 
-from . import minipdf
+from . import choices, minipdf
 
 TRACKS = ("class", "career", "german")
 COLUMNS = ["date", "track", "lesson"]
@@ -34,7 +34,8 @@ def parse(text):
     for line in quiz.splitlines():
         if line.startswith("- Q:") and "| A:" in line:
             question, _, answer = line[4:].partition("| A:")
-            pairs.append((question.strip(), answer.strip()))
+            answer, _, wrong = answer.partition("| W:")
+            pairs.append((question.strip(), answer.strip(), choices.split_wrong(wrong)))
     return {"title": title, "body": "\n".join(lines[1:]).strip(), "quiz": pairs}
 
 
@@ -52,7 +53,7 @@ def pick(home, track, seen):
 def _page(track, path):
     lesson = parse(path.read_text(encoding="utf-8"))
     lines = [f"[{track}] {lesson['title']}", "", *lesson["body"].splitlines(), "", "Tomorrow's test (answer from memory first):"]
-    return lines + [f"  {n}. {q}" for n, (q, _) in enumerate(lesson["quiz"], 1)]
+    return lines + [f"  {n}. {q}" for n, (q, _, _w) in enumerate(lesson["quiz"], 1)]
 
 
 def make(home, today):
@@ -99,8 +100,8 @@ def questions(home):
             continue
         seen.add(key)
         lesson = parse(path.read_text(encoding="utf-8"))
-        for n, (question, answer) in enumerate(lesson["quiz"], 1):
+        for n, (question, answer, wrong) in enumerate(lesson["quiz"], 1):
             answers = [a.strip().lower() for a in answer.split(";") if a.strip()]
-            out.append({"qid": f"l:{key}:{n}", "topic": row["track"], "question": question[:200], "answers": answers,
+            out.append({"qid": f"l:{key}:{n}", "topic": row["track"], "question": question[:200], "answers": answers, "wrong": wrong,
                         "why": f"From the lesson: {lesson['title']}", "date": dt.date.fromisoformat(row["date"])})
     return out
