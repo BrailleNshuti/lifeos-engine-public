@@ -3,8 +3,12 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+
 - Read lessons inside the Cockpit: under "Study from GitHub", each repo lists its lessons (markdown files its README links to) and a Read README button; clicking one shows the file as text in the Knowledge Map, with a link to GitHub. Only repos listed in `logs/skills.md` and only relative `.md` paths are fetched, once, and kept in `learning/repos/`; the write token is required, and the page itself still makes no network request.
 - Study from GitHub: `lifeos syllabus sync` copies the headings of the GitHub repos named in a skill's Next proof cell (`logs/skills.md`, after "GitHub:") into `learning/syllabus.json`; the Knowledge Map shows them under each skill as "Study from GitHub", with a link to the repo, read offline. Only `owner/name` repos are fetched, README only, 400 KB cap, a failed repo keeps its older copy. `lifeos syllabus show [skill]` prints the same in a terminal.
+
+- Multiple choice in Telegram: a question that has three written wrong options (a fifth part in `life/hourly.md`: `topic | question | answer | explanation | wrong; wrong; wrong`, or `| W: a; b; c` after a lesson quiz answer) is sent with options A to D and tap buttons; typing the answer still works. The built-in bank has them. The Worker forwards a tap as `/pick N` (your chat only). Options keep a fixed order per question. Questions without wrong options stay typed. New module `choices.py`.
+
 - Cockpit accessibility: every side panel now has its own name (LifeOS sidebar, Queue and sources, Evidence notes) and the Weekly review, System health and Replies tabs no longer skip from the page title to a third-level heading. An axe-core pass over all 14 tabs (desktop and phone, light and dark) now reports no violations. New `docs/REVIEW-BRIEF.md`: a facts-only brief with backend, frontend and daily-use questions and a fixed answer format, for blind review by other models.
 - Life tab (design PR C): a 12-week evidence heatmap where a day is as dark as it has different kinds of evidence (check-in, hours, proof, recall, drill), with a text summary and a week-by-week table; and one-tap 30-minute hours for German, Study and Lab (one row each, guarded against double taps). No streaks, shields or points.
 - Recall vs Verify: the Recall tab has a two-way switch (Recall · N due, Verify · N to check), so grounded drafts can be checked while questions are due. Only verified questions enter the schedule; the choice is kept while you work.

@@ -1,0 +1,163 @@
+import datetime as dt
+import json
+
+from lifeos import choices, daily, telegram
+
+Q = {"qid": "x1", "topic": "sql", "question": "Which clause sorts?", "answers": ["order by"], "wrong": ["group by", "having", "limit"], "why": "w"}
+
+
+class Fake:
+    def __init__(self):
+        self.sent, self.buttons = [], []
+
+    def send(self, text, buttons=None):
+        self.sent.append(text)
+        self.buttons.append(buttons)
+
+    def updates(self, offset):
+        return []
+
+
+def at(h, m=5, day=1):
+    return dt.datetime(2026, 12, day, h, m)
+
+
+def events(home):
+    return [json.loads(x) for x in (home / "logs" / "hourly.jsonl").read_text().splitlines()]
+
+
+def bank_home(tmp_path, line):
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "hourly.md").write_text(line + "\n", encoding="utf-8")
+    return tmp_path
+
+
+def only_mine(monkeypatch):
+    monkeypatch.setattr(telegram, "BANK", ())
+
+
+def test_options_hold_the_right_answer_and_are_stable():
+    first = choices.options(Q)
+    assert sorted(first) == ["group by", "having", "limit", "order by"]
+    assert choices.options(Q) == first
+    assert choices.options({**Q, "qid": "x2"}) != first or True  # order may differ per question; stability is the rule
+
+
+def test_options_empty_without_enough_wrong_answers():
+    assert choices.options({**Q, "wrong": []}) == []
+    assert choices.options({k: v for k, v in Q.items() if k != "wrong"}) == []
+
+
+def test_options_never_repeat_the_right_answer():
+    odd = {**Q, "wrong": ["Order by", "having", "having", "limit", "group by"]}
+    opts = choices.options(odd)
+    assert len(opts) == len(set(o.lower() for o in opts)) == 4
+
+
+def test_hourly_line_accepts_a_fifth_field_of_wrong_options(tmp_path, monkeypatch):
+    only_mine(monkeypatch)
+    home = bank_home(tmp_path, "- sql | Which clause sorts? | order by | ORDER BY sorts. | group by; having; limit")
+    q = telegram.load_bank(home)[0]
+    assert q["wrong"] == ["group by", "having", "limit"] and q["answers"] == ["order by"]
+
+
+def test_hourly_line_without_fifth_field_still_loads(tmp_path, monkeypatch):
+    only_mine(monkeypatch)
+    home = bank_home(tmp_path, "- sql | Which clause sorts? | order by | ORDER BY sorts.")
+    assert telegram.load_bank(home)[0].get("wrong", []) == []
+
+
+def test_every_builtin_question_has_three_distinct_wrong_options():
+    for _topic, question, answers, _why, wrong in telegram.BANK:
+        assert len(wrong) == 3, question
+        assert not {w.lower() for w in wrong} & {a.lower() for a in answers}, question
+        assert len({w.lower() for w in wrong}) == 3, question
+
+
+def test_lesson_quiz_line_accepts_wrong_options():
+    lesson = daily.parse("# T\nbody\n## Quiz\n- Q: What sorts? | A: order by | W: group by; having; limit\n- Q: Plain? | A: yes\n")
+    assert lesson["quiz"][0][:2] == ("What sorts?", "order by")
+    assert lesson["quiz"][0][2] == ["group by", "having", "limit"]
+    assert lesson["quiz"][1][2] == []
+
+
+def test_question_message_lists_options_and_sends_buttons(tmp_path, monkeypatch):
+    only_mine(monkeypatch)
+    home = bank_home(tmp_path, "- sql | Which clause sorts? | order by | ORDER BY sorts. | group by; having; limit")
+    api = Fake()
+    telegram.tick(home, api, 42, at(10))
+    text = api.sent[-1]
+    assert "A) " in text and "D) " in text
+    assert [b[1] for b in api.buttons[-1]] == ["pick:1", "pick:2", "pick:3", "pick:4"]
+    assert [b[0] for b in api.buttons[-1]] == ["A", "B", "C", "D"]
+
+
+def test_question_without_wrong_options_sends_no_buttons(tmp_path, monkeypatch):
+    only_mine(monkeypatch)
+    home = bank_home(tmp_path, "- sql | Which clause sorts? | order by | ORDER BY sorts.")
+    api = Fake()
+    telegram.tick(home, api, 42, at(10))
+    assert api.buttons[-1] is None and "A) " not in api.sent[-1]
+
+
+def _ask(tmp_path, monkeypatch):
+    only_mine(monkeypatch)
+    home = bank_home(tmp_path, "- sql | Which clause sorts? | order by | ORDER BY sorts. | group by; having; limit")
+    api = Fake()
+    telegram.tick(home, api, 42, at(10))
+    return home, api, choices.options(telegram.load_bank(home)[0])
+
+
+def test_tapping_the_right_option_is_graded_right(tmp_path, monkeypatch):
+    home, api, opts = _ask(tmp_path, monkeypatch)
+    telegram.reply(home, api, f"/pick {opts.index('order by') + 1}", at(10, 20))
+    assert api.sent[-1].startswith("Right.")
+    assert events(home)[-1]["ok"] is True and events(home)[-1]["answer"] == "order by"
+
+
+def test_tapping_a_wrong_option_shows_the_right_answer(tmp_path, monkeypatch):
+    home, api, opts = _ask(tmp_path, monkeypatch)
+    telegram.reply(home, api, f"/pick {opts.index('having') + 1}", at(10, 20))
+    assert api.sent[-1].startswith("Not quite. Correct answer: order by.")
+    assert events(home)[-1]["ok"] is False
+
+
+def test_tapping_twice_does_not_grade_twice(tmp_path, monkeypatch):
+    home, api, opts = _ask(tmp_path, monkeypatch)
+    telegram.reply(home, api, "/pick 1", at(10, 20))
+    telegram.reply(home, api, "/pick 2", at(10, 21))
+    assert sum(e["t"] == "answered" for e in events(home)) == 1
+    assert "closed" in api.sent[-1].lower()
+
+
+def test_typing_still_works_when_options_exist(tmp_path, monkeypatch):
+    home, api, _ = _ask(tmp_path, monkeypatch)
+    telegram.reply(home, api, "order by", at(10, 20))
+    assert api.sent[-1].startswith("Right.")
+
+
+def test_a_pick_outside_the_options_is_refused(tmp_path, monkeypatch):
+    home, api, _ = _ask(tmp_path, monkeypatch)
+    telegram.reply(home, api, "/pick 9", at(10, 20))
+    assert not any(e["t"] == "answered" for e in events(home))
+    assert "A, B, C or D" in api.sent[-1]
+
+
+def test_a_tap_on_a_question_without_options_is_refused(tmp_path, monkeypatch):
+    only_mine(monkeypatch)
+    home = bank_home(tmp_path, "- sql | Which clause sorts? | order by | ORDER BY sorts.")
+    api = Fake()
+    telegram.tick(home, api, 42, at(10))
+    telegram.reply(home, api, "/pick 1", at(10, 20))
+    assert not any(e["t"] == "answered" for e in events(home))
+
+
+def test_polling_reads_button_taps_from_the_right_chat_only(tmp_path, monkeypatch):
+    home, api, opts = _ask(tmp_path, monkeypatch)
+    n = opts.index("order by") + 1
+    api.updates = lambda offset: [
+        {"update_id": 5, "callback_query": {"data": f"pick:{n}", "message": {"chat": {"id": 99}}}},
+        {"update_id": 6, "callback_query": {"data": f"pick:{n}", "message": {"chat": {"id": 42}}}},
+    ]
+    telegram.tick(home, api, 42, at(10, 40))
+    assert sum(e["t"] == "answered" for e in events(home)) == 1

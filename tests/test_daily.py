@@ -19,7 +19,7 @@ def test_parse_reads_title_body_and_quiz():
     lesson = daily.parse(LESSON)
     assert lesson["title"] == "Greetings"
     assert "Say hello first." in lesson["body"]
-    assert lesson["quiz"] == [("Good morning in German?", "Guten Morgen"), ("Hello?", "Hallo")]
+    assert lesson["quiz"] == [("Good morning in German?", "Guten Morgen", []), ("Hello?", "Hallo", [])]
 
 
 def test_pick_takes_lowest_unseen_then_wraps_to_oldest(tmp_path):

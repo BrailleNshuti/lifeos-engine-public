@@ -39,3 +39,19 @@ calls.length = 0;
 await handle(post({ update_id: 10, message: { chat: { id: 99 }, voice: { duration: 3 } } }), env, fakeFetch);
 assert.equal(calls.length, 0, "a stranger's voice note is ignored");
 console.log("worker ok");
+// Button taps (A to D under a question): forwarded as "/pick N" from your chat only; anything else is ignored.
+const tap = (chat, data) => ({ update_id: 11, callback_query: { id: "cb1", data, message: { chat: { id: chat } } } });
+calls.length = 0;
+assert.equal((await handle(post(tap(42, "pick:3")), env, fakeFetch)).status, 200);
+assert.deepEqual(JSON.parse(calls[0].init.body), { event_type: "telegram-update", client_payload: { text: "/pick 3", update_id: 11 } });
+calls.length = 0;
+await handle(post(tap(99, "pick:3")), env, fakeFetch);
+await handle(post(tap(42, "evil:3")), env, fakeFetch);
+await handle(post(tap(42, "pick:33")), env, fakeFetch);
+assert.equal(calls.length, 0, "a stranger's tap, an unknown button or a long value is never forwarded");
+// With a bot token the Worker also tells Telegram the tap arrived, so the button stops spinning; it never blocks the forward.
+calls.length = 0;
+await handle(post(tap(42, "pick:2")), { ...env, TELEGRAM_BOT_TOKEN: "bot" }, fakeFetch);
+assert.equal(calls.length, 2);
+assert.equal(calls[1].url, "https://api.telegram.org/botbot/answerCallbackQuery");
+assert.deepEqual(JSON.parse(calls[1].init.body), { callback_query_id: "cb1" });
