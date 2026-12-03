@@ -1,7 +1,7 @@
 import datetime as dt
 import json
 
-from lifeos import choices, daily, telegram
+from lifeos import choices, daily, quizbank, telegram
 
 Q = {"qid": "x1", "topic": "sql", "question": "Which clause sorts?", "answers": ["order by"], "wrong": ["group by", "having", "limit"], "why": "w"}
 
@@ -33,7 +33,7 @@ def bank_home(tmp_path, line):
 
 
 def only_mine(monkeypatch):
-    monkeypatch.setattr(telegram, "BANK", ())
+    monkeypatch.setattr(quizbank, "BANK", ())
 
 
 def test_options_hold_the_right_answer_and_are_stable():
