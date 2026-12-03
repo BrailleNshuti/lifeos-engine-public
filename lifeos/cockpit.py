@@ -21,7 +21,7 @@ from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
-from . import drill, heat, radar, scorecard, study, syllabus
+from . import drill, heat, quizbank, radar, scorecard, study, syllabus
 from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
@@ -677,6 +677,13 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                         return
                     answers = {str(k)[:8]: str(v)[:4000] for k, v in (body.get("answers") or {}).items()}
                     self._send_json(200, drill.grade(home, body.get("kind", ""), body.get("subject", ""), body.get("seed", 0), answers))
+                    return
+                if parsed.path == "/api/choice/new":
+                    self._send_json(200, quizbank.make_quiz(home, body.get("kind", "quiz"), topic=str(body.get("topic", ""))[:20] or None))
+                    return
+                if parsed.path == "/api/choice/grade":
+                    answers = {str(k)[:60]: str(v)[:300] for k, v in list((body.get("answers") or {}).items())[:40]}
+                    self._send_json(200, quizbank.grade_quiz(home, answers))
                     return
                 if parsed.path == "/api/drill/retry":
                     if self._tailnet():

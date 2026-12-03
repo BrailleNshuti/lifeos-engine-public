@@ -13,52 +13,19 @@ import urllib.request
 from pathlib import Path
 
 from . import choices, daily
+from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
 
 FIRST_HOUR, LAST_HOUR = 7, 21
 MORNING_HOUR, TOP3_HOUR, EVENING_HOUR = 6, 9, 22
 MAX_ANSWER = 200
-BANK = (  # topic | question | accepted answers | explanation | three wrong options
-    ("sql", "Which clause filters groups after GROUP BY?", ("having",), "HAVING filters groups; WHERE filters rows before grouping.", ("where", "order by", "limit")),
-    ("sql", "Which join keeps every row of the left table, matched or not?", ("left join", "left outer join"), "LEFT JOIN keeps all left rows and fills NULL where nothing matches.", ("inner join", "right join", "cross join")),
-    ("sql", "What does COUNT(*) count that COUNT(column) does not?", ("nulls", "null", "rows with null"), "COUNT(*) counts rows; COUNT(column) skips NULLs.", ("duplicates", "empty strings", "deleted rows")),
-    ("sql", "How do you find rows with no match in another table, with a join?", ("left join where null", "anti join", "left join ... is null"), "LEFT JOIN, then WHERE right.key IS NULL (an anti-join).", ("inner join on the key", "cross join", "union all")),
-    ("python", "What does a list comprehension return?", ("a list", "list"), "A new list built from an expression over an iterable.", ("a generator", "a tuple", "a set")),
-    ("python", "Which keyword makes a function lazy, producing values one at a time?", ("yield",), "yield turns a function into a generator.", ("return", "lambda", "async")),
-    ("python", "What is the result of bool([])?", ("false",), "Empty containers are falsy.", ("true", "none", "an error")),
-    ("python", "Which built-in gives (index, item) pairs when looping?", ("enumerate",), "enumerate(iterable) yields (index, item).", ("zip", "range", "map")),
-    ("python", "What do you use so a file is always closed, even after an error?", ("with", "with statement", "context manager"), "A with block closes the file on exit, error or not.", ("try", "assert", "global")),
-    ("german", "How do you say 'I would like a coffee, please'?", ("ich möchte einen kaffee, bitte", "ich moechte einen kaffee, bitte", "ich möchte einen kaffee bitte"), "Ich möchte einen Kaffee, bitte. (möchte = would like; Kaffee is masculine: einen.)", ("ich möchte ein kaffee, bitte", "ich möchte kaffee einen, bitte", "ich bin ein kaffee, bitte")),
-    ("german", "What is the article of 'Tisch' (table)?", ("der", "der tisch"), "der Tisch (masculine).", ("die", "das", "den")),
-    ("data", "In machine learning, what do we call data the model never saw while training?", ("test set", "test data", "the test set"), "The test set measures how well the model generalises.", ("training set", "feature matrix", "loss curve")),
-)
 QUOTES = (
     "Proof or it didn't happen. Today you made some.", "Small steps every day beat big plans once a month.",
     "You do not have to feel ready. You have to start.", "What you repeat, you become.",
     "A wrong answer today is a right answer next week.", "Discipline is remembering what you want.",
     "One more hour than yesterday is how it is built.",
 )
-
-
-def load_bank(home):
-    """Questions from life/hourly.md (`topic | question | answer; answer | explanation | wrong; wrong; wrong` (the last part is optional)) plus the built-in set."""
-    items = [{"qid": f"b{i}", "topic": t, "question": q, "answers": list(a), "why": w, "wrong": list(x)}
-             for i, (t, q, a, w, x) in enumerate(BANK)]
-    path = Path(home) / "life" / "hourly.md"
-    if path.is_file():
-        for n, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines()):
-            parts = [p.strip() for p in raw.lstrip("- ").split("|")]
-            if len(parts) in (4, 5) and all(parts[:4]):
-                items.append({"qid": f"h{n}", "topic": parts[0], "question": parts[1][:200],
-                              "answers": [a.strip().lower() for a in parts[2].split(";") if a.strip()], "why": parts[3][:300],
-                              "wrong": [a.lower() for a in choices.split_wrong(parts[4])] if len(parts) == 5 else []})
-    items += [{k: v for k, v in q.items() if k != "date"} for q in daily.questions(home)]
-    return items
-
-
-def find_question(home, qid):
-    return next((q for q in load_bank(home) if q["qid"] == qid), None)
 
 
 def _path(home):

@@ -4,8 +4,12 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+
 - Read lessons inside the Cockpit: under "Study from GitHub", each repo lists its lessons (markdown files its README links to) and a Read README button; clicking one shows the file as text in the Knowledge Map, with a link to GitHub. Only repos listed in `logs/skills.md` and only relative `.md` paths are fetched, once, and kept in `learning/repos/`; the write token is required, and the page itself still makes no network request.
 - Study from GitHub: `lifeos syllabus sync` copies the headings of the GitHub repos named in a skill's Next proof cell (`logs/skills.md`, after "GitHub:") into `learning/syllabus.json`; the Knowledge Map shows them under each skill as "Study from GitHub", with a link to the repo, read offline. Only `owner/name` repos are fetched, README only, 400 KB cap, a failed repo keeps its older copy. `lifeos syllabus show [skill]` prints the same in a terminal.
+
+
+- Practice lab, format `choose`: tap-to-answer quizzes (A to D) from the same question bank as Telegram (`/api/choice/new`, `/api/choice/grade`; allowed over Tailscale, nothing is run). A hand-in shows the right answer and why, and logs one `choice` line to `logs/drill.jsonl`. The bank moved from `telegram.py` to the new `quizbank.py`.
 
 - Multiple choice in Telegram: a question that has three written wrong options (a fifth part in `life/hourly.md`: `topic | question | answer | explanation | wrong; wrong; wrong`, or `| W: a; b; c` after a lesson quiz answer) is sent with options A to D and tap buttons; typing the answer still works. The built-in bank has them. The Worker forwards a tap as `/pick N` (your chat only). Options keep a fixed order per question. Questions without wrong options stay typed. New module `choices.py`.
 
