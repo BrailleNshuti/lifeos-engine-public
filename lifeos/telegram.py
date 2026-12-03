@@ -7,55 +7,25 @@ Only your own chat id is answered. The bot token is read from the environment, n
 import datetime as dt
 import json
 import os
+import re
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import daily
+from . import choices, daily
+from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
 
 FIRST_HOUR, LAST_HOUR = 7, 21
 MORNING_HOUR, TOP3_HOUR, EVENING_HOUR = 6, 9, 22
 MAX_ANSWER = 200
-BANK = (  # topic | question | accepted answers | explanation
-    ("sql", "Which clause filters groups after GROUP BY?", ("having",), "HAVING filters groups; WHERE filters rows before grouping."),
-    ("sql", "Which join keeps every row of the left table, matched or not?", ("left join", "left outer join"), "LEFT JOIN keeps all left rows and fills NULL where nothing matches."),
-    ("sql", "What does COUNT(*) count that COUNT(column) does not?", ("nulls", "null", "rows with null"), "COUNT(*) counts rows; COUNT(column) skips NULLs."),
-    ("sql", "How do you find rows with no match in another table, with a join?", ("left join where null", "anti join", "left join ... is null"), "LEFT JOIN, then WHERE right.key IS NULL (an anti-join)."),
-    ("python", "What does a list comprehension return?", ("a list", "list"), "A new list built from an expression over an iterable."),
-    ("python", "Which keyword makes a function lazy, producing values one at a time?", ("yield",), "yield turns a function into a generator."),
-    ("python", "What is the result of bool([])?", ("false",), "Empty containers are falsy."),
-    ("python", "Which built-in gives (index, item) pairs when looping?", ("enumerate",), "enumerate(iterable) yields (index, item)."),
-    ("python", "What do you use so a file is always closed, even after an error?", ("with", "with statement", "context manager"), "A with block closes the file on exit, error or not."),
-    ("german", "How do you say 'I would like a coffee, please'?", ("ich möchte einen kaffee, bitte", "ich moechte einen kaffee, bitte", "ich möchte einen kaffee bitte"), "Ich möchte einen Kaffee, bitte. (möchte = would like; Kaffee is masculine: einen.)"),
-    ("german", "What is the article of 'Tisch' (table)?", ("der", "der tisch"), "der Tisch (masculine)."),
-    ("data", "In machine learning, what do we call data the model never saw while training?", ("test set", "test data", "the test set"), "The test set measures how well the model generalises."),
-)
 QUOTES = (
     "Proof or it didn't happen. Today you made some.", "Small steps every day beat big plans once a month.",
     "You do not have to feel ready. You have to start.", "What you repeat, you become.",
     "A wrong answer today is a right answer next week.", "Discipline is remembering what you want.",
     "One more hour than yesterday is how it is built.",
 )
-
-
-def load_bank(home):
-    """Questions from life/hourly.md (`topic | question | answer; answer | explanation`) plus the built-in set."""
-    items = [{"qid": f"b{i}", "topic": t, "question": q, "answers": list(a), "why": w} for i, (t, q, a, w) in enumerate(BANK)]
-    path = Path(home) / "life" / "hourly.md"
-    if path.is_file():
-        for n, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines()):
-            parts = [p.strip() for p in raw.lstrip("- ").split("|")]
-            if len(parts) == 4 and all(parts):
-                items.append({"qid": f"h{n}", "topic": parts[0], "question": parts[1][:200],
-                              "answers": [a.strip().lower() for a in parts[2].split(";") if a.strip()], "why": parts[3][:300]})
-    items += [{k: v for k, v in q.items() if k != "date"} for q in daily.questions(home)]
-    return items
-
-
-def find_question(home, qid):
-    return next((q for q in load_bank(home) if q["qid"] == qid), None)
 
 
 def _path(home):
@@ -125,6 +95,21 @@ def _next_question(home, events, topic=None, today=None):
     return min(bank, key=lambda q: (count.get(q["qid"], 0), bank.index(q)))
 
 
+def _question_message(question):
+    """The text of a question, and its A-D buttons when it has three written wrong options."""
+    text = f"Question ({question['topic']}): {question['question']}"
+    opts = choices.options(question)
+    if not opts:
+        return text, None
+    text += "\n" + "\n".join(f"{letter}) {option}" for letter, option in zip(choices.LETTERS, opts)) + "\nTap a letter or type your answer."
+    return text, [(letter, f"pick:{n}") for n, letter in enumerate(choices.LETTERS, 1)]
+
+
+def _send_question(api, question):
+    text, buttons = _question_message(question)
+    api.send(text, buttons=buttons) if buttons else api.send(text)
+
+
 def _handle_reply(home, api, text, now):
     events = read_events(home)
     pending = _pending(events)
@@ -134,6 +119,17 @@ def _handle_reply(home, api, text, now):
     if len(text) > MAX_ANSWER or scan_text(text, private_patterns(), allow_mark=False):
         api.send("Not saved: that looks too long or private. Send a short answer.")
         return
+    pick = re.fullmatch(r"/pick (\d)", text)
+    if pick and not pending:
+        api.send("That question is already closed. Send `next` for a new one.")
+        return
+    if pick:
+        question = find_question(home, pending["qid"])
+        opts = choices.options(question) if question else []
+        if not 1 <= int(pick.group(1)) <= len(opts):
+            api.send("Tap A, B, C or D, or type your answer.")
+            return
+        text = opts[int(pick.group(1)) - 1]
     if not pending and text.endswith("?"):
         api.send("I am a quiz and log bot, not a chat. Send `next` for a question, /weak or /score for your results, "
                  "/notes for what I saved today, or /help.")
@@ -214,6 +210,9 @@ def tick(home, api, chat_id, now):
         message = update.get("message") or {}
         if (message.get("chat") or {}).get("id") == chat_id:
             _handle_reply(home, api, message.get("text"), now)
+        tap = update.get("callback_query") or {}
+        if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:\d", str(tap.get("data"))):
+            _handle_reply(home, api, "/pick " + tap["data"][5:], now)
     _add(home, {"t": "offset", "n": offset})
     events = read_events(home)
     iso = now.date().isoformat()
@@ -231,12 +230,12 @@ def tick(home, api, chat_id, now):
                 _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
                 events = read_events(home)
             question = _next_question(home, events)
-            api.send(f"Question ({question['topic']}): {question['question']}")
+            _send_question(api, question)
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
 
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /weak (what to repeat), "
-        "/notes (saved today), /plan, /summary. Answer the open question in a few words, or type a short note. "
+        "/notes (saved today), /plan, /summary. Answer the open question by tapping A to D or in a few words, or type a short note. "
         "Voice notes are not read yet: please type.")
 
 
@@ -302,7 +301,7 @@ def reply(home, api, text, now):
         else:
             question = _next_question(home, events, topic)
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
-        api.send(f"Question ({question['topic']}): {question['question']}")
+        _send_question(api, question)
     elif word == "/plan":
         api.send(_plan_text(home, now))
     elif word == "/summary":
@@ -320,8 +319,9 @@ class TelegramApi:  # pragma: no cover - needs the network and a real bot
         with urllib.request.urlopen(urllib.request.Request(f"{self.base}/{method}", data=data), timeout=20) as r:
             return json.loads(r.read())
 
-    def send(self, text):
-        self._call("sendMessage", chat_id=self.chat_id, text=text[:3900])
+    def send(self, text, buttons=None):
+        extra = {"reply_markup": json.dumps({"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in buttons]]})} if buttons else {}
+        self._call("sendMessage", chat_id=self.chat_id, text=text[:3900], **extra)
 
     def updates(self, offset):
         return self._call("getUpdates", offset=offset, timeout=0).get("result", [])
