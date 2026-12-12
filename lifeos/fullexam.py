@@ -85,21 +85,30 @@ def _answers(text, expected):
     return out
 
 
+def _letter(raw):
+    """A choice is exactly one letter A to D (brackets or a full stop allowed); anything else is no answer."""
+    m = re.fullmatch(r"\(?([A-D])\)?[.)]?", str(raw or "").strip().upper())
+    return m.group(1) if m else None
+
+
 def mark(sheet, answers_file):
-    """(lines, parts{name: (earned, max)}, picks[(rule, picked)], runs[(skill, ok)], gaps[(topic, concept)])"""
     key = json.loads(Path(sheet).with_suffix(".key.json").read_text(encoding="utf-8"))
-    n_mc, n_sql, n_w = len(key["mc"]), len(key["sql"]), len(key["written"])
-    given = _answers(Path(answers_file).read_text(encoding="utf-8-sig"), set(range(1, n_mc + n_sql + n_w + 1)))
+    n = len(key["mc"]) + len(key["sql"]) + len(key["written"])
+    return mark_given(key, _answers(Path(answers_file).read_text(encoding="utf-8-sig"), set(range(1, n + 1))))
+
+
+def mark_given(key, given):
+    """(lines, parts{name: (earned, max)}, picks[(rule, picked)], runs[(skill, ok)], gaps[(topic, concept)], topic) from {number: text}."""
+    n_mc, n_sql = len(key["mc"]), len(key["sql"])
     lines, parts, picks, runs, gaps = [], {}, [], [], []
     a = 0.0
     for i, k in enumerate(key["mc"], 1):
-        raw = (given.get(i) or "").strip().upper()
-        letters = re.findall(r"\b([A-D])\b", raw)
-        ok = len(letters) == 1 and letters[0] == k["answer"]
+        letter = _letter(given.get(i))
+        ok = letter == k["answer"]
         a += 3 if ok else 0
         runs.append((k["skill"], ok))
-        if len(letters) == 1:
-            said = k["options"][letters[0]]
+        if letter:
+            said = k["options"][letter]
             for opt, rule in k["tags"].items():
                 if rule != "near-miss":
                     picks.append((rule, opt == said))
@@ -108,7 +117,7 @@ def mark(sheet, answers_file):
     parts["A multiple choice"] = (a, 3 * n_mc)
     b = 0.0
     for j, t in enumerate(key["sql"], n_mc + 1):
-        got, why, _ = sqldrill.mark_one(t, given[j]) if j in given else (0, "no answer", {})
+        got, why, _ = sqldrill.mark_one(t, given[j]) if given.get(j) else (0, "no answer", {})
         b += got
         runs.append((f"sql:{t['id']}", got == t["points"]))
         lines.append(f"{j}. SQL {t['title']}: {got:g}/{t['points']} · {why}" + ("" if got == t["points"] else f" · reference: {' '.join(t['ref'])}"))
@@ -120,7 +129,7 @@ def mark(sheet, answers_file):
         c += got
         gaps += [(t["topic"], m) for m in missing]
         lines.append(f"{j}. Written: {got:g}/{t['points']:g}" + (f" · missing: {', '.join(missing)}" if missing else ""))
-    if n_w:
+    if key["written"]:
         parts["C written"] = (c, sum(t["points"] for t in key["written"]))
     return lines, parts, picks, runs, gaps, key["topic"]
 
@@ -194,14 +203,16 @@ def to_recall(home, key, wrong):
     return len(new)
 
 
-def finish(home, sheet, answers_text, today, recall=True):
-    """Mark a sheet and write everything the brain learns from it. Returns a plain dict for a screen or the command line."""
-    tmp = Path(sheet).with_suffix(".answers.txt")
-    tmp.write_text(answers_text, encoding="utf-8")
-    try:
-        lines, parts, picks, runs, gaps, topic = mark(sheet, tmp)
-    finally:
-        tmp.unlink(missing_ok=True)
+def finish(home, sheet, answers, today, recall=True):
+    """Mark a sheet once and write what the brain learns from it. `answers` is a dict {number: text} or an answer-file text.
+    A sheet counts once: marking it again returns the first result and changes nothing."""
+    keyp = Path(sheet).with_suffix(".key.json")
+    key = json.loads(keyp.read_text(encoding="utf-8"))
+    if key.get("result"):
+        return {**key["result"], "again": True, "to_recall": 0}
+    total = len(key["mc"]) + len(key["sql"]) + len(key["written"])
+    given = _answers(answers, set(range(1, total + 1))) if isinstance(answers, str) else {int(k): str(v) for k, v in answers.items()}
+    lines, parts, picks, runs, gaps, topic = mark_given(key, given)
     for rule, picked in picks:
         _append(home, "rulepicks.jsonl", {"date": today.isoformat(), "rule": rule, "picked": picked})
     for skill, ok in runs:
@@ -211,9 +222,10 @@ def finish(home, sheet, answers_text, today, recall=True):
     got, top = sum(v[0] for v in parts.values()), sum(v[1] for v in parts.values())
     pct = 100 * got / top if top else 0
     _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True})
-    key = json.loads(Path(sheet).with_suffix(".key.json").read_text(encoding="utf-8"))
-    given = _answers(answers_text, set(range(1, len(key["mc"]) + 1)))
-    wrong = [i for i, k in enumerate(key["mc"], 1) if len(re.findall(r"\b([A-D])\b", (given.get(i) or "").upper())) != 1 or re.findall(r"\b([A-D])\b", (given.get(i) or "").upper())[0] != k["answer"]]
+    wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]
     back = to_recall(home, key, wrong) if recall else 0
-    return {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
-            "percent": int(pct), "grade": grade_for(pct), "to_recall": back}
+    result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
+              "percent": int(pct), "grade": grade_for(pct), "to_recall": back}
+    key["result"] = result
+    keyp.write_text(json.dumps(key, ensure_ascii=False), encoding="utf-8")
+    return result
