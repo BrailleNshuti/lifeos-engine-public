@@ -69,7 +69,8 @@ def test_telegram_asks_from_the_focus_topic_only_when_the_bank_has_it(tmp_path):
     home = _home(tmp_path, ["- 2027-03-02 | sql | exam", "- 2027-03-03 | no-such-topic | exam"])
     topics = {focus.pick_topic(home, DAY, extra_topics=("sql",), seed=s) for s in range(50)}
     assert topics == {"sql", "no-such-topic"}
-    assert "no-such-topic" not in {telegram._focus_topic(home, DAY) for _ in range(60)}
+    picked = {telegram._focus_topic(home, DAY) for _ in range(80)}
+    assert "no-such-topic" not in picked and None not in picked and "sql" in picked
     assert telegram._focus_topic(tmp_path / "nowhere", DAY) is None
 
 

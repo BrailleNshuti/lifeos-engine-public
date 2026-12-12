@@ -96,10 +96,9 @@ def _next_question(home, events, topic=None, today=None):
 
 
 def _focus_topic(home, today):
-    """The topic focus picks from life/exams.md, or None (no file, or no question in the bank for that topic)."""
+    """The topic focus picks from life/exams.md among topics that have questions, or None (no file)."""
     topics = {q["topic"] for q in load_bank(home)}
-    topic = focus.pick_topic(home, today, extra_topics=sorted(topics))
-    return topic if topic in topics else None
+    return focus.pick_topic(home, today, extra_topics=sorted(topics), only=topics)
 
 
 def _question_message(question):
