@@ -37,10 +37,47 @@ def _tasks(text):
         yield m.group(1).strip().lower(), int(pts.group(1)) if pts else None
 
 
+def _clean(body):
+    skip = re.compile(r"^(MASTERSOLUTION|Marked out of.*|DLBCSDMDS\w+.*|EXAMID.*|Select one:|\d{2}\.\d{2}\.\d{4}.*|\d+/\d+)$")
+    return [l.strip() for l in body.splitlines() if len(l.strip()) > 3 and not skip.match(l.strip())]
+
+
+def _moodle(text, p):
+    """The online-exam layout: 'QUESTION n OF m', 'Marked out of 3.00', 'Select one:', 'The correct answer is:'. Counts only."""
+    blocks = re.split(r"QUESTION\s+\d+\s+OF\s+\d+", text)[1:]
+    fm, stems = p.setdefault("formats", {}), p.setdefault("stems", {})
+    for b in blocks:
+        pts = re.search(r"Marked out of\s*([\d.]+)", b)
+        mc = "Select one:" in b
+        f = fm.setdefault("multiple choice" if mc else "written", {"n": 0, "points": []})
+        f["n"] += 1
+        if pts:
+            f["points"].append(int(float(pts.group(1))))
+        head = _clean(b.split("Select one:")[0] if mc else b)
+        if head:
+            w = re.match(r"[A-Za-z]+", head[0])
+            if w:
+                stems[w.group(0).lower()] = stems.get(w.group(0).lower(), 0) + 1
+        if mc:
+            p["mc_n"] = p.get("mc_n", 0) + 1
+            if re.search(r"\b(incorrect|not|cannot|never)\b", " ".join(head), re.I):
+                p["stem_negative"] = p.get("stem_negative", 0) + 1
+            parts = b.split("Select one:", 1)[1].split("The correct answer is:")
+            region, right = " ".join(_clean(parts[0])), " ".join(_clean(parts[1])) if len(parts) > 1 else ""
+            if right:
+                a_c = len(ABSOLUTES.findall(right))
+                p["abs_correct"] = p.get("abs_correct", 0) + a_c
+                p["abs_wrong"] = p.get("abs_wrong", 0) + max(0, len(ABSOLUTES.findall(region)) - a_c)
+                wrong_avg = max(1, (len(region) - len(right)) / 3)
+                p.setdefault("len_ratio", []).append(round(len(right) / wrong_avg, 2))
+
+
 def learn(text, profile):
     """Add what one exam paper shows to the profile (counts and conventions only)."""
     p = json.loads(json.dumps(profile)) if profile else {}
     p["sources"] = p.get("sources", 0) + 1
+    if "Marked out of" in text:
+        _moodle(text, p)
     fm = p.setdefault("formats", {})
     for name, pts in _tasks(text):
         f = fm.setdefault(name, {"n": 0, "points": []})
@@ -79,7 +116,8 @@ def points(profile, numeric):
     """Typical points for a calculation part or a single-choice question in this paper style."""
     if numeric:
         return _mean(profile.get("parts", [])) or 4
-    return _mean(profile.get("formats", {}).get("single choice", {}).get("points", [])) or 3
+    fm = profile.get("formats", {})
+    return _mean((fm.get("single choice") or fm.get("multiple choice") or {}).get("points", [])) or 3
 
 
 def frame(q, profile, numeric):
@@ -120,6 +158,10 @@ def summary(profile):
         return "No exam style learned yet: lifeos forge style <exam text or pdf>"
     top = ", ".join(f"{v} {n}" for v, n in sorted(profile.get("verbs", {}).items(), key=lambda kv: -kv[1])[:6])
     fm = ", ".join(f"{k} ({_mean(v['points'])} pts)" for k, v in profile.get("formats", {}).items())
+    lr = profile.get("len_ratio", [])
+    extra = (f" Multiple choice: {profile['mc_n']} questions, {profile.get('stem_negative', 0)} with a negative stem (incorrect / not); "
+             f"absolute words in {profile.get('abs_correct', 0)} correct vs {profile.get('abs_wrong', 0)} wrong options; the correct option is on average "
+             f"{round(sum(lr) / len(lr), 2)}x the length of a wrong one.") if profile.get("mc_n") else ""
     return (f"Learned from {profile.get('sources', 0)} paper(s). Formats: {fm or 'none'}. Verbs: {top or 'none'}. "
             f"{profile.get('minutes_per_point', '?')} min per point, {profile.get('options', '?')} options per choice question, "
-            f"{profile.get('absolutes', 0)} of {profile.get('option_lines', 0)} options use absolute words.")
+            f"{profile.get('absolutes', 0)} of {profile.get('option_lines', 0)} options use absolute words." + extra)

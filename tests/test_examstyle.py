@@ -81,3 +81,39 @@ def test_units_and_rounding_rules_only_for_physical_topics():
     p = examstyle.learn(SAMPLE, {})
     assert any("decimal" in r for r in examstyle.rules(p, "robotics"))
     assert not any("decimal" in r or "units" in r for r in examstyle.rules(p, "database"))
+
+
+MOODLE = """MASTERSOLUTION
+QUESTION 1 OF 3
+Marked out of 3.00
+What are identifiers?
+Select one:
+Relations used to uniquely identify a database
+Tables that always identify a database
+Attributes of relations whose values are assigned only once
+A record that occurs only once across an entire database
+The correct answer is: Attributes of relations whose values are assigned only once
+QUESTION 2 OF 3
+Marked out of 3.00
+Which statement is incorrect?
+Select one:
+The model is the basis for tables.
+The model does not contain any keys.
+The model takes constraints into account.
+The model is used for design.
+The correct answer is: The model does not contain any keys.
+QUESTION 3 OF 3
+Marked out of 8.00
+Describe how a RIGHT JOIN works.
+Merges all records and fills the left columns with NULL.
+"""
+
+
+def test_learns_the_moodle_exam_layout_with_written_tasks():
+    p = examstyle.learn(MOODLE, {})
+    assert p["formats"]["multiple choice"] == {"n": 2, "points": [3, 3]}
+    assert p["formats"]["written"] == {"n": 1, "points": [8]}
+    assert p["stems"]["what"] == 1 and p["stems"]["which"] == 1 and p["stems"]["describe"] == 1
+    assert p["stem_negative"] == 1 and p["mc_n"] == 2
+    assert p["abs_wrong"] >= 1 and "uniquely identify" not in json.dumps(p)
+    assert examstyle.points(p, numeric=False) == 3
