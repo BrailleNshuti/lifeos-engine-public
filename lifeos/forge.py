@@ -13,7 +13,7 @@ import random
 import re
 from pathlib import Path
 
-from . import focus, quizbank
+from . import focus, quizbank, study
 
 _DEF = re.compile(r"^\s*(?:(?:an?|the)\s+)?([A-Za-z][\w\- ]{1,40}?)\s+(?:is|are|means)\s+(.{20,220}?)\.?\s*$", re.I)
 _BAD_WORDS = ("all of the above", "none of the above", "both a and b")
@@ -90,7 +90,12 @@ def check(home, lines, notes=None):
 
 def file_candidates(home, path, today, notes=None):
     """Check a file of candidate lines and append the good ones to life/hourly.md under a dated header."""
-    good, bad = check(home, Path(path).read_text(encoding="utf-8-sig").splitlines(), notes)
+    lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    audit = study.evidence_audit(home)
+    if audit["status"] == "blocked":  # one trust pipeline: no new questions while the source evidence is broken
+        why = "study evidence audit is blocked (" + "; ".join(audit.get("problems", [])[:2]) + "); run `lifeos study audit`"
+        return {"added": 0, "rejected": len(lines), "reasons": [(l, why) for l in lines if l.strip()]}
+    good, bad = check(home, lines, notes)
     if good:
         target = Path(home) / "life" / "hourly.md"
         old = target.read_text(encoding="utf-8-sig") if target.is_file() else ""
