@@ -106,6 +106,8 @@ def _focus_topic(home, today):
 def _question_message(question, i=None, n=None):
     """The text of a question, and its buttons: A-D when it has three written wrong options, plus Hint and Skip in a round."""
     text = f"{tgstyle.header(question['topic'], i, n)}\n{question['question']}"
+    if str(question.get("qid", "")).startswith("h"):
+        text += "\nCourse evidence unverified. Check the answer against your notes."
     opts = choices.options(question)
     if not opts:
         return text, None
