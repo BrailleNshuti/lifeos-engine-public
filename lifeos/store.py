@@ -154,7 +154,9 @@ def _keep_mode(path, tmp):
 def atomic_write_bytes(path, data):
     """Write bytes to a sibling temp file via _write_all, fsync file, atomically replace target, and fsync parent dir."""
     path = Path(path)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
+    # Keep the sibling name short. Windows sandbox/workspace prefixes can already be near MAX_PATH;
+    # repeating a descriptive target name here made os.replace lose an otherwise valid temp file.
+    tmp = path.with_name(f".{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
     try:
         fd = os.open(str(tmp), flags, 0o666)  # the umask trims this to the usual 0644; the default 0o777 made new files executable
