@@ -127,11 +127,6 @@ def audit(home, sources, banks, curricula, error=ValueError):
             continue
         for question in bank.get("questions", []):
             qid = str(question.get("id", "unknown"))
-            if question.get("trust") in ("verified", "trusted"):
-                verified += 1
-                tags = [str(tag) for tag in question.get("tags", []) if str(tag)]
-                inferred = _concept_at(source_text, source_rel, question.get("citation"))
-                verified_tags.setdefault(source_rel, set()).update(tags + ([inferred] if inferred else []))
             if question.get("source_path") != source_rel or question.get("source_sha256") != source_sha:
                 invalid.append(qid)
                 problems.append(f"invalid source provenance for question {qid}")
@@ -145,6 +140,12 @@ def audit(home, sources, banks, curricula, error=ValueError):
                 else:
                     invalid.append(qid)
                     problems.append(f"invalid citation for question {qid}")
+                continue
+            if question.get("trust") in ("verified", "trusted"):
+                verified += 1
+                tags = [str(tag) for tag in (question.get("tags") or []) if str(tag)]
+                inferred = _concept_at(source_text, source_rel, question.get("citation"))
+                verified_tags.setdefault(source_rel, set()).update(tags + ([inferred] if inferred else []))
 
     curriculum_rows = []
     for curriculum in curricula:

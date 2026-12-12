@@ -260,6 +260,14 @@ def test_a_long_generated_question_reaches_the_phone_in_full(tmp_path):
     assert [x for x in load_bank(tmp_path) if x["topic"] == "database"][0]["question"].endswith("return?")
 
 
+def test_custom_question_discloses_its_evidence_status():
+    message, _ = telegram._question_message({
+        "qid": "h3", "topic": "alpha", "question": "Recall an idea.",
+        "answers": ["example"], "wrong": [],
+    })
+    assert "Course evidence unverified" in message
+
+
 def _tap(uid, data, chat=42):
     return {"update_id": uid, "callback_query": {"data": data, "message": {"chat": {"id": chat}}}}
 
