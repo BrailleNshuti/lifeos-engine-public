@@ -9,7 +9,7 @@ import sys
 
 from . import __version__
 from . import commandsdoc, dashdata, egress, nextup, ratewalk, selfcheck, sunday, taskclose, waiting
-from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, focus, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
+from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, focus, forge, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
 from .delegate import run_delegate
 from .notes import post_notes, pre_notes
 from .ask import ADAPTERS, MINIMAL, PROVIDERS, AskError, Blocked, ToolMissing, provider_status, run_ask, run_review
@@ -210,6 +210,22 @@ def cmd_focus(args):
         print(json.dumps(focus.ranked(home, today), indent=2, default=str))
     else:
         print(focus.text(home, today))
+
+
+def cmd_forge(args):
+    home, today = find_home(args.home), dt.date.today()
+    if args.action == "brief":
+        print(forge.brief(home, today, topic=args.arg, count=args.count))
+        return 0
+    if args.action == "notes":
+        qs = forge.from_notes(Path(args.arg).read_text(encoding="utf-8-sig"), args.topic or Path(args.arg).stem.lower())
+        print("\n".join(forge.line(q) for q in qs) or "Fewer than four 'X is ...' definitions found; nothing made.")
+        return 0
+    res = forge.file_candidates(home, args.arg, today)
+    print(f"added {res['added']}, rejected {res['rejected']}")
+    for raw, why in res["reasons"]:
+        print(f"- {why}: {raw[:80]}")
+    return 0 if res["added"] or not res["rejected"] else 1
 
 
 def cmd_mistakes(args):
@@ -961,6 +977,12 @@ def build_parser():
     foc_p = sub.add_parser("focus", help="which course to practise next: ranks topics by exam date, weak spots and days since last practice")
     foc_p.add_argument("--json", action="store_true")
     foc_p.set_defaults(func=cmd_focus)
+    frg_p = sub.add_parser("forge", help="the system writes its own questions: brief (what to write next), notes (make from a notes file), file (check and add)")
+    frg_p.add_argument("action", choices=("brief", "notes", "file"))
+    frg_p.add_argument("arg", nargs="?", help="brief: topic (default: the one that needs it most); notes/file: the file")
+    frg_p.add_argument("--topic", help="notes: topic name (default: the file name)")
+    frg_p.add_argument("--count", type=int, default=20)
+    frg_p.set_defaults(func=cmd_forge)
     mis_p = sub.add_parser("mistakes", help="quiz yourself on the verified questions you missed most")
     mis_p.add_argument("--count", type=int, default=5)
     mis_p.add_argument("--json", action="store_true")
