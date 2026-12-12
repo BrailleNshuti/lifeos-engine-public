@@ -3,19 +3,26 @@
 `lifeos forge gen [add]`      computed questions for the topic that needs it most (or --topic); `add` files them into life/hourly.md
 `lifeos forge mock`           a timed sheet of fresh questions with no key; give it back with your answers (`1 B 2`, confidence 1-3) to mark it
 `lifeos forge miss T CAUSE`   record why you missed something: concept, misread, slip, time or guess
-`lifeos forge forecast`       a grade range per exam from mock exams only; hidden until there are three, because quiz answers measure recognition"""
+`lifeos forge forecast`       a grade range per exam from mock exams only; hidden until there are three, because quiz answers measure recognition
+`lifeos forge facts FILE`     conceptual questions from your own fact table (`group | member; member`), `add` files them
+`lifeos forge skills`         which question skills are due for practice (half-life memory per skill, fed by mock exams)"""
 import datetime as dt
 import json
+import random
+import re
 from pathlib import Path
 
 from . import focus, forge, genq
 
-ACTIONS = ("gen", "mock", "miss", "forecast")
+ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills")
 CAUSES = {"concept": "you did not know the idea: re-read the source, then write it in your own words",
           "misread": "you misread the question: underline the unknown and the units before you start",
           "slip": "the method was right, the arithmetic or sign was not: redo it with the units written at each step",
           "time": "you ran out of time: practise the same item type against a clock",
           "guess": "you guessed: treat it as not known and revisit it in three days"}
+SLIP_RULES = {"degree-radian", "sign", "unit", "off-by-one", "forgot-turn", "forgot-bias", "forgot-factor-2", "forgot-padding", "padding-once",
+              "sin-cos", "swap", "forgot-angle", "forgot-input", "forgot-relu", "near-miss"}
+DUE = 0.85
 CONFIDENCE = {1: 0.4, 2: 0.7, 3: 0.9}
 GRADES = ((95, 1.0), (90, 1.3), (85, 1.7), (80, 2.0), (75, 2.3), (70, 2.7), (65, 3.0), (60, 3.3), (55, 3.7), (50, 4.0))
 TARGET = 2.3
@@ -38,11 +45,30 @@ def _append(home, name, row):
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def generate(topic, count, seed):
-    """Up to `count` distinct computed questions, cycling the topic's generators so every kind appears."""
+def skill_state(home, today):
+    """Recall per skill from mock results: the half-life doubles after a right answer and halves after a miss; recall = 2^(-days/half-life)."""
+    state = {}
+    for r in _read(Path(home) / "logs" / "skillruns.jsonl"):
+        half, _ = state.get(r["skill"], (2.0, r["date"]))
+        state[r["skill"]] = (min(60.0, half * 2) if r["ok"] else max(0.5, half / 2), r["date"])
+    out = {}
+    for skill, (half, last) in state.items():
+        days = max(0, (today - dt.date.fromisoformat(last)).days)
+        out[skill] = round(2 ** (-days / half), 3)
+    return out
+
+
+def generate(topic, count, seed, home=None, today=None):
+    """Up to `count` distinct computed questions; skills that are due (low recall) or unseen come up more often."""
+    recall = skill_state(home, today) if home and today else {}
+    n = len(genq.GENERATORS.get(topic, ()))
+    names = [f"{topic}:{g.__name__}" for g in genq.GENERATORS.get(topic, ())]
+    weights = [1 + 3 * (1 - recall.get(name, 0.5)) for name in names]
+    rng = random.Random(f"{topic}:{seed}:pick")
     out, seen, tries = [], set(), 0
-    while len(out) < count and tries < count * 6:
-        q = genq.make(topic, seed * 1000 + tries, which=tries)
+    while n and len(out) < count and tries < count * 8:
+        which = rng.choices(range(n), weights=weights)[0]
+        q = genq.make(topic, seed * 1000 + tries, which=which)
         tries += 1
         if q and q["question"] not in seen:
             seen.add(q["question"])
@@ -65,49 +91,128 @@ def add_lines(home, lines, today):
     return len(good), len(bad)
 
 
+def _numbers(text):
+    return [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", str(text))]
+
+
+def same_answer(given, truth):
+    """Free-entry check: the same numbers within a small tolerance (units ignored), or the same words."""
+    a, b = _numbers(given), _numbers(truth)
+    if b:
+        return len(a) == len(b) and all(abs(x - y) <= max(0.011, abs(y) * 0.005) for x, y in zip(a, b))
+    return re.sub(r"\W+", " ", str(given).lower()).strip() == re.sub(r"\W+", " ", str(truth).lower()).strip()
+
+
 def mock(args, home, today):
     topic = _topic(args, home, today)
-    qs = generate(topic, args.count, args.seed)
+    qs = generate(topic, args.count, args.seed, home, today)
     if not qs:
         print(f"No generator for {topic}. Topics with one: {', '.join(genq.topics())}")
         return 1
-    lines = [genq.line(q) for q in qs]
-    sheet, key = forge.blind(lines, seed=args.seed)
+    rng = random.Random(args.seed)
+    key, options, ask, opts = {}, [], [], []
+    for n, q in enumerate(qs, 1):
+        letters = [q["answer"]] + list(q["wrong"])
+        rng.shuffle(letters)
+        key[str(n)] = "ABCD"[letters.index(q["answer"])]
+        options.append({"ABCD"[i]: t for i, t in enumerate(letters)})
+        ask.append(f"{n}. {q['question']}")
+        opts.append(f"{n}. {q['question']}\n" + "\n".join(f"   {'ABCD'[i]}) {t}" for i, t in enumerate(letters)))
     base = Path(home) / "reviews" / f"mock-{topic}-{today.isoformat()}"
     base.parent.mkdir(parents=True, exist_ok=True)
     minutes = max(5, round(len(qs) * 90 / 45))
-    head = (f"# Mock exam: {topic} · {today.isoformat()}\nTime: {minutes} minutes, no notes beyond your formula sheet, no AI, no feedback until you finish. "
-            f"Answer as `1 B 2` (question, letter, confidence 1 sure-not, 2 fairly, 3 certain).\n\n")
-    base.with_suffix(".md").write_text(head + sheet, encoding="utf-8")
-    base.with_suffix(".key.json").write_text(json.dumps({"topic": topic, "key": key, "why": [q["explanation"] for q in qs]}, ensure_ascii=False), encoding="utf-8")
-    print(f"wrote {base.with_suffix('.md')} ({len(qs)} questions, {minutes} minutes). Mark it: lifeos forge mock {base.with_suffix('.md')} <your answers file>")
+    head = (f"# Mock exam: {topic} · {today.isoformat()}\nTime: {minutes} minutes, no notes beyond your formula sheet, no AI, no feedback until you finish.\n"
+            "Round 1: write your own answer first, as `3: 3.46 m @2` (question, answer, @confidence 1 unsure, 2 fairly, 3 certain). "
+            "Round 2 (only for what you could not solve): the options are in the .options.md file; answer as `3 B 2`.\n\n")
+    base.with_suffix(".md").write_text(head + "\n\n".join(ask) + "\n", encoding="utf-8")
+    base.with_suffix(".options.md").write_text(f"# Options · {topic}\n\n" + "\n\n".join(opts) + "\n", encoding="utf-8")
+    base.with_suffix(".key.json").write_text(json.dumps({"topic": topic, "key": key, "options": options, "why": [q["explanation"] for q in qs],
+                                                          "answers": [q["answer"] for q in qs], "skills": [q["skill"] for q in qs],
+                                                          "tags": [q["tags"] for q in qs]}, ensure_ascii=False), encoding="utf-8")
+    print(f"wrote {base.with_suffix('.md')} ({len(qs)} questions, {minutes} minutes; options in {base.with_suffix('.options.md').name}). Mark it: lifeos forge mock {base.with_suffix('.md')} <your answers file>")
     return 0
 
 
 def mark(args, home, today):
     sheet = Path(args.arg)
     info = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
-    given, conf = {}, {}
-    import re
+    ok, said, conf, free = {}, {}, {}, set()
     for raw in Path(args.answers).read_text(encoding="utf-8-sig").splitlines():
-        m = re.match(r"^\s*(\d+)\s*[.:)\-]?\s*([A-Da-d])\b\s*([123])?", raw)
-        if m:
-            given[m.group(1)] = m.group(2).upper()
-            if m.group(3):
-                conf[m.group(1)] = CONFIDENCE[int(m.group(3))]
-    res = forge.compare(info["key"], "\n".join(f"{n} {g}" for n, g in given.items()))
-    right, total = len(res["agree"]), len(info["key"])
-    brier = [(conf[n] - (1 if n in res["agree"] else 0)) ** 2 for n in conf]
-    row = {"date": today.isoformat(), "topic": info["topic"], "n": total, "right": right,
-           "brier": round(sum(brier) / len(brier), 3) if brier else None}
-    _append(home, "mocks.jsonl", row)
-    print(f"{info['topic']}: {right} of {total} right ({100 * right // total}%).")
-    for n, want, got in res["disagree"]:
+        m = re.match(r"^\s*(\d+)\s*(?:[.:)\-]\s*|\s+)(.+?)\s*(?:@\s*([123]))?\s*$", raw)
+        if not m or m.group(1) not in info["key"]:
+            continue
+        n, body = m.group(1), m.group(2).strip()
+        letter = re.fullmatch(r"([A-Da-d])(?:\s+([123]))?", body)
+        if letter:
+            said[n] = info["options"][int(n) - 1].get(letter.group(1).upper(), "")
+            ok[n] = letter.group(1).upper() == info["key"][n]
+            level = letter.group(2) or m.group(3)
+        else:
+            said[n], level = body, m.group(3)
+            ok[n] = same_answer(body, info["answers"][int(n) - 1])
+            free.add(n)
+        if level:
+            conf[n] = CONFIDENCE[int(level)]
+    total, right = len(info["key"]), sum(ok.values())
+    brier = [(conf[n] - (1 if ok[n] else 0)) ** 2 for n in conf]
+    _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": info["topic"], "n": total, "right": right,
+                                  "brier": round(sum(brier) / len(brier), 3) if brier else None, "free": len(free)})
+    tagged = 0
+    for n in info["key"]:
+        i = int(n) - 1
+        _append(home, "skillruns.jsonl", {"date": today.isoformat(), "skill": info["skills"][i], "ok": bool(ok.get(n))})
+        if ok.get(n):
+            continue
         sure = " (you were certain: an illusion of knowing)" if conf.get(n, 0) >= 0.9 else ""
-        print(f"- question {n}: you said {got}, right is {want}{sure}. {info['why'][int(n) - 1]}")
-    for n in res["missing"]:
-        print(f"- question {n}: no answer; that is a miss. {info['why'][int(n) - 1]}")
-    print("Now record why for each miss: lifeos forge miss " + info["topic"] + " <concept|misread|slip|time|guess>")
+        rule = _rule(said.get(n, ""), info["tags"][i])
+        why = ""
+        if rule:
+            cause = "slip" if rule in SLIP_RULES else "concept"
+            _append(home, "misses.jsonl", {"date": today.isoformat(), "topic": info["topic"], "cause": cause, "rule": rule})
+            tagged += 1
+            why = f" Looks like: {rule} ({cause})."
+        print(f"- question {n}: " + (f"you said {said[n]}, " if n in said else "no answer, ") + f"right is {info['answers'][i]}{sure}.{why} {info['why'][i]}")
+    print(f"{info['topic']}: {right} of {total} right ({100 * right // total}%); {len(free)} answered in your own words first. {tagged} miss(es) tagged automatically.")
+    left = total - right - tagged
+    if left > 0:
+        print(f"For the {left} the system could not classify: lifeos forge miss {info['topic']} <concept|misread|slip|time|guess>")
+    return 0
+
+
+def _rule(said, tags):
+    """The error rule behind a wrong answer: the option it matches, or a free number matching a wrong option's numbers."""
+    if said in tags:
+        return tags[said]
+    given = _numbers(said)
+    for text, rule in tags.items():
+        if given and same_answer(said, text):
+            return rule
+    return None
+
+
+def skills(home, today):
+    rec = skill_state(home, today)
+    if not rec:
+        print("No skill history yet: mark a mock exam first (`lifeos forge mock`).")
+        return 0
+    for skill, r in sorted(rec.items(), key=lambda kv: kv[1]):
+        print(f"{'DUE ' if r < DUE else 'ok  '}{skill}  recall {int(r * 100)}%")
+    return 0
+
+
+def facts(args, home, today):
+    text = Path(args.arg).read_text(encoding="utf-8-sig")
+    topic = (args.topic or Path(args.arg).stem).lower()
+    qs = genq.facts_questions(topic, text, args.count, args.seed)
+    if not qs:
+        print("Need at least two groups with two members each: `group | member; member; member`.")
+        return 1
+    lines = [genq.line(q) for q in qs]
+    if args.answers == "add":
+        added, rejected = add_lines(home, lines, today)
+        print(f"{topic}: added {added}, rejected {rejected}")
+    else:
+        print("\n".join(lines))
     return 0
 
 
@@ -144,7 +249,7 @@ def forecast(home, today):
 def run(args, home, today):
     if args.action == "gen":
         topic = _topic(args, home, today)
-        qs = generate(topic, args.count, args.seed)
+        qs = generate(topic, args.count, args.seed, home, today)
         lines = [genq.line(q) for q in qs]
         if not lines:
             print(f"No generator for {topic}. Topics with one: {', '.join(genq.topics())}")
@@ -159,4 +264,8 @@ def run(args, home, today):
         return mark(args, home, today) if args.arg and args.answers else mock(args, home, today)
     if args.action == "miss":
         return miss(args, home, today)
+    if args.action == "facts":
+        return facts(args, home, today)
+    if args.action == "skills":
+        return skills(home, today)
     return forecast(home, today)
