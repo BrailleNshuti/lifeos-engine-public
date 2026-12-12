@@ -21,7 +21,7 @@ from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
-from . import drill, heat, quizbank, radar, scorecard, study, syllabus
+from . import drill, focus, heat, quizbank, radar, scorecard, study, syllabus
 from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
@@ -370,6 +370,15 @@ def _load_communications(home):
     return {**default, **payload}
 
 
+def exam_radar(home, limit=10):
+    """Dated courses (from life/exams.md), most in need first, for the Today view."""
+    if not (Path(home) / "life" / "exams.md").is_file():
+        return []
+    rows = [r for r in focus.ranked(home, clock.today()) if r["days_left"] is not None]
+    keep = ("topic", "kind", "date", "approx", "days_left", "score", "answers", "right")
+    return [{k: r[k] for k in keep} for r in rows[:limit]]
+
+
 def build_cockpit_data(home, week=None, month=None):
     """Collect structured, privacy-guarded learning data for the LifeOS Cockpit."""
     home = Path(home)
@@ -412,6 +421,7 @@ def build_cockpit_data(home, week=None, month=None):
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
         "scorecard": scorecard.day_card(home, clock.today()),
         "radar": radar.summary(home, clock.today()),
+        "exam_radar": exam_radar(home),
     }
 
 

@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- New: forge trust. `lifeos forge map` and `coverage` keep a concept list per course (`life/courses/<topic>.md`) and show which concepts have no questions or keep going wrong; `blind` and `compare` give each batch a second blind reader; `file --notes` rejects answers the notes do not contain. Telegram: `/exams` (days left) and `/coverage <topic>`. Cockpit: an Exam radar list in the Today view from `life/exams.md`. `lifeos/forge.py`, `tests/test_forge.py`, `tests/test_cockpit_radar.py`.
 - New: `lifeos forge` (`brief`, `notes`, `file`): the system makes its own questions from your notes, writes the teaching brief for the topic that needs it most, and gates every candidate (format, three distinct wrong options, no duplicates). `lifeos/forge.py`, `tests/test_forge.py` (made-up notes only).
 - New: `lifeos focus` and Telegram `/focus`: topics ranked by exam date, weak spots and days since last practice, from `life/exams.md` and `logs/hourly.jsonl`; the hourly question now comes from the topic focus picks when `exams.md` exists (unchanged when it does not). `lifeos/focus.py`, `tests/test_focus.py` (made-up topics and dates only).
 

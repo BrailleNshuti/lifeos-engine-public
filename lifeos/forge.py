@@ -8,8 +8,8 @@ Three jobs, none of which calls a model or the network:
    analyse, and the exact line format. The brief is how the method travels between models.
 3. `check` and `file_candidates`: the gate every candidate passes before it reaches life/hourly.md: format, one correct answer, three
    distinct wrong options, no 'all of the above', no duplicates of the bank or of the batch."""
-import datetime as dt
 import json
+import random
 import re
 from pathlib import Path
 
@@ -46,8 +46,19 @@ def line(q):
     return f"{q['topic']} | {q['question']} | {q['answer']} | {q['why']} | {'; '.join(q['wrong'])}"
 
 
-def check(home, lines):
-    """Split candidate lines into (good lines, [(line, reason)])."""
+def _words(text):
+    return [w for w in _norm(text).split() if len(w) > 3]
+
+
+def grounded(answer, notes):
+    """True when every longer word of the correct answer appears in the notes (a cheap guard against invented facts)."""
+    pool = set(_norm(notes).split())
+    parts = [a for a in str(answer).split(";") if a.strip()]
+    return any(all(w in pool for w in _words(a)) if _words(a) else _norm(a) in _norm(notes) for a in parts)
+
+
+def check(home, lines, notes=None):
+    """Split candidate lines into (good lines, [(line, reason)]). With `notes`, the answer must also appear in them."""
     seen = {_norm(q["question"]) for q in quizbank.load_bank(home)}
     good, bad = [], []
     for raw in lines:
@@ -69,20 +80,118 @@ def check(home, lines):
             bad.append((raw, "a wrong option equals the correct answer"))
         elif key in seen:
             bad.append((raw, "duplicate of an existing or earlier question"))
+        elif notes is not None and not grounded(answer, notes):
+            bad.append((raw, "answer not found in the notes"))
         else:
             seen.add(key)
             good.append(raw)
     return good, bad
 
 
-def file_candidates(home, path, today):
+def file_candidates(home, path, today, notes=None):
     """Check a file of candidate lines and append the good ones to life/hourly.md under a dated header."""
-    good, bad = check(home, Path(path).read_text(encoding="utf-8-sig").splitlines())
+    good, bad = check(home, Path(path).read_text(encoding="utf-8-sig").splitlines(), notes)
     if good:
         target = Path(home) / "life" / "hourly.md"
         old = target.read_text(encoding="utf-8-sig") if target.is_file() else ""
         target.write_text(old.rstrip("\n") + f"\n# forge {today.isoformat()}\n" + "\n".join("- " + g for g in good) + "\n", encoding="utf-8")
     return {"added": len(good), "rejected": len(bad), "reasons": bad}
+
+
+def blind(lines, seed=1):
+    """A numbered sheet of questions with shuffled options and no key, for a second reader (another model or you), plus the key.
+    The reader never sees the first answer (rule 7: blind review)."""
+    rng = random.Random(seed)
+    sheet, key = [], {}
+    for n, raw in enumerate(lines, 1):
+        parts = [p.strip() for p in raw.lstrip("- ").split("|")]
+        answer = parts[2].split(";")[0].strip()
+        options = [answer] + [w.strip() for w in parts[4].split(";") if w.strip()]
+        rng.shuffle(options)
+        key[str(n)] = "ABCD"[options.index(answer)]
+        sheet.append(f"{n}. {parts[1]}\n" + "\n".join(f"   {'ABCD'[i]}) {o}" for i, o in enumerate(options)))
+    return "\n\n".join(sheet) + "\n", key
+
+
+def compare(key, given):
+    """Compare a second reader's answers (`1 B` per line) with the key: agree, disagree (n, key, given) and missing."""
+    got = {}
+    for raw in str(given).splitlines():
+        m = re.match(r"^\s*(\d+)\s*[.:)\-]?\s*([A-Da-d])\b", raw)
+        if m:
+            got[m.group(1)] = m.group(2).upper()
+    out = {"agree": [], "disagree": [], "missing": []}
+    for n, letter in key.items():
+        if n not in got:
+            out["missing"].append(n)
+        elif got[n] == letter:
+            out["agree"].append(n)
+        else:
+            out["disagree"].append((n, letter, got[n]))
+    return out
+
+
+def concepts(text):
+    """Concepts in notes: markdown headings and defined terms, in order, without repeats."""
+    found = []
+    for raw in text.splitlines():
+        m = re.match(r"^#{2,4}\s+(.+?)\s*$", raw)
+        name = m.group(1).lower() if m else None
+        if not name:
+            d = _DEF.match(raw.lstrip("-* "))
+            name = d.group(1).strip().lower() if d else None
+        if name and name not in found:
+            found.append(name)
+    return found
+
+
+def write_map(home, topic, notes):
+    """Write life/courses/<topic>.md: one concept per line. Edit it by hand: it is the map of what the course contains."""
+    path = Path(home) / "life" / "courses" / f"{topic}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# {topic}: concepts (one per line; the forge checks every concept has questions)\n" + "\n".join(f"- {c}" for c in concepts(notes)) + "\n", encoding="utf-8")
+    return path
+
+
+def _results(home):
+    path = Path(home) / "logs" / "hourly.jsonl"
+    out = {}
+    if path.is_file():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            try:
+                e = json.loads(raw)
+            except ValueError:
+                continue
+            if e.get("t") == "answered":
+                out.setdefault(e.get("qid"), []).append(bool(e.get("ok")))
+    return out
+
+
+def coverage(home, topic):
+    """Per concept in life/courses/<topic>.md: how many questions touch it and how the answers went (last 10 per question)."""
+    path = Path(home) / "life" / "courses" / f"{topic}.md"
+    if not path.is_file():
+        return []
+    names = [l.lstrip("- ").strip().lower() for l in path.read_text(encoding="utf-8-sig").splitlines() if l.strip().startswith("-")]
+    bank = [q for q in quizbank.load_bank(home) if q["topic"] == topic]
+    results = _results(home)
+    rows = []
+    for name in names:
+        hit = [q for q in bank if name in _norm(" ".join([q["question"], " ".join(q["answers"]), q["why"]]))]
+        got = [ok for q in hit for ok in results.get(q["qid"], [])[-10:]]
+        rows.append({"concept": name, "questions": len(hit), "answers": len(got), "right": sum(got)})
+    return rows
+
+
+def coverage_text(home, topic):
+    rows = coverage(home, topic)
+    if not rows:
+        return f"No map for '{topic}'. Make one with `lifeos forge map <notes file> --topic {topic}`."
+    out = [f"{topic}: {len(rows)} concepts"]
+    for r in sorted(rows, key=lambda r: (r["questions"] > 0, (r["right"] / r["answers"]) if r["answers"] else 1, r["concept"])):
+        state = "no questions yet" if not r["questions"] else (f"{r['right']} of {r['answers']} right" if r["answers"] else f"{r['questions']} questions, not answered yet")
+        out.append(f"- {r['concept']}: {state}")
+    return "\n".join(out)
 
 
 def mix(count):
@@ -125,6 +234,14 @@ def brief(home, today, topic=None, count=20):
            "Multiple choice rules: one correct answer, three wrong options that are plausible mistakes a student really makes (not silly), similar length, no 'all of the above', no clue in the wording.",
            "Write each question so it tests understanding, not the wording of one slide. Add a one-sentence explanation of why the answer is right and why the commonest wrong option is not.",
            "Hard questions first: at least a third should need two steps of reasoning."]
+    gaps = coverage(home, name)
+    if gaps:
+        empty = [r["concept"] for r in gaps if not r["questions"]]
+        shaky = [r["concept"] for r in gaps if r["answers"] >= 2 and r["right"] / r["answers"] < 0.6]
+        if empty:
+            out += ["", "Concepts with no questions yet (cover these first): " + ", ".join(empty[:20])]
+        if shaky:
+            out += ["", "Concepts I keep getting wrong (write several angles on each): " + ", ".join(shaky[:10])]
     if weak:
         out += ["", "I missed these; write a new variant of each (same idea, different case):"] + [f"- {w}" for w in weak[:15]]
     if mine:
@@ -132,3 +249,39 @@ def brief(home, today, topic=None, count=20):
     out += ["", "Output format, one question per line, nothing else:", f"{name} | question | answer | explanation | wrong; wrong; wrong",
             "Save the lines to a file and run `lifeos forge file <file>`: it rejects duplicates and weak lines."]
     return "\n".join(out)
+
+
+def run(args, home, today):
+    """The `lifeos forge` command."""
+    read = lambda path: Path(path).read_text(encoding="utf-8-sig")
+    if args.action == "brief":
+        print(brief(home, today, topic=args.arg, count=args.count))
+    elif args.action == "notes":
+        qs = from_notes(read(args.arg), args.topic or Path(args.arg).stem.lower())
+        print("\n".join(line(q) for q in qs) or "Fewer than four 'X is ...' definitions found; nothing made.")
+    elif args.action == "map":
+        topic = args.topic or Path(args.arg).stem.lower()
+        print(f"wrote {write_map(home, topic, read(args.arg))}")
+    elif args.action == "coverage":
+        print(coverage_text(home, (args.arg or "").lower()))
+    elif args.action == "blind":
+        lines = [l for l in read(args.arg).splitlines() if l.strip() and not l.startswith("#")]
+        sheet, key = blind(lines, seed=args.seed)
+        base = Path(args.arg)
+        base.with_suffix(".blind.txt").write_text(sheet, encoding="utf-8")
+        base.with_suffix(".key.json").write_text(json.dumps(key), encoding="utf-8")
+        print(f"wrote {base.with_suffix('.blind.txt')} (give this to a second reader) and {base.with_suffix('.key.json')} (keep it)")
+    elif args.action == "compare":
+        res = compare(json.loads(read(args.arg)), read(args.answers))
+        print(f"agree {len(res['agree'])}, disagree {len(res['disagree'])}, missing {len(res['missing'])}")
+        for n, want, got in res["disagree"]:
+            print(f"- question {n}: first answer {want}, second reader {got}: check this one against the course material")
+        return 1 if res["disagree"] else 0
+    else:
+        notes = read(args.notes) if args.notes else None
+        res = file_candidates(home, args.arg, today, notes)
+        print(f"added {res['added']}, rejected {res['rejected']}")
+        for raw, why in res["reasons"]:
+            print(f"- {why}: {raw[:80]}")
+        return 0 if res["added"] or not res["rejected"] else 1
+    return 0
