@@ -227,6 +227,7 @@ def test_evidence_audit_rejects_a_citation_that_does_not_support_the_answer(home
     audit = study.evidence_audit(home)
     assert audit["status"] == "blocked"
     assert audit["unsupported_answers"] == [bank["questions"][0]["id"]]
+    assert audit["verified_questions"] == 0
     assert any("not supported" in problem for problem in audit["problems"])
     with pytest.raises(ValueError, match="not supported"):
         studyevidence.assert_question(home, bank["questions"][0])
