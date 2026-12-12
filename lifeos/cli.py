@@ -9,7 +9,7 @@ import sys
 
 from . import __version__
 from . import commandsdoc, dashdata, egress, nextup, ratewalk, selfcheck, sunday, taskclose, waiting
-from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
+from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, focus, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
 from .delegate import run_delegate
 from .notes import post_notes, pre_notes
 from .ask import ADAPTERS, MINIMAL, PROVIDERS, AskError, Blocked, ToolMissing, provider_status, run_ask, run_review
@@ -202,6 +202,14 @@ def cmd_calibration(args):
     rep = calibrate.report(find_home(args.home))
     print(json.dumps(rep, indent=2) if args.json else calibrate.render(rep))
     return 0
+
+
+def cmd_focus(args):
+    home, today = find_home(args.home), dt.date.today()
+    if args.json:
+        print(json.dumps(focus.ranked(home, today), indent=2, default=str))
+    else:
+        print(focus.text(home, today))
 
 
 def cmd_mistakes(args):
@@ -950,6 +958,9 @@ def build_parser():
     dx_p.add_argument("--out", required=True, help="folder to write the five JSON files to (they are private)")
     dx_p.set_defaults(func=cmd_dash_export)
 
+    foc_p = sub.add_parser("focus", help="which course to practise next: ranks topics by exam date, weak spots and days since last practice")
+    foc_p.add_argument("--json", action="store_true")
+    foc_p.set_defaults(func=cmd_focus)
     mis_p = sub.add_parser("mistakes", help="quiz yourself on the verified questions you missed most")
     mis_p.add_argument("--count", type=int, default=5)
     mis_p.add_argument("--json", action="store_true")
