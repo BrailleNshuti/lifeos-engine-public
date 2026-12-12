@@ -4,7 +4,7 @@ import shutil
 
 import pytest
 
-from lifeos import study
+from lifeos import study, studyevidence
 from lifeos.cli import main
 
 
@@ -166,3 +166,67 @@ def test_submit_answer_records_missing_concepts_without_exporting_response(home)
     assert "It only sends" in raw
     snapshot_text = json.dumps(study.study_snapshot(home))
     assert "It only sends" not in snapshot_text
+
+
+def test_evidence_audit_detects_stale_sources_and_tracks_verified_concepts(home):
+    source = seed_source(home)
+    curriculum_dir = home / "learning" / "curricula"
+    curriculum_dir.mkdir(parents=True, exist_ok=True)
+    (curriculum_dir / "python.json").write_text(json.dumps({
+        "schema_version": 1, "id": "python", "title": "Python",
+        "steps": [{"id": "py-01", "title": "Python basics",
+                   "source_path": source.relative_to(home).as_posix(),
+                   "outcomes": ["Explain functions and exceptions"]}],
+    }), encoding="utf-8")
+    bank_path = study.write_question_bank(home, source.relative_to(home).as_posix())
+    bank = json.loads(bank_path.read_text(encoding="utf-8"))
+    function_question = next(q for q in bank["questions"] if "Functions" in q["prompt"])
+    assert function_question["tags"] == ["functions"]
+    study.set_question_trust(home, bank_path.relative_to(home).as_posix(), function_question["id"], "verified")
+    legacy = json.loads(bank_path.read_text(encoding="utf-8"))
+    next(q for q in legacy["questions"] if q["id"] == function_question["id"])["tags"] = []
+    bank_path.write_text(json.dumps(legacy), encoding="utf-8")  # old banks had no concept tags
+
+    audit = study.evidence_audit(home)
+    assert audit["status"] == "ready"
+    assert audit["verified_questions"] == 1
+    course = audit["curricula"][0]
+    assert course["concept_count"] == 2
+    assert course["verified_concepts"] == 1
+    assert course["missing_concepts"] == ["exceptions"]
+
+    source.write_text(source.read_text(encoding="utf-8") + "\nchanged\n", encoding="utf-8")
+    stale = study.evidence_audit(home)
+    assert stale["status"] == "blocked"
+    assert stale["stale_banks"] == [bank_path.relative_to(home).as_posix()]
+    assert stale["ready_for_exam"] is False
+    with pytest.raises(study.StudyError, match="Source changed"):
+        study.get_question_answer(home, function_question["id"])
+    with pytest.raises(study.StudyError, match="evidence audit"):
+        study.compose_exam(home, title="Blocked exam", count=1)
+
+
+def test_evidence_audit_rejects_a_citation_that_does_not_support_the_answer(home):
+    source = seed_source(home)
+    bank_path = study.write_question_bank(home, source.relative_to(home).as_posix())
+    bank = json.loads(bank_path.read_text(encoding="utf-8"))
+    bank["questions"][0]["answer"] = "A fabricated answer absent from the source."
+    bank["questions"][0]["trust"] = "verified"
+    bank_path.write_text(json.dumps(bank), encoding="utf-8")
+
+    audit = study.evidence_audit(home)
+    assert audit["status"] == "blocked"
+    assert audit["unsupported_answers"] == [bank["questions"][0]["id"]]
+    assert any("not supported" in problem for problem in audit["problems"])
+    with pytest.raises(ValueError, match="not supported"):
+        studyevidence.assert_question(home, bank["questions"][0])
+
+
+def test_study_audit_cli_returns_nonzero_only_when_evidence_is_broken(home, capsys):
+    source = seed_source(home)
+    study.write_question_bank(home, source.relative_to(home).as_posix())
+    assert main(["--home", str(home), "study", "audit"]) == 0
+    assert "evidence audit: ready" in capsys.readouterr().out
+    source.write_text(source.read_text(encoding="utf-8") + "\nchanged\n", encoding="utf-8")
+    assert main(["--home", str(home), "study", "audit"]) == 1
+    assert "stale bank" in capsys.readouterr().out

@@ -13,6 +13,15 @@ def test_graph_lists_every_module_with_a_depth():
     assert "ask" in g["delegate"]["imports"] and "cli" not in {i for v in g.values() for i in v["imports"]}
 
 
+def test_cached_graph_results_cannot_be_mutated_by_a_caller():
+    first = arch.graph()
+    first["verify"]["depth"] = 999
+    first["delegate"]["imports"].append("made-up")
+    second = arch.graph()
+    assert second["verify"]["depth"] == 0
+    assert "made-up" not in second["delegate"]["imports"]
+
+
 def test_depth_is_one_more_than_the_deepest_import():
     for name, v in arch.graph().items():
         assert v["depth"] == (1 + max(arch.graph()[i]["depth"] for i in v["imports"]) if v["imports"] else 0), name
