@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- `lifeos forge style FILE`: learns the university's exam style (task formats and points, command verbs, marking rule, minutes per point) from a real paper into life/exam-style.json, counts only; mock exams in every course then use it and report points.
+
 - `lifeos forge facts|skills`; mock exams now take free-entry answers first (options in a separate file), tag each miss to its error rule automatically, and feed a half-life memory per question skill that makes due skills come up more often.
 
 - `lifeos forge gen|mock|miss|forecast` (`lifeos/genq.py`, `lifeos/brain.py`): hard exam-style questions made without a model from seeded generators with computed answers and error-model distractors; timed mock exams with confidence and a Brier score; miss causes; an honest grade forecast from mock exams only. The forge answer check keeps a minus sign (-6 is not 6).
