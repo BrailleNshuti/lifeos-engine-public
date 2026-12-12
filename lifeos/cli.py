@@ -1184,6 +1184,7 @@ def build_parser():
     std_ref = std_sub.add_parser("refresh", help="create missing grounded banks for curriculum sources")
     std_ref.add_argument("--curriculum", help="optional curriculum id")
     std_sub.add_parser("gaps", help="show sanitized weak concepts and their remediation sources")
+    std_sub.add_parser("audit", help="verify source hashes, citation support and curriculum concept coverage")
     std_ver = std_sub.add_parser("verify", help="record human trust state for one grounded question")
     std_ver.add_argument("bank")
     std_ver.add_argument("question")
