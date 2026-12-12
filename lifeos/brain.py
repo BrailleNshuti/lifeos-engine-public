@@ -127,7 +127,7 @@ def mock(args, home, today):
     base.parent.mkdir(parents=True, exist_ok=True)
     total = sum(q.get("points", 0) for q in qs)
     minutes = examstyle.minutes(style, total) if style else max(5, round(len(qs) * 90 / 45))
-    extra = (f"Maximum: {total} points. " + " ".join(examstyle.rules(style)) + "\n") if style else ""
+    extra = (f"Maximum: {total} points. " + " ".join(examstyle.rules(style, topic)) + "\n") if style else ""
     head = (f"# Mock exam: {topic} · {today.isoformat()}\nTime: {minutes} minutes, no AI, no feedback until you finish.\n{extra}"
             "Round 1: write your own answer first, as `3: 3.46 m @2` (question, answer, @confidence 1 unsure, 2 fairly, 3 certain). "
             "Round 2 (only for what you could not solve): the options are in the .options.md file; answer as `3 B 2`.\n\n")

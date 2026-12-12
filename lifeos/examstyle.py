@@ -97,7 +97,10 @@ def minutes(profile, total_points):
     return round(total_points * (profile.get("minutes_per_point") or 1.0))
 
 
-def rules(profile):
+PHYSICAL = {"robotics", "cloud"}
+
+
+def rules(profile, topic=""):
     """The instruction lines for a mock sheet, taken from the learned paper."""
     out = []
     c = profile.get("conventions", {})
@@ -105,9 +108,9 @@ def rules(profile):
         out.append("Aids: a scientific calculator and your formula sheet.")
     if profile.get("wrong_is_zero"):
         out.append("A wrong, missing or multiple answer earns 0 points.")
-    if c.get("units"):
+    if c.get("units") and topic in PHYSICAL:
         out.append("Show your steps and give units.")
-    if c.get("decimals"):
+    if c.get("decimals") and topic == "robotics":
         out.append(f"Round to {c['decimals']} decimal places unless told otherwise.")
     return out
 
