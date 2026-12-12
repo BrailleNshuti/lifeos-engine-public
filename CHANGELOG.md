@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- `lifeos forge file` now refuses new questions while `lifeos study audit` is blocked, so there is one trust pipeline.
+
 - New: `lifeos study audit` makes the source-grounded Study pipeline the truth gate. It detects changed/missing sources, invalid line citations and answers unsupported by their cited span; verified question tags measure curriculum concept coverage, and the Cockpit blocks exam readiness when evidence integrity fails. Licensed originals remain in the private LifeOS home, never this public engine repository. `lifeos/study.py`, `tests/test_study.py`, `tests/test_cockpit_evidence.py`.
 - Fix: source citations now account for blank lines after YAML front matter, and atomic sibling temp names stay short enough for long Windows sandbox paths.
 - New: forge trust. `lifeos forge map` and `coverage` keep a concept list per course (`life/courses/<topic>.md`) and show which concepts have no questions or keep going wrong; `blind` and `compare` give each batch a second blind reader; `file --notes` rejects answers the notes do not contain. Telegram: `/exams` (days left) and `/coverage <topic>`. Cockpit: an Exam radar list in the Today view from `life/exams.md`. `lifeos/forge.py`, `tests/test_forge.py`, `tests/test_cockpit_radar.py`.
