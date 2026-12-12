@@ -6,6 +6,8 @@
 `lifeos forge forecast`       a grade range per exam from mock exams only; hidden until there are three, because quiz answers measure recognition
 `lifeos forge facts FILE`     conceptual questions from your own fact table (`group | member; member`), `add` files them
 `lifeos forge style FILE`    learn how your university words and marks its exams from a paper (text or pdf); mocks then follow that style in every course
+`lifeos forge sql [SHEET ANSWERS]`  SQL tasks on a fresh database; your SQL is run and given step marks
+`lifeos forge write RUBRIC [ANSWERS]` written tasks marked against your own concept rubric (keyword check)
 `lifeos forge skills`         which question skills are due for practice (half-life memory per skill, fed by mock exams)"""
 import datetime as dt
 import json
@@ -15,9 +17,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import examstyle, focus, forge, genq
+from . import examstyle, focus, forge, genq, sqldrill, writing
 
-ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills", "style")
+ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills", "style", "sql", "write")
 CAUSES = {"concept": "you did not know the idea: re-read the source, then write it in your own words",
           "misread": "you misread the question: underline the unknown and the units before you start",
           "slip": "the method was right, the arithmetic or sign was not: redo it with the units written at each step",
@@ -218,6 +220,33 @@ def style(args, home, today):
     return 0
 
 
+def sql(args, home, today):
+    if args.arg and args.answers:
+        lines, earned, total = sqldrill.mark_sheet(args.arg, args.answers)
+        print("\n".join(lines))
+        print(f"SQL: {earned:g} of {total} points.")
+        return 0
+    mpp = examstyle.load(home).get("minutes_per_point") or 1.0
+    sheet, tasks = sqldrill.write_sheet(home, args.count, args.seed, today.isoformat(), mpp)
+    print(f"wrote {sheet} ({len(tasks)} tasks, {sum(t['points'] for t in tasks)} points). Answer as `1: SELECT ...` and mark: lifeos forge sql {sheet} <answers file>")
+    return 0
+
+
+def write(args, home, today):
+    if not args.arg:
+        print("Give a rubric file: lifeos forge write <rubric> [answers]")
+        return 1
+    if not args.answers:
+        print(writing.sheet(args.arg))
+        return 0
+    lines, earned, total, gaps = writing.mark_file(args.arg, args.answers)
+    for topic, concept in gaps:
+        _append(home, "misses.jsonl", {"date": today.isoformat(), "topic": topic, "cause": "concept", "rule": f"missing:{concept}"})
+    print("\n".join(lines))
+    print(f"Written: {earned:g} of {total:g} points (keyword check; compare with the master solution).")
+    return 0
+
+
 def skills(home, today):
     rec = skill_state(home, today)
     if not rec:
@@ -296,6 +325,10 @@ def run(args, home, today):
         return facts(args, home, today)
     if args.action == "skills":
         return skills(home, today)
+    if args.action == "sql":
+        return sql(args, home, today)
+    if args.action == "write":
+        return write(args, home, today)
     if args.action == "style":
         return style(args, home, today)
     return forecast(home, today)
