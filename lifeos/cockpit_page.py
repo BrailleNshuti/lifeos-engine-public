@@ -827,6 +827,7 @@ function render(){
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();
   else if(state.tab === 'drill') el.innerHTML = renderDrill();
   else if(state.tab === 'radar') el.innerHTML = renderRadar();
+  else if(state.tab === 'mock') el.innerHTML = renderMock();
   else if(state.tab === 'exam') el.innerHTML = renderExam();
   else if(state.tab === 'mastery' || state.tab === 'career') el.innerHTML = renderCareer();
   else if(state.tab === 'build') el.innerHTML = renderProjectChamber();

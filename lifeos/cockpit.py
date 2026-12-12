@@ -21,10 +21,11 @@ from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
-from . import drill, focus, heat, quizbank, radar, scorecard, study, syllabus
+from . import drill, examstyle, focus, fullexam, heat, quizbank, radar, scorecard, study, syllabus
 from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
+from .mockui import MOCK_JS, NAV_BUTTON as MOCK_NAV
 from .liveui import LIVE_JS
 from .navui import NAV_CSS, NAV_HTML, NAV_JS
 from .livever import versions
@@ -438,8 +439,8 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
             .replace("__LIFEOS_NAV_HTML__", NAV_HTML)
             .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
             .replace("__LIFEOS_RADAR_NAV__", RADAR_NAV)
-            .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + RADAR_JS + LIFE_JS + BUILD_JS + NAV_JS)
+            .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV + MOCK_NAV)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + BUILD_JS + NAV_JS)
             .replace("__LIFEOS_LIVE_JS__", LIVE_JS)
             .replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
@@ -606,7 +607,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = -1
-            max_length = 262_144 if parsed.path in ("/api/study/note", "/api/drill/grade") else 16_384
+            max_length = 262_144 if parsed.path in ("/api/study/note", "/api/drill/grade", "/api/exam/mark") else 16_384
             if length < 0 or length > max_length:
                 self._send_json(413, {"error": "Request too large."})
                 return
@@ -702,6 +703,27 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     ok, note = drill.retry(home, body.get("kind", ""), body.get("subject", ""), body.get("seed", 0),
                                            str(body.get("qid", ""))[:8], str(body.get("answer", ""))[:4000], weak=body.get("weak") or [])
                     self._send_json(200, {"ok": ok, "note": note})
+                    return
+                if parsed.path == "/api/exam/topics":
+                    self._send_json(200, {"topics": fullexam.topics(home)})
+                    return
+                if parsed.path == "/api/exam/new":
+                    topic = str(body.get("topic", "")).lower()
+                    if topic not in fullexam.topics(home):
+                        raise ValueError("Unknown topic.")
+                    seed = secrets.randbelow(900_000) + 1
+                    style = examstyle.load(home)
+                    name = f"exam-{topic}-{clock.today().isoformat()}-s{seed}"
+                    fullexam.build(home, topic, seed, clock.today().isoformat(), style, name=name)
+                    self._send_json(200, fullexam.public(home, name, style))
+                    return
+                if parsed.path == "/api/exam/mark":
+                    if self._tailnet():
+                        self._send_json(403, {"error": "SQL marking runs only on the laptop itself."})
+                        return
+                    answers = body.get("answers") or {}
+                    text = "\n".join(f"{int(k)}: {str(v)[:4000]}" for k, v in list(answers.items())[:60])
+                    self._send_json(200, fullexam.finish(home, fullexam.sheet_path(home, str(body.get("id", ""))), text, clock.today()))
                     return
                 if parsed.path == "/api/study/exam":
                     result = study.compose_exam(

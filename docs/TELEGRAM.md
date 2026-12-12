@@ -33,4 +33,9 @@ Buttons: the Worker forwards a tap on A to D as `/pick N` (only from your chat i
 The data repo workflow must accept both event types (`telegram-update` for your messages, `telegram-tick` for the timer) and run `reply` only for the first; the shipped `telegram-hourly.yml` does.
 
 Limits: GitHub keeps one waiting run per workflow, so a burst of three or more messages inside the same 30 seconds can lose one. Every message uses about a minute of free Actions time. The Worker rejects anything without the secret header and anything not from your chat id.
+
 Custom questions from the hourly bank are labelled **Course evidence unverified**. The local Study audit checks the separate source-backed question banks.
+
+
+## Rounds, Hint and Skip
+Each hour from 07:00 to 21:00 starts a round of five multiple-choice questions: tap an answer and the next question arrives in the same message with the feedback, a progress bar and your streak. The 07:00 round is one SQL task and the 21:00 round one written task when `plan/rubrics/*.md` exists; otherwise they are normal rounds. Buttons: A to D, Hint (rules out one wrong option) and Skip. Commands: /round (start now), /streak, /hint, /skip. Redeploy `integrations/telegram-worker.js` once so the Hint and Skip buttons are forwarded (a plain redeploy, no new webhook).
