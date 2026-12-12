@@ -75,3 +75,9 @@ def test_mock_uses_the_learned_style_in_every_course(tmp_path):
         assert brain.run(a, home, DAY) == 0
         sheet = (home / "reviews" / f"mock-{topic}-2026-12-12.md").read_text(encoding="utf-8")
         assert "points)" in sheet and "wrong, missing or multiple" in sheet and "Maximum:" in sheet
+
+
+def test_units_and_rounding_rules_only_for_physical_topics():
+    p = examstyle.learn(SAMPLE, {})
+    assert any("decimal" in r for r in examstyle.rules(p, "robotics"))
+    assert not any("decimal" in r or "units" in r for r in examstyle.rules(p, "database"))
