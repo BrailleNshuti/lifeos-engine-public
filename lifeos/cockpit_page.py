@@ -195,8 +195,11 @@ function renderLearning(){
   const mins = String(Math.floor(state.timerSec/60)).padStart(2,'0');
   const secs = String(state.timerSec%60).padStart(2,'0');
   const verified = (s.trust_counts.verified || 0) + (s.trust_counts.trusted || 0);
+  const audit = s.evidence_audit || {status:'ready',curricula:[],problems:[]};
+  const conceptTotal = (audit.curricula || []).reduce((n,c)=>n+(c.concept_count||0),0);
+  const conceptVerified = (audit.curricula || []).reduce((n,c)=>n+(c.verified_concepts||0),0);
   const streak = s.streak || {current:0,longest:0,active_days_7:0,nudge:'Complete one recall today.'};
-  const weather = verified >= 10 && s.due_count <= 8 ? 'Clear for a timed mock' : verified ? 'Building — verify more coverage' : 'No trusted questions yet';
+  const weather = verified ? 'Verified questions available for practice' : 'No verified questions available';
   return `
     <section class="hero">
       <div class="eyebrow">Study Atelier · Capture → Learn → Recall → Exam → Reflect</div>
@@ -233,6 +236,8 @@ function renderLearning(){
         <span class="eyebrow">Evidence margin</span>
         <div class="margin-note"><b>Exam weather</b>${esc(weather)}</div>
         <div class="margin-note"><b>Question trust</b>${verified} verified · ${s.trust_counts.grounded || 0} waiting for review</div>
+        <div class="margin-note"><b>Source integrity</b>${audit.status === 'blocked' ? `${(audit.problems||[]).length} evidence problem${(audit.problems||[]).length===1?'':'s'} · affected questions excluded` : 'Hashes and cited spans pass'}</div>
+        <div class="margin-note"><b>Concept coverage</b>${conceptTotal ? `${conceptVerified} of ${conceptTotal} source concepts verified` : 'Add a curriculum to measure the whole course'}</div>
         <div class="margin-note"><b>Learning rhythm</b>${l.study_hours} h study · ${l.german_hours} h language this week</div>
         <div class="margin-note"><b>Proof shelf</b>${l.mastery_pct}% re-proved after the reset</div>
         <div class="margin-note"><b>Study streak</b>${streak.current} day${streak.current===1?'':'s'} · best ${streak.longest}</div>
