@@ -104,6 +104,8 @@ def _focus_topic(home, today):
 def _question_message(question):
     """The text of a question, and its A-D buttons when it has three written wrong options."""
     text = f"Question ({question['topic']}): {question['question']}"
+    if str(question.get("qid", "")).startswith("h"):
+        text += "\nCourse evidence unverified. Check the answer against your notes."
     opts = choices.options(question)
     if not opts:
         return text, None

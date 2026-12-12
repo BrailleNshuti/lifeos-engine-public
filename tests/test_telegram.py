@@ -258,3 +258,9 @@ def test_a_long_generated_question_reaches_the_phone_in_full(tmp_path):
     (tmp_path / "life" / "hourly.md").write_text(f"- database | {q} | 9 | why | 8; 7; 6\n", encoding="utf-8")
     from lifeos.quizbank import load_bank
     assert [x for x in load_bank(tmp_path) if x["topic"] == "database"][0]["question"].endswith("return?")
+def test_custom_question_discloses_its_evidence_status():
+    message, _ = telegram._question_message({
+        "qid": "h3", "topic": "alpha", "question": "Recall an idea.",
+        "answers": ["example"], "wrong": [],
+    })
+    assert "Course evidence unverified" in message
