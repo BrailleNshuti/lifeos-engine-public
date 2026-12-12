@@ -412,7 +412,7 @@ function renderStudy(){
   const solo = state.soloSource ? sources.find(source=>source.path===state.soloSource) : null;
   const selected = solo || ((candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path)) ? candidate : sources.find(source=>source.path===curriculum?.steps?.[0]?.source_path) || sources[0]);
   const bank = selected ? (s.banks||[]).find(b=>b.source && b.source.path===selected.path) : null;
-  const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${(step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
+  const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" ${step.status === 'blocked' ? 'disabled' : ''} onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${step.status === 'blocked' ? 'Source unavailable · restore the course note' : (step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
   return `
     <section class="hero">
       <div class="eyebrow">Learning Journey · lesson → attempt → feedback → gap repair → exam</div>

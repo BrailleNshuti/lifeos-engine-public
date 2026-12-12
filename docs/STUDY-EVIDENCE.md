@@ -33,3 +33,5 @@ It does not prove that the original lecturer material is correct, that concept h
 - **Trusted:** verified material with clean practice history.
 
 Changing a source invalidates the old bank. Refresh creates a bank for the current source version. Verify its questions before using them. The old bank remains available for audit history.
+
+If a curriculum source is unavailable, the Cockpit shows the affected step as blocked. Refresh skips that step and reports it under `missing_sources`. Explicitly listed concepts remain in the coverage totals.
