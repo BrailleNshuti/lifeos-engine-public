@@ -8,6 +8,8 @@
 `lifeos forge style FILE`    learn how your university words and marks its exams from a paper (text or pdf); mocks then follow that style in every course
 `lifeos forge sql [SHEET ANSWERS]`  SQL tasks on a fresh database; your SQL is run and given step marks
 `lifeos forge write RUBRIC [ANSWERS]` written tasks marked against your own concept rubric (keyword check)
+`lifeos forge exam TOPIC [SHEET ANSWERS]`  a full paper in the real exam's shape (multiple choice + SQL + written, 90 points) and its mark
+`lifeos forge rules`          which wrong-answer rules nobody ever picks (retired after 20 sightings)
 `lifeos forge skills`         which question skills are due for practice (half-life memory per skill, fed by mock exams)"""
 import datetime as dt
 import json
@@ -17,9 +19,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import examstyle, focus, forge, genq, sqldrill, writing
+from . import examstyle, focus, forge, fullexam, genq, sqldrill, writing
 
-ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills", "style", "sql", "write")
+ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills", "style", "sql", "write", "exam", "rules")
 CAUSES = {"concept": "you did not know the idea: re-read the source, then write it in your own words",
           "misread": "you misread the question: underline the unknown and the units before you start",
           "slip": "the method was right, the arithmetic or sign was not: redo it with the units written at each step",
@@ -63,12 +65,41 @@ def skill_state(home, today):
     return out
 
 
+def target_level(home, topic, window=24):
+    """The level to serve next: one above the highest level you get right at least 75% of the time (levels with fewer than 3 recent tries count as passed)."""
+    runs = [r for r in _read(Path(home) / "logs" / "skillruns.jsonl") if r["skill"].startswith(topic + ":")][-window:]
+    names = {f"{topic}:{g.__name__}": genq.level(g.__name__) for g in genq.GENERATORS.get(topic, ())}
+    target = 1
+    for lvl in (1, 2, 3):
+        rs = [r["ok"] for r in runs if names.get(r["skill"]) == lvl]
+        if len(rs) >= 3 and sum(rs) / len(rs) < 0.75:
+            return lvl
+        target = min(3, lvl + 1) if lvl < 3 else 3
+    return target
+
+
+def rule_stats(home):
+    """{rule: (times shown, times picked)} from your marked mocks."""
+    out = {}
+    for r in _read(Path(home) / "logs" / "rulepicks.jsonl"):
+        s, p = out.get(r["rule"], (0, 0))
+        out[r["rule"]] = (s + 1, p + (1 if r["picked"] else 0))
+    return out
+
+
+def retired(home, min_shown=20):
+    return {rule for rule, (shown, picked) in rule_stats(home).items() if shown >= min_shown and picked == 0}
+
+
 def generate(topic, count, seed, home=None, today=None):
     """Up to `count` distinct computed questions; skills that are due (low recall) or unseen come up more often."""
     recall = skill_state(home, today) if home and today else {}
     n = len(genq.GENERATORS.get(topic, ()))
     names = [f"{topic}:{g.__name__}" for g in genq.GENERATORS.get(topic, ())]
-    weights = [1 + 3 * (1 - recall.get(name, 0.5)) for name in names]
+    target = target_level(home, topic) if home else 3
+    fit = {t: (2.0 if t == target else 1.0 if t < target else 0.25) for t in (1, 2, 3)}
+    weights = [(1 + 3 * (1 - recall.get(name, 0.5))) * fit[genq.level(g.__name__)] for name, g in zip(names, genq.GENERATORS.get(topic, ()))]
+    genq.RETIRED = retired(home) if home else set()
     rng = random.Random(f"{topic}:{seed}:pick")
     out, seen, tries = [], set(), 0
     while n and len(out) < count and tries < count * 8:
@@ -170,6 +201,10 @@ def mark(args, home, today):
     for n in info["key"]:
         i = int(n) - 1
         _append(home, "skillruns.jsonl", {"date": today.isoformat(), "skill": info["skills"][i], "ok": bool(ok.get(n))})
+        if n in said:
+            for opt, rule in info["tags"][i].items():
+                if rule != "near-miss":
+                    _append(home, "rulepicks.jsonl", {"date": today.isoformat(), "rule": rule, "picked": opt == said[n] or same_answer(said[n], opt) and n in free})
         if ok.get(n):
             continue
         sure = " (you were certain: an illusion of knowing)" if conf.get(n, 0) >= 0.9 else ""
@@ -247,11 +282,49 @@ def write(args, home, today):
     return 0
 
 
+def exam(args, home, today):
+    style = examstyle.load(home)
+    if args.answers and args.arg and Path(args.arg).suffix == ".md":
+        lines, parts, picks, runs, gaps, topic = fullexam.mark(args.arg, args.answers)
+        for rule, picked in picks:
+            _append(home, "rulepicks.jsonl", {"date": today.isoformat(), "rule": rule, "picked": picked})
+        for skill, ok in runs:
+            _append(home, "skillruns.jsonl", {"date": today.isoformat(), "skill": skill, "ok": ok})
+        for t, concept in gaps:
+            _append(home, "misses.jsonl", {"date": today.isoformat(), "topic": t, "cause": "concept", "rule": f"missing:{concept}"})
+        got, top = sum(v[0] for v in parts.values()), sum(v[1] for v in parts.values())
+        pct = 100 * got / top if top else 0
+        _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True})
+        print("\n".join(lines))
+        print("; ".join(f"{k}: {v[0]:g}/{v[1]:g}" for k, v in parts.items()))
+        print(f"{topic}: {got:g} of {top:g} points ({int(pct)}%), grade about {grade_for(pct)} on the mock scale. Written parts are keyword-marked: read the master solution for depth.")
+        return 0
+    topic = (args.arg or args.topic or "database").lower()
+    sheet, total = fullexam.build(home, topic, args.seed, today.isoformat(), style)
+    print(f"wrote {sheet} ({total:g} points). Mark it: lifeos forge exam {sheet} <answers file>")
+    return 0
+
+
+def rules(home):
+    stats = rule_stats(home)
+    gone = retired(home)
+    if not stats:
+        print("No rule sightings yet: mark a mock first.")
+        return 0
+    for rule, (shown, picked) in sorted(stats.items(), key=lambda kv: kv[1][1] / max(kv[1][0], 1)):
+        flag = "RETIRED" if rule in gone else "ok     "
+        print(f"{flag} {rule}: picked {picked} of {shown} times")
+    print(f"Retired rules ({len(gone)}) are replaced by near misses. A rule is retired after 20 sightings with no pick.")
+    return 0
+
+
 def skills(home, today):
     rec = skill_state(home, today)
     if not rec:
         print("No skill history yet: mark a mock exam first (`lifeos forge mock`).")
         return 0
+    for t in sorted({k.split(":")[0] for k in rec if k.split(":")[0] in genq.GENERATORS}):
+        print(f"level {target_level(home, t)} next for {t}")
     for skill, r in sorted(rec.items(), key=lambda kv: kv[1]):
         print(f"{'DUE ' if r < DUE else 'ok  '}{skill}  recall {int(r * 100)}%")
     return 0
@@ -325,6 +398,10 @@ def run(args, home, today):
         return facts(args, home, today)
     if args.action == "skills":
         return skills(home, today)
+    if args.action == "exam":
+        return exam(args, home, today)
+    if args.action == "rules":
+        return rules(home)
     if args.action == "sql":
         return sql(args, home, today)
     if args.action == "write":
