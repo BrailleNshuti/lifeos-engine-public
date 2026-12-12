@@ -124,3 +124,21 @@ def test_forecast_stays_hidden_until_three_mocks_then_gives_a_range(tmp_path, ca
 
 def test_grade_table():
     assert brain.grade_for(96) == 1.0 and brain.grade_for(75) == 2.3 and brain.grade_for(49) == 5.0
+
+
+def test_sql_and_write_actions_run_end_to_end(tmp_path, capsys):
+    home = _home(tmp_path)
+    assert brain.run(_args("sql", count=3, seed=5), home, DAY) == 0
+    sheet = home / "reviews" / "sql-2026-12-12.md"
+    tasks = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
+    (tmp_path / "a.sql").write_text("\n".join(f"{i}: " + " ".join(t["ref"]) for i, t in enumerate(tasks, 1)), encoding="utf-8")
+    capsys.readouterr()
+    assert brain.run(_args("sql", arg=str(sheet), answers=str(tmp_path / "a.sql")), home, DAY) == 0
+    assert "points" in capsys.readouterr().out
+    rubric = tmp_path / "r.md"
+    rubric.write_text("database | 6 | Describe a RIGHT JOIN. | right table: right; all rows: all rows; null left: null\n", encoding="utf-8")
+    (tmp_path / "w.txt").write_text("1: Keeps all rows of the right table.", encoding="utf-8")
+    assert brain.run(_args("write", arg=str(rubric), answers=str(tmp_path / "w.txt")), home, DAY) == 0
+    assert "missing: null left" in capsys.readouterr().out
+    assert "missing:null left" in (home / "logs" / "misses.jsonl").read_text(encoding="utf-8")
+    assert brain.run(_args("write", arg=str(rubric)), home, DAY) == 0
