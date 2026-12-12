@@ -378,6 +378,53 @@ def cloud_cost(rng):
                   f"On demand = {n} x {hours} x {_n(rate)} = {_n(demand)}; reserved = {_n(res)}; the saving is the difference, not the reserved price.", [_n(res), _n(demand), _n(demand * reserved / (1 - reserved))], rng)
 
 
+# ---------------------------------------------------------------- software engineering
+
+def _run(code):
+    """Run one of our own tiny snippets and return what it printed (the truth comes from Python itself)."""
+    import contextlib
+    import io
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        exec(code, {"__builtins__": {"print": print, "range": range, "len": len, "list": list, "Exception": Exception, "ValueError": ValueError, "KeyError": KeyError, "dict": dict}})
+    return out.getvalue().strip().replace("\n", " ")
+
+
+def se_default(rng):
+    a, b, c = rng.sample(range(1, 9), 3)
+    code = f"def add(x, acc=[]):\n    acc.append(x)\n    return acc\nadd({a})\nadd({b})\nprint(add({c}))"
+    got = _run(code)
+    return _build("dsse", f"What does this print?\n{code}", got, "The default list is created once, when the function is defined, so every call without `acc` shares it.",
+                  [str([c]), str([a, b]), str([b, c])], rng)
+
+
+def se_closure(rng):
+    n = rng.choice((3, 4, 5))
+    code = f"fs = [lambda: i for i in range({n})]\nprint([f() for f in fs])"
+    got = _run(code)
+    return _build("dsse", f"What does this print?\n{code}", got, "Closures capture the variable, not its value at creation; by the time they run, i has its last value.",
+                  [str(list(range(n))), str([n] * n), str(list(range(1, n + 1)))], rng)
+
+
+def se_finally(rng):
+    fail = rng.choice(("inner", "none"))
+    code = ("def go():\n    try:\n        print('a')\n        " + ("raise ValueError()\n" if fail == "inner" else "pass\n") +
+            "    except ValueError:\n        print('b')\n        return 'r'\n    finally:\n        print('c')\n    print('d')\n    return 'e'\n"
+            "print(go())")
+    got = _run(code)
+    shown = got
+    return _build("dsse", f"What does this print (as one line, space separated)?\n{code}", shown,
+                  ("`finally` always runs, even when the except block returns; a return inside except skips the code after the try statement." if fail == "inner" else "With no exception the except block is skipped; finally still runs before the code after the try statement."),
+                  [shown.replace("c ", "").replace(" c", ""), " ".join(reversed(shown.split())), shown.replace("r", "e")], rng)
+
+
+def se_git(rng):
+    base, main, feat = rng.choice((2, 3, 5)), rng.choice((1, 2, 3)), rng.choice((2, 3, 4))
+    return _build("dsse", f"A repository has {base} commits on main when branch feature is created. Then main gets {main} new commit(s) and feature gets {feat} of its own. How many commits does `git log main..feature` list?",
+                  str(feat), "`A..B` lists commits reachable from B but not from A: only feature's own commits, not the shared history and not main's new ones.",
+                  [str(feat + base), str(main), str(feat + main)], rng)
+
+
 GENERATORS = {
     "robotics": [rob_forward, rob_inverse, rob_torque, rob_power, rob_tool, rob_dof, rob_velocity],
     "database": [db_join, db_group, db_count, db_key],
@@ -385,6 +432,7 @@ GENERATORS = {
     "nndl": [nn_neuron, nn_gradient, nn_softmax, nn_params],
     "computer-vision": [cv_conv, cv_params, cv_field, cv_patch],
     "cloud": [cloud_down, cloud_serial, cloud_cost],
+    "dsse": [se_default, se_closure, se_finally, se_git],
 }
 
 
@@ -408,5 +456,5 @@ def make(topic, seed, which=None):
 
 def line(q):
     """The hourly.md line for a question: `topic | question | answer | explanation | wrong; wrong; wrong`."""
-    clean = lambda s: str(s).replace("|", "/").replace(";", ",").replace("\n", " ")
+    clean = lambda s: str(s).replace("|", "/").replace(";", ",").replace("\n", " ⏎ ")
     return f"{q['topic']} | {clean(q['question'])} | {clean(q['answer'])} | {clean(q['explanation'])} | " + "; ".join(clean(w) for w in q["wrong"])
