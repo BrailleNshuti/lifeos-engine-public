@@ -114,7 +114,7 @@ function findOpen(){
 const GROUPS = [
   {id:'today', tabs:[['today','Today']]},
   {id:'plan', tabs:[['projects','Tasks']]},
-  {id:'learn', tabs:[['learning','Study desk'],['study','Sources'],['practice','Recall'],['drill','Practice lab'],['exam','Exams'],['mastery','Knowledge map']]},
+  {id:'learn', tabs:[['learning','Study desk'],['study','Sources'],['practice','Recall'],['drill','Practice lab'],['exam','Exams'],['mock','Mock exam'],['mastery','Knowledge map']]},
   {id:'life', tabs:[['life','Life']]},
   {id:'direction', tabs:[['build','Projects'],['radar','Radars']]},
   {id:'review', tabs:[['reflection','Weekly review'],['system','System health'],['communications','Replies']]}

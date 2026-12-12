@@ -88,8 +88,9 @@ def test_question_message_lists_options_and_sends_buttons(tmp_path, monkeypatch)
     telegram.tick(home, api, 42, at(10))
     text = api.sent[-1]
     assert "A) " in text and "D) " in text
-    assert [b[1] for b in api.buttons[-1]] == ["pick:1", "pick:2", "pick:3", "pick:4"]
-    assert [b[0] for b in api.buttons[-1]] == ["A", "B", "C", "D"]
+    assert [b[1] for b in api.buttons[-1][0]] == ["pick:1", "pick:2", "pick:3", "pick:4"]
+    assert [b[0] for b in api.buttons[-1][0]] == ["A", "B", "C", "D"]
+    assert [b[1] for b in api.buttons[-1][1]] == ["hint", "skip"]
 
 
 def test_question_without_wrong_options_sends_no_buttons(tmp_path, monkeypatch):
@@ -111,19 +112,20 @@ def _ask(tmp_path, monkeypatch):
 def test_tapping_the_right_option_is_graded_right(tmp_path, monkeypatch):
     home, api, opts = _ask(tmp_path, monkeypatch)
     telegram.reply(home, api, f"/pick {opts.index('order by') + 1}", at(10, 20))
-    assert api.sent[-1].startswith("Right.")
-    assert events(home)[-1]["ok"] is True and events(home)[-1]["answer"] == "order by"
+    assert "Right!" in api.sent[-1].splitlines()[0]
+    assert [e for e in events(home) if e["t"] == "answered"][-1]["ok"] is True and [e for e in events(home) if e["t"] == "answered"][-1]["answer"] == "order by"
 
 
 def test_tapping_a_wrong_option_shows_the_right_answer(tmp_path, monkeypatch):
     home, api, opts = _ask(tmp_path, monkeypatch)
     telegram.reply(home, api, f"/pick {opts.index('having') + 1}", at(10, 20))
-    assert api.sent[-1].startswith("Not quite. Correct answer: order by.")
-    assert events(home)[-1]["ok"] is False
+    assert "Not quite. Correct answer: order by." in api.sent[-1].splitlines()[0]
+    assert [e for e in events(home) if e["t"] == "answered"][-1]["ok"] is False
 
 
 def test_tapping_twice_does_not_grade_twice(tmp_path, monkeypatch):
     home, api, opts = _ask(tmp_path, monkeypatch)
+    telegram._add(home, {"t": "roundend", "at": "2026-12-01T10:06", "right": 0, "size": 5})  # a single question, not a round
     telegram.reply(home, api, "/pick 1", at(10, 20))
     telegram.reply(home, api, "/pick 2", at(10, 21))
     assert sum(e["t"] == "answered" for e in events(home)) == 1
@@ -133,7 +135,7 @@ def test_tapping_twice_does_not_grade_twice(tmp_path, monkeypatch):
 def test_typing_still_works_when_options_exist(tmp_path, monkeypatch):
     home, api, _ = _ask(tmp_path, monkeypatch)
     telegram.reply(home, api, "order by", at(10, 20))
-    assert api.sent[-1].startswith("Right.")
+    assert "Right!" in api.sent[-1].splitlines()[0]
 
 
 def test_a_pick_outside_the_options_is_refused(tmp_path, monkeypatch):
