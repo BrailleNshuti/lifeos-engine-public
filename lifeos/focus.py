@@ -92,11 +92,11 @@ def ranked(home, today, extra_topics=()):
     return sorted(out, key=lambda r: (-r["score"], r["topic"]))
 
 
-def pick_topic(home, today, extra_topics=(), seed=None):
-    """One topic chosen at random in proportion to its score; None when there is no exams.md."""
+def pick_topic(home, today, extra_topics=(), seed=None, only=None):
+    """One topic chosen at random in proportion to its score; None when there is no exams.md. `only` limits it to topics that have questions."""
     if not (Path(home) / "life" / "exams.md").is_file():
         return None
-    rows = ranked(home, today, extra_topics)
+    rows = [r for r in ranked(home, today, extra_topics) if only is None or r["topic"] in only]
     if not rows:
         return None
     rng = random.Random(seed) if seed is not None else random.SystemRandom()
