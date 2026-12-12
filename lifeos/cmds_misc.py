@@ -45,6 +45,17 @@ def cmd_study(args):
     if args.study_action == "gaps":
         print(json.dumps(study.study_snapshot(home).get("gaps", []), ensure_ascii=False, indent=2))
         return 0
+    if args.study_action == "audit":
+        result = study.evidence_audit(home)
+        print(f"evidence audit: {result['status']}")
+        print(f"{result['source_count']} sources · {result['question_count']} questions · "
+              f"{result['verified_questions']} verified")
+        for problem in result["problems"]:
+            print(f"- {problem}")
+        for curriculum in result["curricula"]:
+            print(f"- {curriculum['title']}: {curriculum['verified_concepts']} of "
+                  f"{curriculum['concept_count']} concepts verified")
+        return 1 if result["status"] == "blocked" else 0
     if args.study_action == "verify":
         result = study.set_question_trust(home, args.bank, args.question, args.trust)
         print(json.dumps(result))

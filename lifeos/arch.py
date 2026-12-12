@@ -5,6 +5,7 @@ otherwise 1 + the deepest module it imports) and draws the graph as Mermaid. `do
 `lifeos arch --write`; a test fails when the checked-in file no longer matches the code, so the picture cannot go stale.
 """
 import ast
+from functools import lru_cache
 from pathlib import Path
 
 PKG = Path(__file__).resolve().parent
@@ -21,7 +22,8 @@ def _imports(tree, names):
     return sorted(n for n in found if n in names)
 
 
-def graph():
+@lru_cache(maxsize=2)
+def _cached_graph(signature):
     trees = {p.stem: ast.parse(p.read_text(encoding="utf-8")) for p in sorted(PKG.glob("*.py")) if p.stem not in ("__init__", "__main__")}  # __main__ is the entry point, not a layer
     names = set(trees)
     imports = {n: [i for i in _imports(t, names) if i != n] for n, t in trees.items()}
@@ -35,7 +37,15 @@ def graph():
         depth[n] = 1 + max(of(i, stack + (n,)) for i in imports[n]) if imports[n] else 0
         return depth[n]
 
-    return {n: {"depth": of(n), "imports": imports[n]} for n in sorted(names)}
+    return {n: {"depth": of(n), "imports": tuple(imports[n])} for n in sorted(names)}
+
+
+def graph():
+    """Return an independent graph, reusing parsing only while module signatures are unchanged."""
+    paths = [p for p in sorted(PKG.glob("*.py")) if p.stem not in ("__init__", "__main__")]
+    signature = tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in paths)
+    cached = _cached_graph(signature)
+    return {name: {"depth": row["depth"], "imports": list(row["imports"])} for name, row in cached.items()}
 
 
 def mermaid(g):
