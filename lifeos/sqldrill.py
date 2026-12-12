@@ -222,7 +222,7 @@ def mark_one(t, sql):
         err = _why_error(e)
     except Exception as e:  # noqa: BLE001  (user SQL can fail in many ways)
         err = _why_error(e)
-    con.set_authorizer(None)
+    con.set_authorizer(lambda *a: sqlite3.SQLITE_OK)
     con.set_progress_handler(None, 0)
     P = t["points"]
     if t["kind"] == "rows":
