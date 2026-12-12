@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import choices, daily, focus
+from . import choices, daily, focus, forge
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -240,13 +240,21 @@ def tick(home, api, chat_id, now):
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
 
 
-HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /weak (what to repeat), "
+HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
         "/notes (saved today), /plan, /summary. Answer the open question by tapping A to D or in a few words, or type a short note. "
         "Voice notes are not read yet: please type.")
 
 
 def _answers(home):
     return [e for e in read_events(home) if e["t"] == "answered"]
+
+
+def _exams_text(home, today):
+    rows = focus.read_exams(home, today)
+    if not rows:
+        return "No dated exams. Add lines like `- 2027-03-02 | topic | exam` to life/exams.md."
+    return "Days left:\n" + "\n".join(
+        f"- {r['topic']}: {(r['date'] - today).days} days ({r['date']}{', about' if r['approx'] else ''}, {r['kind']})" for r in rows)
 
 
 def _score_text(home):
@@ -293,6 +301,11 @@ def reply(home, api, text, now):
         api.send(_score_text(home))
     elif word == "/focus":
         api.send(focus.text(home, now.date(), sorted({q["topic"] for q in load_bank(home)})))
+    elif word == "/exams":
+        api.send(_exams_text(home, now.date()))
+    elif word.split(" ")[0] == "/coverage":
+        topic = word.split(" ", 1)[1].strip() if " " in word else ""
+        api.send(forge.coverage_text(home, topic) if topic else "Which topic? e.g. /coverage " + (sorted({q["topic"] for q in load_bank(home)}) or ["sql"])[0])
     elif word == "/weak":
         api.send(_weak_text(home))
     elif word == "/notes":

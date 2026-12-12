@@ -55,6 +55,7 @@ def test_check_rejects_weak_and_duplicate_lines(tmp_path):
 
 def test_file_appends_only_good_lines_and_dates_them(tmp_path):
     home = _home(tmp_path)
+    (home / "now.md").write_text("# now\n", encoding="utf-8")
     cand = tmp_path / "cand.txt"
     cand.write_text("alpha | Which lock admits one thread? | mutex | A mutex locks. | semaphore; deadlock; cache\njunk\n", encoding="utf-8")
     res = forge.file_candidates(home, cand, DAY)
@@ -79,3 +80,54 @@ def test_brief_targets_the_nearest_exam_and_the_weak_questions(tmp_path):
 def test_mix_follows_the_exam_format():
     plan = forge.mix(10)
     assert plan == {"recall": 3, "apply": 4, "analyse": 3}
+
+
+def test_grounding_flags_answers_the_notes_do_not_support(tmp_path):
+    home = _home(tmp_path)
+    ok_line = "alpha | Which lock admits one thread? | mutex | A mutex locks. | semaphore; deadlock; cache"
+    odd = "alpha | Which lock admits one thread? | spinlock | x | semaphore; deadlock; cache"
+    good, bad = forge.check(home, [ok_line], notes=NOTES)
+    assert good and not bad
+    good, bad = forge.check(home, [odd], notes=NOTES)
+    assert not good and "not found in the notes" in bad[0][1]
+
+
+def test_blind_sheet_hides_the_key_and_compare_finds_disagreements():
+    lines = ["alpha | Which lock admits one thread? | mutex | w | semaphore; deadlock; cache",
+             "alpha | Which state waits forever? | deadlock | w | mutex; semaphore; cache"]
+    sheet, key = forge.blind(lines, seed=3)
+    assert "mutex" in sheet and "Answer:" not in sheet and set(key) == {"1", "2"}
+    given = "\n".join(f"{n} {letter}" for n, letter in key.items())
+    assert forge.compare(key, given) == {"agree": ["1", "2"], "disagree": [], "missing": []}
+    other = "1 " + ("A" if key["1"] != "A" else "B")
+    res = forge.compare(key, other)
+    assert res["disagree"] == [("1", key["1"], other[2])] and res["missing"] == ["2"]
+
+
+def test_map_lists_concepts_and_coverage_shows_gaps_and_weak_ones(tmp_path):
+    bank = ["- alpha | Which lock admits one thread? | mutex | A mutex locks. | semaphore; deadlock; cache"]
+    ans = [{"t": "answered", "at": "2026-12-10T09:01", "qid": "h0", "topic": "alpha", "ok": False}]
+    home = _home(tmp_path, bank=bank, answers=ans)
+    path = forge.write_map(home, "alpha", NOTES)
+    assert path.name == "alpha.md" and "mutex" in path.read_text(encoding="utf-8")
+    rows = {r["concept"]: r for r in forge.coverage(home, "alpha")}
+    assert rows["mutex"]["questions"] == 1 and rows["mutex"]["right"] == 0 and rows["mutex"]["answers"] == 1
+    assert rows["deadlock"]["questions"] == 0
+    text = forge.brief(home, DAY, topic="alpha", count=10)
+    assert "no questions yet" in text and "deadlock" in text and "Which lock admits one thread?" in text
+
+
+def test_cli_blind_compare_round_trip(tmp_path, capsys):
+    import sys
+    from lifeos import cli
+    home = _home(tmp_path)
+    (home / "now.md").write_text("# now\n", encoding="utf-8")
+    cand = tmp_path / "cand.txt"
+    cand.write_text("alpha | Which lock admits one thread? | mutex | w | semaphore; deadlock; cache\n", encoding="utf-8")
+    assert cli.main(["--home", str(home), "forge", "blind", str(cand)]) == 0
+    key = json.loads((tmp_path / "cand.key.json").read_text())
+    ans = tmp_path / "ans.txt"
+    ans.write_text(f"1 {key['1']}\n", encoding="utf-8")
+    assert cli.main(["--home", str(home), "forge", "compare", str(tmp_path / "cand.key.json"), str(ans)]) == 0
+    ans.write_text("1 " + ("A" if key["1"] != "A" else "B") + "\n", encoding="utf-8")
+    assert cli.main(["--home", str(home), "forge", "compare", str(tmp_path / "cand.key.json"), str(ans)]) == 1
