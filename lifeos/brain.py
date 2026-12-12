@@ -285,19 +285,10 @@ def write(args, home, today):
 def exam(args, home, today):
     style = examstyle.load(home)
     if args.answers and args.arg and Path(args.arg).suffix == ".md":
-        lines, parts, picks, runs, gaps, topic = fullexam.mark(args.arg, args.answers)
-        for rule, picked in picks:
-            _append(home, "rulepicks.jsonl", {"date": today.isoformat(), "rule": rule, "picked": picked})
-        for skill, ok in runs:
-            _append(home, "skillruns.jsonl", {"date": today.isoformat(), "skill": skill, "ok": ok})
-        for t, concept in gaps:
-            _append(home, "misses.jsonl", {"date": today.isoformat(), "topic": t, "cause": "concept", "rule": f"missing:{concept}"})
-        got, top = sum(v[0] for v in parts.values()), sum(v[1] for v in parts.values())
-        pct = 100 * got / top if top else 0
-        _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True})
-        print("\n".join(lines))
-        print("; ".join(f"{k}: {v[0]:g}/{v[1]:g}" for k, v in parts.items()))
-        print(f"{topic}: {got:g} of {top:g} points ({int(pct)}%), grade about {grade_for(pct)} on the mock scale. Written parts are keyword-marked: read the master solution for depth.")
+        r = fullexam.finish(home, args.arg, Path(args.answers).read_text(encoding="utf-8-sig"), today)
+        print("\n".join(r["lines"]))
+        print("; ".join(f"{k}: {v[0]:g}/{v[1]:g}" for k, v in r["parts"].items()))
+        print(f"{r['topic']}: {r['points']:g} of {r['max']:g} points ({r['percent']}%), grade about {r['grade']} on the mock scale. Written parts are keyword-marked: read the master solution for depth. {r['to_recall']} missed question(s) went to Recall.")
         return 0
     topic = (args.arg or args.topic or "database").lower()
     sheet, total = fullexam.build(home, topic, args.seed, today.isoformat(), style)

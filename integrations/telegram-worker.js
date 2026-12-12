@@ -34,12 +34,13 @@ export function tick(env, doFetch = fetch) {
   return dispatch(env, { event_type: "telegram-tick" }, doFetch);
 }
 
-// A tap on A to D under a question: only `pick:1` to `pick:9` from your own chat, forwarded as "/pick N".
+// A tap under a question: only `pick:1` to `pick:9`, `hint` or `skip` from your own chat, forwarded as "/pick N", "/hint" or "/skip".
 async function handleTap(update, tap, env, doFetch) {
   const chat = String(((tap.message || {}).chat || {}).id);
-  const pick = /^pick:([1-9])$/.exec(String(tap.data));
-  if (chat !== String(env.TELEGRAM_CHAT_ID) || !pick) return new Response("ok");
-  const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text: `/pick ${pick[1]}`, update_id: update.update_id } }, doFetch);
+  const m = /^(?:pick:([1-9])|(hint|skip))$/.exec(String(tap.data));
+  if (chat !== String(env.TELEGRAM_CHAT_ID) || !m) return new Response("ok");
+  const text = m[1] ? `/pick ${m[1]}` : `/${m[2]}`;
+  const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
   if (env.TELEGRAM_BOT_TOKEN && tap.id) {
     try {
       await doFetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {

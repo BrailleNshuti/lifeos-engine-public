@@ -44,7 +44,7 @@ def _written(home, topic, seed):
     return out
 
 
-def build(home, topic, seed, date_iso, style=None):
+def build(home, topic, seed, date_iso, style=None, name=None):
     rng = random.Random(f"fullmc:{topic}:{seed}")
     mc, key = _mc(home, topic, seed, 14), []
     for q in mc:
@@ -66,7 +66,7 @@ def build(home, topic, seed, date_iso, style=None):
         body.append(f"\n## {j}. SQL ({t['points']} points)\n{t['text']}\n  {sqldrill.show(t)}")
     for j, t in enumerate(written, n + len(sql) + 1):
         body.append(f"\n## {j}. Written ({t['points']:g} points)\n{t['task']}")
-    base = Path(home) / "reviews" / f"exam-{topic}-{date_iso}"
+    base = Path(home) / "reviews" / (name or f"exam-{topic}-{date_iso}")
     base.parent.mkdir(parents=True, exist_ok=True)
     base.with_suffix(".md").write_text("\n".join(body) + "\n", encoding="utf-8")
     base.with_suffix(".key.json").write_text(json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total}, ensure_ascii=False), encoding="utf-8")
@@ -123,3 +123,97 @@ def mark(sheet, answers_file):
     if n_w:
         parts["C written"] = (c, sum(t["points"] for t in key["written"]))
     return lines, parts, picks, runs, gaps, key["topic"]
+
+
+GRADES = ((95, 1.0), (90, 1.3), (85, 1.7), (80, 2.0), (75, 2.3), (70, 2.7), (65, 3.0), (60, 3.3), (55, 3.7), (50, 4.0))
+SHEET_NAME = re.compile(r"^exam-[a-z][a-z0-9_-]{0,30}-\d{4}-\d{2}-\d{2}(-s\d{1,9})?$")
+
+
+def grade_for(pct):
+    return next((g for floor, g in GRADES if pct >= floor), 5.0)
+
+
+def topics(home):
+    """Topics that can make a full sheet: a fact table, a rubric, or generators."""
+    found = set(genq.GENERATORS)
+    for sub in ("facts", "rubrics"):
+        found |= {f.stem for f in (Path(home) / "plan" / sub).glob("*.md")} if (Path(home) / "plan" / sub).is_dir() else set()
+    return sorted(found)
+
+
+def sheet_path(home, sheet_id):
+    if not SHEET_NAME.match(str(sheet_id)):
+        raise ValueError("Unknown exam sheet.")
+    p = Path(home) / "reviews" / f"{sheet_id}.md"
+    if not p.with_suffix(".key.json").is_file():
+        raise ValueError("Unknown exam sheet.")
+    return p
+
+
+def public(home, sheet_id, style=None):
+    """The sheet for a screen: questions and points only, never the key."""
+    key = json.loads(sheet_path(home, sheet_id).with_suffix(".key.json").read_text(encoding="utf-8"))
+    items, n = [], 0
+    for k in key["mc"]:
+        n += 1
+        items.append({"n": n, "kind": "mc", "points": 3, "text": k["question"], "options": k["options"]})
+    for t in key["sql"]:
+        n += 1
+        items.append({"n": n, "kind": "sql", "points": t["points"], "text": t["text"] + "\n" + sqldrill.show(t)})
+    for t in key["written"]:
+        n += 1
+        items.append({"n": n, "kind": "written", "points": t["points"], "text": t["task"]})
+    mpp = (style or {}).get("minutes_per_point") or 1.0
+    return {"id": sheet_id, "topic": key["topic"], "total": key["total"], "minutes": round(key["total"] * mpp), "items": items}
+
+
+def _append(home, name, row):
+    p = Path(home) / "logs" / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def to_recall(home, key, wrong):
+    """Questions you missed go into life/hourly.md, so Recall, quizzes and the phone bot ask them again."""
+    path = Path(home) / "life" / "hourly.md"
+    have = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
+    new = []
+    for i in wrong:
+        k = key["mc"][i - 1]
+        right = k["options"][k["answer"]]
+        others = [t for l, t in k["options"].items() if l != k["answer"]]
+        cells = [key["topic"], k["question"], right, k["why"], "; ".join(others)]
+        if any("|" in c or "\n" in c for c in cells) or any(";" in o for o in others + [right]) or k["question"] in have:
+            continue
+        new.append("- " + " | ".join(cells))
+    if new:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(("" if have.endswith("\n") or not have else "\n") + "\n".join(new) + "\n")
+    return len(new)
+
+
+def finish(home, sheet, answers_text, today, recall=True):
+    """Mark a sheet and write everything the brain learns from it. Returns a plain dict for a screen or the command line."""
+    tmp = Path(sheet).with_suffix(".answers.txt")
+    tmp.write_text(answers_text, encoding="utf-8")
+    try:
+        lines, parts, picks, runs, gaps, topic = mark(sheet, tmp)
+    finally:
+        tmp.unlink(missing_ok=True)
+    for rule, picked in picks:
+        _append(home, "rulepicks.jsonl", {"date": today.isoformat(), "rule": rule, "picked": picked})
+    for skill, ok in runs:
+        _append(home, "skillruns.jsonl", {"date": today.isoformat(), "skill": skill, "ok": ok})
+    for t, concept in gaps:
+        _append(home, "misses.jsonl", {"date": today.isoformat(), "topic": t, "cause": "concept", "rule": f"missing:{concept}"})
+    got, top = sum(v[0] for v in parts.values()), sum(v[1] for v in parts.values())
+    pct = 100 * got / top if top else 0
+    _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True})
+    key = json.loads(Path(sheet).with_suffix(".key.json").read_text(encoding="utf-8"))
+    given = _answers(answers_text, set(range(1, len(key["mc"]) + 1)))
+    wrong = [i for i, k in enumerate(key["mc"], 1) if len(re.findall(r"\b([A-D])\b", (given.get(i) or "").upper())) != 1 or re.findall(r"\b([A-D])\b", (given.get(i) or "").upper())[0] != k["answer"]]
+    back = to_recall(home, key, wrong) if recall else 0
+    return {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
+            "percent": int(pct), "grade": grade_for(pct), "to_recall": back}
