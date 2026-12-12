@@ -258,3 +258,17 @@ def test_evidence_rejects_an_edited_rubric(home):
     question["key_points"] = ["invented criterion"]
     with pytest.raises(ValueError, match="rubric"):
         studyevidence.assert_question(home, question)
+
+
+def test_missing_course_source_stays_visible(home):
+    root = home / "learning" / "curricula"
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "alpha.json").write_text(json.dumps({
+        "schema_version": 1, "id": "alpha",
+        "steps": [{"title": "Missing lesson", "source_path": "learning/sources/missing.md",
+                   "concepts": ["functions"]}],
+    }), encoding="utf-8")
+    snapshot = study.study_snapshot(home)
+    assert snapshot["curricula"][0]["steps"][0]["status"] == "blocked"
+    assert snapshot["evidence_audit"]["curricula"][0]["missing_concepts"] == ["functions"]
+    assert study.refresh_question_banks(home, "alpha")["missing_sources"] == 1
