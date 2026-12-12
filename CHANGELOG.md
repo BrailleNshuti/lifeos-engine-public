@@ -4,6 +4,9 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Cockpit tab Learn > Mock exam: pick a topic, build a 90-point mock, answer it against a countdown (multiple choice, SQL, written), mark it, see part scores and the grade; missed questions are added to `life/hourly.md`, so Recall, quizzes and the phone bot ask them again. The key never leaves the server; SQL marking runs only on the laptop.
+- Telegram: every hour is a round of 5 multiple-choice questions with progress bars, streaks, a recap and Hint and Skip buttons; the first and last hour of the day are one detailed task (SQL or written) when a rubric exists; new commands /round, /streak, /hint, /skip; friendlier morning, top-3 and evening texts (the summary stays). Redeploy `integrations/telegram-worker.js` so Hint and Skip taps reach the bot.
+
 - `lifeos forge exam TOPIC` builds a full 90-point mock (14 multiple choice, SQL tasks, written tasks) in one sheet and marks all three parts; difficulty levels follow your recent results; `forge rules` retires error rules nobody picks and replaces them with numeric near-misses; Telegram `/sql` and `/write` drills with marking; robotics generators follow the course (three decimals, one-decimal angles, branch and joint-limit question). Questions may now be up to 600 characters.
 
 - `lifeos forge sql` (SQL tasks marked by running your SQL, with step marks), `lifeos forge write` (written answers against your own concept rubric; missing concepts are logged as misses), and `forge style` now also reads the online exam layout (multiple-choice vs written points, stem words, negative stems, absolute-word habit).

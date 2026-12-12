@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import choices, daily, focus, forge, sqldrill, writing
+from . import choices, daily, focus, forge, sqldrill, tgstyle, writing
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -77,8 +77,10 @@ def _due_lesson(home, count, today, topic):
     return min(due, key=lambda q: (q["date"], q["qid"]), default=None)
 
 
-def _next_question(home, events, topic=None, today=None):
+def _next_question(home, events, topic=None, today=None, mc=False):
     bank = [q for q in load_bank(home) if topic in (None, q["topic"])]
+    if mc:
+        bank = [q for q in bank if choices.options(q)] or bank
     last, count = {}, {}
     for e in events:
         if e["t"] == "answered":
@@ -86,7 +88,7 @@ def _next_question(home, events, topic=None, today=None):
         if e["t"] == "asked":
             count[e["qid"]] = count.get(e["qid"], 0) + 1
     due = _due_lesson(home, count, today or dt.date.today(), topic)
-    if due:
+    if due and (not mc or choices.options(due)):
         return {k: v for k, v in due.items() if k != "date"}
     previous = next((e["qid"] for e in reversed(events) if e["t"] == "asked"), None)
     wrong = [q for q in bank if last.get(q["qid"]) is False and q["qid"] != previous]
@@ -101,20 +103,22 @@ def _focus_topic(home, today):
     return focus.pick_topic(home, today, extra_topics=sorted(topics), only=topics)
 
 
-def _question_message(question):
-    """The text of a question, and its A-D buttons when it has three written wrong options."""
-    text = f"Question ({question['topic']}): {question['question']}"
+def _question_message(question, i=None, n=None):
+    """The text of a question, and its buttons: A-D when it has three written wrong options, plus Hint and Skip in a round."""
+    text = f"{tgstyle.header(question['topic'], i, n)}\n{question['question']}"
     if str(question.get("qid", "")).startswith("h"):
         text += "\nCourse evidence unverified. Check the answer against your notes."
     opts = choices.options(question)
     if not opts:
         return text, None
     text += "\n" + "\n".join(f"{letter}) {option}" for letter, option in zip(choices.LETTERS, opts)) + "\nTap a letter or type your answer."
-    return text, [(letter, f"pick:{n}") for n, letter in enumerate(choices.LETTERS, 1)]
+    row = [(letter, f"pick:{n_}") for n_, letter in enumerate(choices.LETTERS, 1)]
+    return text, [row, [("💡 Hint", "hint"), ("⏭ Skip", "skip")]]
 
 
-def _send_question(api, question):
-    text, buttons = _question_message(question)
+def _send_question(api, question, i=None, n=None, lead=""):
+    text, buttons = _question_message(question, i, n)
+    text = lead + "\n\n" + text if lead else text
     api.send(text, buttons=buttons) if buttons else api.send(text)
 
 
@@ -138,14 +142,15 @@ def _rubric_tasks(home):
     return tasks
 
 
-def _ask_drill(home, api, kind, now):
+def _ask_drill(home, api, kind, now, title=""):
+    lead = title + "\n\n" if title else ""
     events = read_events(home)
     n = sum(1 for e in events if e["t"] == kind + "ask")
     if kind == "sql":
         seed = int(now.strftime("%y%m%d")) * 10 + n
         t = sqldrill.task_from(seed)
         _add(home, {"t": "sqlask", "at": now.isoformat(timespec="minutes"), "seed": seed})
-        api.send(f"SQL task ({t['points']} points): {t['text']}\n\n{sqldrill.show(t)}\n\nReply with your SQL (several statements are fine).")
+        api.send(lead + f"SQL task ({t['points']} points): {t['text']}\n\n{sqldrill.show(t)}\n\nReply with your SQL (several statements are fine).")
         return
     tasks = _rubric_tasks(home)
     if not tasks:
@@ -153,7 +158,7 @@ def _ask_drill(home, api, kind, now):
         return
     i = n % len(tasks)
     _add(home, {"t": "writeask", "at": now.isoformat(timespec="minutes"), "i": i})
-    api.send(f"Written task ({tasks[i]['points']:g} points): {tasks[i]['task']}\n\nReply in full sentences.")
+    api.send(lead + f"Written task ({tasks[i]['points']:g} points): {tasks[i]['task']}\n\nReply in full sentences.")
 
 
 def _mark_drill(home, api, drill, text, now):
@@ -175,6 +180,89 @@ def _mark_drill(home, api, drill, text, now):
     api.send(f"{got:g}/{task['points']:g}" + (f". Missing: {', '.join(missing)}." if missing else ". All concepts present.") + " (keyword check: compare with your course material.)")
 
 
+def _round(events):
+    """The running round: {kind, size, asked, right, at} or None. A round ends when its size is reached or a new one starts."""
+    idx = max((i for i, e in enumerate(events) if e["t"] == "round"), default=None)
+    if idx is None or any(e["t"] == "roundend" for e in events[idx + 1:]):
+        return None
+    after = events[idx + 1:]
+    r = events[idx]
+    return {"kind": r["kind"], "size": r["size"], "asked": sum(1 for e in after if e["t"] == "asked"),
+            "right": sum(1 for e in after if e["t"] == "answered" and e["ok"]), "at": r["at"]}
+
+
+def _streak(events):
+    run = 0
+    for e in reversed([e for e in events if e["t"] == "answered"]):
+        if not e["ok"]:
+            break
+        run += 1
+    return run
+
+
+def _day_streak(events, today):
+    days = {e["at"][:10] for e in events if e["t"] == "answered"}
+    n, d = 0, today
+    if d.isoformat() not in days:
+        d -= dt.timedelta(days=1)
+    while d.isoformat() in days:
+        n, d = n + 1, d - dt.timedelta(days=1)
+    return n
+
+
+def _start_round(home, api, now, lead=""):
+    events = read_events(home)
+    pending = _pending(events)
+    if pending:
+        _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
+    _add(home, {"t": "round", "kind": "mc", "size": tgstyle.ROUND_SIZE, "at": now.isoformat(timespec="minutes")})
+    _ask_in_round(home, api, now, lead)
+
+
+def _ask_in_round(home, api, now, lead=""):
+    events = read_events(home)
+    rnd = _round(events)
+    question = _next_question(home, events, _focus_topic(home, now.date()), now.date(), mc=True)
+    _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
+    _send_question(api, question, rnd["asked"] + 1 if rnd else None, rnd["size"] if rnd else None, lead)
+
+
+def _advance(home, api, now, feedback):
+    """Send the feedback together with the next round question, or with the round recap when the round is full."""
+    events = read_events(home)
+    rnd = _round(events)
+    if not rnd or rnd["kind"] != "mc":
+        api.send(feedback)
+        return
+    if rnd["asked"] < rnd["size"]:
+        _ask_in_round(home, api, now, feedback)
+        return
+    iso = now.date().isoformat()
+    today_n = sum(1 for e in events if e["t"] == "answered" and e["at"].startswith(iso))
+    _add(home, {"t": "roundend", "at": now.isoformat(timespec="minutes"), "right": rnd["right"], "size": rnd["size"]})
+    api.send(feedback + "\n\n" + tgstyle.recap(rnd["right"], rnd["size"], today_n, _day_streak(events, now.date())))
+
+
+def _hint(home, api):
+    pending = _pending(read_events(home))
+    question = find_question(home, pending["qid"]) if pending else None
+    opts = choices.options(question) if question else []
+    wrong = [l for l, o in zip(choices.LETTERS, opts) if not _is_right(question, o)]
+    api.send(f"💡 Hint: it is not {wrong[0]}." if wrong else "No hint for this one: it has no options.")
+
+
+def _skip(home, api, now):
+    events = read_events(home)
+    pending = _pending(events)
+    if not pending:
+        api.send("Nothing is open. Send `next` or /round.")
+        return
+    _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
+    _add(home, {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": "(skipped)", "ok": False, "skipped": True})
+    q = find_question(home, pending["qid"])
+    _advance(home, api, now, "⏭ Skipped" + (f". It was: {q['answers'][0]}." if q else "."))
+
+
 def _handle_reply(home, api, text, now):
     events = read_events(home)
     pending = _pending(events)
@@ -191,6 +279,12 @@ def _handle_reply(home, api, text, now):
         return
     if len(text) > MAX_ANSWER or scan_text(text, private_patterns(), allow_mark=False):
         api.send("Not saved: that looks too long or private. Send a short answer.")
+        return
+    if text == "/hint":
+        _hint(home, api)
+        return
+    if text == "/skip":
+        _skip(home, api, now)
         return
     pick = re.fullmatch(r"/pick (\d)", text)
     if pick and not pending:
@@ -215,21 +309,24 @@ def _handle_reply(home, api, text, now):
     ok = bool(question) and _is_right(question, text)
     _add(home, {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"],
                 "answer": text, "ok": ok})
+    after = read_events(home)
+    n = len([e for e in after if e["t"] == "answered"])
     if ok:
-        api.send("Right. " + (question["why"] if question else ""))
+        feedback = tgstyle.right_line(n, _streak(after)) + (" " + question["why"] if question and question["why"] else "")
     else:
-        api.send(f"Not quite. Correct answer: {question['answers'][0]}. {question['why']}" if question else "Not quite.")
+        feedback = tgstyle.wrong_line(question["answers"][0], question["why"], n) if question else "❌ Not quite."
+    _advance(home, api, now, feedback)
 
 
 def _plan_text(home, now):
     day = day_view(home, now.date().isoformat())
-    lines = [f"Good morning. {day['weekday']} {day['date']}."]
-    lines.append(f"Gym: {day['gym_plan'] or 'rest or free choice'}.")
+    lines = [f"☀️ Good morning. {day['weekday']} {day['date']}."]
+    lines.append(f"🏋️ Gym: {day['gym_plan'] or 'rest or free choice'}.")
     if day["classes"]:
         lines.append("Classes: " + "; ".join(day["classes"]))
     if day["tasks"]:
         lines.append("Due today: " + "; ".join(t["goal"] or t["id"] for t in day["tasks"][:5]))
-    lines.append("Hard thing first. Questions come hourly from 07:00; answer in a few words.")
+    lines.append("🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
 
 
@@ -237,7 +334,7 @@ def _top3_text(home, now):
     day = day_view(home, now.date().isoformat())
     items = [t["goal"] or t["id"] for t in day["tasks"][:3]]
     items += ["Study block on your hardest subject", "German, 15 minutes", "Gym"][: 3 - len(items)]
-    return "Top 3 for today:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(items, 1))
+    return "⭐ Top 3 for today:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(items, 1))
 
 
 def daily_grade(home, iso):
@@ -250,7 +347,11 @@ def daily_grade(home, iso):
 def _evening_text(home, now):
     iso = now.date().isoformat()
     g = daily_grade(home, iso)
-    lines = [f"Day summary {iso}: {g['right']}/{g['asked']} right ({g['percent']}%)."]
+    ev = read_events(home)
+    rounds = [e for e in ev if e["t"] == "roundend" and e["at"].startswith(iso)]
+    lines = [f"🌙 Day summary {iso}: {g['right']}/{g['asked']} right ({g['percent']}%)."]
+    if rounds:
+        lines.append(f"🏁 Rounds finished: {len(rounds)} · best {max(r['right'] for r in rounds)}/{rounds[0]['size']} · 📅 {_day_streak(ev, now.date())} day(s) in a row")
     for e in g["wrong"]:
         q = find_question(home, e["qid"])
         if q:
@@ -258,7 +359,7 @@ def _evening_text(home, now):
     day = day_view(home, iso)
     if day["hours"]:
         lines.append("Logged: " + ", ".join(f"{h['area']} {h['hours']} h" for h in day["hours"]))
-    lines.append("Quote: " + QUOTES[now.toordinal() % len(QUOTES)])
+    lines.append("💬 Quote: " + QUOTES[now.toordinal() % len(QUOTES)])
     return "\n".join(lines)
 
 
@@ -284,8 +385,8 @@ def tick(home, api, chat_id, now):
         if (message.get("chat") or {}).get("id") == chat_id:
             reply(home, api, message.get("text"), now)
         tap = update.get("callback_query") or {}
-        if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:\d", str(tap.get("data"))):
-            _handle_reply(home, api, "/pick " + tap["data"][5:], now)
+        if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:\d|hint|skip", str(tap.get("data"))):
+            _handle_reply(home, api, "/pick " + tap["data"][5:] if tap["data"].startswith("pick:") else "/" + tap["data"], now)
     _add(home, {"t": "offset", "n": offset})
     events = read_events(home)
     iso = now.date().isoformat()
@@ -297,18 +398,30 @@ def tick(home, api, chat_id, now):
         _once(home, events, now, "evening", _evening_text, api)
     if FIRST_HOUR <= now.hour <= LAST_HOUR:
         hour_key = f"{iso}T{now.hour:02d}"
-        if not any(e["t"] == "asked" and e["at"].startswith(hour_key) for e in events):
-            pending = _pending(events)
-            if pending:
-                _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
-                events = read_events(home)
-            question = _next_question(home, events, _focus_topic(home, now.date()), now.date())
-            _send_question(api, question)
-            _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
+        if not any(e["t"] in ("asked", "round") and e["at"].startswith(hour_key) for e in events):
+            kind = _detail_kind(home, now) if now.hour in (FIRST_HOUR, LAST_HOUR) else None
+            if kind:
+                pending = _pending(events)
+                if pending:
+                    _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
+                _add(home, {"t": "round", "kind": "detail", "size": 1, "at": now.isoformat(timespec="minutes")})
+                _ask_drill(home, api, kind, now, tgstyle.challenge_title(now.hour == FIRST_HOUR))
+            else:
+                _start_round(home, api, now, "🚀 New hour, new round: 5 questions. Tap your answers.")
+
+
+def _detail_kind(home, now):
+    """`sql` or `write` for the first and last hour of the day, or None when there is no rubric to mark against."""
+    rubrics = Path(home) / "plan" / "rubrics"
+    if not rubrics.is_dir() or not any(rubrics.glob("*.md")):
+        return None
+    if (rubrics / "database.md").is_file() and now.hour == FIRST_HOUR:
+        return "sql"
+    return "write"
 
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
-        "/notes (saved today), /plan, /summary, /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
+        "/notes (saved today), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
         "Voice notes are not read yet: please type.")
 
 
@@ -392,6 +505,13 @@ def reply(home, api, text, now):
         _send_question(api, question)
     elif word in ("/sql", "/write"):
         _ask_drill(home, api, word[1:], now)
+    elif word in ("/hint", "/skip"):
+        _handle_reply(home, api, word, now)
+    elif word == "/round":
+        _start_round(home, api, now, "🚀 New round: 5 questions. Tap your answers.")
+    elif word == "/streak":
+        ev = read_events(home)
+        api.send(f"🔥 {_streak(ev)} right in a row · 📅 {_day_streak(ev, now.date())} day(s) in a row. Send /round to extend it.")
     elif word == "/plan":
         api.send(_plan_text(home, now))
     elif word == "/summary":
@@ -410,7 +530,8 @@ class TelegramApi:  # pragma: no cover - needs the network and a real bot
             return json.loads(r.read())
 
     def send(self, text, buttons=None):
-        extra = {"reply_markup": json.dumps({"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in buttons]]})} if buttons else {}
+        rows = buttons if buttons and isinstance(buttons[0], list) else [buttons] if buttons else []
+        extra = {"reply_markup": json.dumps({"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in rows]})} if rows else {}
         self._call("sendMessage", chat_id=self.chat_id, text=text[:3900], **extra)
 
     def updates(self, offset):

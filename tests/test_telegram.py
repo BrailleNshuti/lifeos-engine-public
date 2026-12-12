@@ -59,7 +59,7 @@ def test_a_wrong_answer_gets_the_correction_and_comes_back(tmp_path):
     assert "Not quite" in api.sent[-1] and q["answers"][0] in api.sent[-1]
     telegram.tick(tmp_path, api, 42, at(11))
     telegram.tick(tmp_path, api, 42, at(12))
-    assert [e for e in events(tmp_path) if e["t"] == "asked"][-1]["qid"] == qid
+    assert qid in [e["qid"] for e in events(tmp_path) if e["t"] == "asked"][1:]
 
 
 def test_other_chats_are_ignored_and_updates_are_not_replayed(tmp_path):
@@ -258,9 +258,77 @@ def test_a_long_generated_question_reaches_the_phone_in_full(tmp_path):
     (tmp_path / "life" / "hourly.md").write_text(f"- database | {q} | 9 | why | 8; 7; 6\n", encoding="utf-8")
     from lifeos.quizbank import load_bank
     assert [x for x in load_bank(tmp_path) if x["topic"] == "database"][0]["question"].endswith("return?")
+
+
 def test_custom_question_discloses_its_evidence_status():
     message, _ = telegram._question_message({
         "qid": "h3", "topic": "alpha", "question": "Recall an idea.",
         "answers": ["example"], "wrong": [],
     })
     assert "Course evidence unverified" in message
+
+
+def _tap(uid, data, chat=42):
+    return {"update_id": uid, "callback_query": {"data": data, "message": {"chat": {"id": chat}}}}
+
+
+def test_an_hour_is_a_round_of_five_with_progress_and_a_recap(tmp_path):
+    api = Fake()
+    telegram.tick(tmp_path, api, 42, at(10))
+    assert "1 of 5" in api.sent[0] and "▱" in api.sent[0]
+    for i in range(5):
+        pend = telegram._pending(telegram.read_events(tmp_path))
+        q = telegram.find_question(tmp_path, pend["qid"])
+        telegram.reply(tmp_path, api, q["answers"][0], at(10, 6 + i))
+    assert len([e for e in events(tmp_path) if e["t"] == "asked"]) == 5
+    assert "2 of 5" in api.sent[1] and "5 of 5" in api.sent[4]
+    assert "Round done: 5/5" in api.sent[-1] and "Perfect" in api.sent[-1]
+    assert events(tmp_path)[-1]["t"] == "roundend" and telegram._round(telegram.read_events(tmp_path)) is None
+
+
+def test_hint_never_names_the_right_option_and_skip_moves_on(tmp_path):
+    api = Fake()
+    telegram.tick(tmp_path, api, 42, at(10))
+    q = telegram.find_question(tmp_path, telegram._pending(telegram.read_events(tmp_path))["qid"])
+    telegram.reply(tmp_path, api, "/hint", at(10, 7))
+    letter = api.sent[-1].split("not ")[1][0]
+    opts = telegram.choices.options(q)
+    assert not telegram._is_right(q, opts["ABCD".index(letter)])
+    telegram.reply(tmp_path, api, "/skip", at(10, 8))
+    assert "Skipped" in api.sent[-1] and "2 of 5" in api.sent[-1]
+
+
+def test_buttons_hint_and_skip_work_in_polling_mode_too(tmp_path):
+    api = Fake()
+    telegram.tick(tmp_path, api, 42, at(10))
+    api.incoming = [_tap(1, "hint"), _tap(2, "skip"), _tap(3, "pick:1", chat=99)]
+    telegram.tick(tmp_path, api, 42, at(10, 30))
+    assert any("Hint" in s for s in api.sent) and any("Skipped" in s for s in api.sent)
+
+
+def test_first_and_last_hour_are_detailed_when_a_rubric_exists(tmp_path):
+    (tmp_path / "plan" / "rubrics").mkdir(parents=True)
+    (tmp_path / "plan" / "rubrics" / "database.md").write_text("database | 6 | Explain a primary key. | unique: unique; row: row\n", encoding="utf-8")
+    api = Fake()
+    telegram.tick(tmp_path, api, 42, at(7))
+    assert "Morning challenge" in api.sent[-1] and "SQL task" in api.sent[-1]
+    telegram.tick(tmp_path, api, 42, at(12))
+    assert "Question" in api.sent[-1]
+    telegram.tick(tmp_path, api, 42, at(21))
+    assert "Last call" in api.sent[-1] and "Written task" in api.sent[-1]
+
+
+def test_round_and_streak_commands(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "/round", at(11))
+    assert "New round" in api.sent[0] and "1 of 5" in api.sent[0]
+    telegram.reply(tmp_path, api, "/streak", at(11, 5))
+    assert "in a row" in api.sent[-1]
+
+
+def test_style_pieces_are_plain_text_and_scale_with_the_round():
+    from lifeos import tgstyle
+    assert tgstyle.bar(2, 5) == "▰▰▱▱▱" and tgstyle.bar(9, 5) == "▰▰▰▰▰"
+    assert "🔥 3 in a row" in tgstyle.right_line(1, 3) and "🔥" not in tgstyle.right_line(1, 1)
+    assert "Perfect" in tgstyle.recap(5, 5, 5) and "Tough" in tgstyle.recap(1, 5, 5)
+    assert "Today: 15/15" in tgstyle.recap(3, 5, 99)
