@@ -36,8 +36,8 @@ def load_bank(home):
         for n, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines()):
             parts = [p.strip() for p in raw.lstrip("- ").split("|")]
             if len(parts) in (4, 5) and all(parts[:4]):
-                items.append({"qid": f"h{n}", "topic": parts[0], "question": parts[1][:200],
-                              "answers": [a.strip().lower() for a in parts[2].split(";") if a.strip()], "why": parts[3][:300],
+                items.append({"qid": f"h{n}", "topic": parts[0], "question": parts[1][:600],
+                              "answers": [a.strip().lower() for a in parts[2].split(";") if a.strip()], "why": parts[3][:600],
                               "wrong": [a.lower() for a in choices.split_wrong(parts[4])] if len(parts) == 5 else []})
     items += [{k: v for k, v in q.items() if k != "date"} for q in daily.questions(home)]
     return items

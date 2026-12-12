@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import choices, daily, focus, forge
+from . import choices, daily, focus, forge, sqldrill, writing
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -116,9 +116,74 @@ def _send_question(api, question):
     api.send(text, buttons=buttons) if buttons else api.send(text)
 
 
+def _open_drill(events, pending):
+    """The newest unanswered /sql or /write task, if it was asked after the open quiz question (or no question is open)."""
+    drill, at = None, -1
+    for i, e in enumerate(events):
+        if e["t"] in ("sqlask", "writeask"):
+            drill, at = e, i
+        elif e["t"] in ("sqlmark", "writemark"):
+            drill = None
+    if drill and (not pending or events.index(pending) < at):
+        return drill
+    return None
+
+
+def _rubric_tasks(home):
+    tasks = []
+    for f in sorted((Path(home) / "plan" / "rubrics").glob("*.md")):
+        tasks += writing.parse(f.read_text(encoding="utf-8-sig"))
+    return tasks
+
+
+def _ask_drill(home, api, kind, now):
+    events = read_events(home)
+    n = sum(1 for e in events if e["t"] == kind + "ask")
+    if kind == "sql":
+        seed = int(now.strftime("%y%m%d")) * 10 + n
+        t = sqldrill.task_from(seed)
+        _add(home, {"t": "sqlask", "at": now.isoformat(timespec="minutes"), "seed": seed})
+        api.send(f"SQL task ({t['points']} points): {t['text']}\n\n{sqldrill.show(t)}\n\nReply with your SQL (several statements are fine).")
+        return
+    tasks = _rubric_tasks(home)
+    if not tasks:
+        api.send("No rubric yet: add plan/rubrics/<topic>.md (topic | points | task | concept: keywords; ...).")
+        return
+    i = n % len(tasks)
+    _add(home, {"t": "writeask", "at": now.isoformat(timespec="minutes"), "i": i})
+    api.send(f"Written task ({tasks[i]['points']:g} points): {tasks[i]['task']}\n\nReply in full sentences.")
+
+
+def _mark_drill(home, api, drill, text, now):
+    at = now.isoformat(timespec="minutes")
+    if drill["t"] == "sqlask":
+        t = sqldrill.task_from(drill["seed"])
+        got, why, _ = sqldrill.mark_one(t, text)
+        _add(home, {"t": "sqlmark", "at": at, "id": t["id"], "earned": got, "points": t["points"]})
+        api.send(f"{got:g}/{t['points']}: {why}" + ("" if got == t["points"] else f"\nReference: {' '.join(t['ref'])}"))
+        return
+    task = _rubric_tasks(home)[drill["i"]]
+    got, hit, missing = writing.mark(task, text)
+    _add(home, {"t": "writemark", "at": at, "earned": got, "points": task["points"], "missing": missing})
+    if missing:
+        log = Path(home) / "logs" / "misses.jsonl"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as f:
+            f.writelines(json.dumps({"date": now.date().isoformat(), "topic": task["topic"], "cause": "concept", "rule": f"missing:{m}"}) + "\n" for m in missing)
+    api.send(f"{got:g}/{task['points']:g}" + (f". Missing: {', '.join(missing)}." if missing else ". All concepts present.") + " (keyword check: compare with your course material.)")
+
+
 def _handle_reply(home, api, text, now):
     events = read_events(home)
     pending = _pending(events)
+    drill = _open_drill(events, pending)
+    if drill and str(text or "").strip():
+        raw = str(text).strip()
+        if len(raw) > 1500 or scan_text(raw, private_patterns(), allow_mark=False):
+            api.send("Not saved: that looks too long or private. Send a shorter answer.")
+            return
+        _mark_drill(home, api, drill, raw, now)
+        return
     text = " ".join(str(text or "").split())[:MAX_ANSWER * 2]
     if not text:
         return
@@ -215,7 +280,7 @@ def tick(home, api, chat_id, now):
         offset = max(offset, update["update_id"] + 1)
         message = update.get("message") or {}
         if (message.get("chat") or {}).get("id") == chat_id:
-            _handle_reply(home, api, message.get("text"), now)
+            reply(home, api, message.get("text"), now)
         tap = update.get("callback_query") or {}
         if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:\d", str(tap.get("data"))):
             _handle_reply(home, api, "/pick " + tap["data"][5:], now)
@@ -241,7 +306,7 @@ def tick(home, api, chat_id, now):
 
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
-        "/notes (saved today), /plan, /summary. Answer the open question by tapping A to D or in a few words, or type a short note. "
+        "/notes (saved today), /plan, /summary, /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
         "Voice notes are not read yet: please type.")
 
 
@@ -323,6 +388,8 @@ def reply(home, api, text, now):
             question = _next_question(home, events, topic)
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
         _send_question(api, question)
+    elif word in ("/sql", "/write"):
+        _ask_drill(home, api, word[1:], now)
     elif word == "/plan":
         api.send(_plan_text(home, now))
     elif word == "/summary":
