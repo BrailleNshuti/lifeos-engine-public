@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from urllib.parse import urlparse
 
+from . import studyevidence
 from .guard import private_patterns, scan_text
 from .store import atomic_write_bytes, commit_transaction, store_lock
 
@@ -165,6 +166,7 @@ def list_curricula(home):
                 "source_path": source.relative_to(home).as_posix(),
                 "outcomes": [str(value)[:180] for value in step.get("outcomes", []) if str(value).strip()][:8],
                 "prerequisites": [str(value)[:80] for value in step.get("prerequisites", []) if str(value).strip()][:8],
+                "concepts": [_slug(value, "concept") for value in step.get("concepts", []) if str(value).strip()][:40],
             })
         if clean_steps:
             rows.append({
@@ -222,14 +224,20 @@ def build_question_candidates(home, source_path):
     path = _safe_existing_path(home, source_path)
     text = _read_source(path)
     _meta, body = _frontmatter(text)
-    body_line_offset = 0
-    if text.startswith("---\n"):
-        frontmatter_end = text.find("\n---", 4)
-        if frontmatter_end >= 0:
-            body_line_offset = text[:frontmatter_end + 4].count("\n") + 1
+    body_start = text.find(body) if body else len(text)
+    body_line_offset = text[:body_start].count("\n")
     lines = body.splitlines()
     source_sha = _sha(text)
     questions = []
+    headings = []
+    for line_index, line in enumerate(lines):
+        heading = re.match(r"^#{2,4}\s+(.+?)\s*$", line)
+        if heading:
+            headings.append((line_index, _slug(heading.group(1), "concept")))
+
+    def tags_at(line_index):
+        prior = [concept for number, concept in headings if number <= line_index]
+        return prior[-1:] if prior else []
 
     index = 0
     while index < len(lines) - 1 and len(questions) < MAX_QUESTIONS_PER_BANK:
@@ -247,6 +255,7 @@ def build_question_candidates(home, source_path):
                 "line_start": index + 1 + body_line_offset,
                 "line_end": index + 2 + body_line_offset,
                 "key_points": key_points,
+                "tags": tags_at(index),
             })
             index += 3 if key_points else 2
             continue
@@ -281,6 +290,7 @@ def build_question_candidates(home, source_path):
             "prompt": prompt, "answer": answer, "type": "free_recall", "difficulty": 2,
             "line_start": section["start"] + body_line_offset,
             "line_end": end + body_line_offset,
+            "tags": [_slug(title, "concept")],
         })
         seen_prompts.add(prompt.lower())
 
@@ -292,7 +302,7 @@ def build_question_candidates(home, source_path):
             "source_path": rel,
             "source_sha256": source_sha,
             "citation": f"{rel}:L{question['line_start']}-L{question['line_end']}",
-            "tags": [],
+            "tags": question.get("tags", []),
         })
     return {
         "schema_version": 1,
@@ -391,6 +401,13 @@ def list_banks(home, include_questions=True):
     return rows
 
 
+def evidence_audit(home):
+    """Verify source hashes, citation spans and concept coverage without exposing source text."""
+    return studyevidence.audit(
+        home, list_sources(home), list_banks(home, include_questions=True), list_curricula(home), StudyError,
+    )
+
+
 def set_question_trust(home, bank_path, question_id, trust):
     """Record explicit human verification state for one grounded question."""
     trust = str(trust or "").lower()
@@ -410,6 +427,8 @@ def set_question_trust(home, bank_path, question_id, trust):
     changed = False
     for q in bank["questions"]:
         if q.get("id") == question_id:
+            if trust in ("verified", "trusted"):
+                studyevidence.assert_question(home, q, StudyError)
             q["trust"] = trust
             q["verified_on"] = date.today().isoformat() if trust in ("verified", "trusted") else ""
             changed = True
@@ -454,6 +473,7 @@ def get_question_answer(home, question_id):
     question = _question_catalog(home).get(str(question_id))
     if not question or question.get("trust") not in ("verified", "trusted"):
         raise StudyError("Verified question not found.")
+    studyevidence.assert_question(home, question, StudyError)
     return {
         "question_id": question["id"],
         "answer": question.get("answer", ""),
@@ -532,6 +552,7 @@ def record_attempt(home, question_id, rating, elapsed_seconds=0, exam_id="", res
     question = catalog.get(str(question_id))
     if not question or question.get("trust") not in ("verified", "trusted"):
         raise StudyError("Only verified or trusted questions can enter the practice schedule.")
+    studyevidence.assert_question(home, question, StudyError)
     try:
         elapsed = int(elapsed_seconds)
     except (TypeError, ValueError) as error:
@@ -671,6 +692,7 @@ def study_snapshot(home, include_content=False):
                    "last_active": last_active.isoformat() if last_active else "", "days_since": days_since,
                    "nudge": ("Start with one 10-minute recall to rebuild the chain." if days_since and days_since > 0
                              else "Protect the chain with one evidence-bearing recall today.")},
+        "evidence_audit": evidence_audit(home),
     }
 
 
@@ -684,6 +706,9 @@ def compose_exam(home, title="Practice Exam", subject="", count=10, minutes=60):
         raise StudyError("Exam count and minutes must be integers.") from error
     if count < 1 or count > 50 or minutes < 5 or minutes > 240:
         raise StudyError("Exam count must be 1-50 and minutes 5-240.")
+    audit = evidence_audit(home)
+    if audit["status"] == "blocked":
+        raise StudyError("Study evidence audit is blocked; run `lifeos study audit` and repair the source evidence first.")
     subject_l = str(subject or "").strip().lower()
     snapshot = study_snapshot(home)
     questions = []
