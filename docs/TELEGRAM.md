@@ -33,3 +33,4 @@ Buttons: the Worker forwards a tap on A to D as `/pick N` (only from your chat i
 The data repo workflow must accept both event types (`telegram-update` for your messages, `telegram-tick` for the timer) and run `reply` only for the first; the shipped `telegram-hourly.yml` does.
 
 Limits: GitHub keeps one waiting run per workflow, so a burst of three or more messages inside the same 30 seconds can lose one. Every message uses about a minute of free Actions time. The Worker rejects anything without the secret header and anything not from your chat id.
+Custom questions from the hourly bank are labelled **Course evidence unverified**. The local Study audit checks the separate source-backed question banks.

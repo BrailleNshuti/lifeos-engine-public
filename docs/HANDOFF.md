@@ -380,3 +380,8 @@ Run `git pull`, then `gh pr list` and `lifeos selfcheck` and `lifeos today` in t
 - Generated text with backslashes written through a shell here-document can be mangled; edit with the editor tool or build the characters with `chr(92)`.
 - A pull request whose base was merged under it needs `git merge origin/main` before its checks mean anything.
 - Seats: Codex had a usage limit on 2026-11-27 (it said to try again at 17:14), Grok returned 402 (no credits), local models are slow until the RAM arrives. `lifeos seats` and `lifeos doctor` show the state.
+## Study workflow collaboration
+
+Keep each review tied to a branch and commit. Ask Claude to review the public diff with synthetic fixtures, reproduce actionable findings locally, and record the outcome in the pull request. Keep course notes and learner data out of review prompts. Review at implementation and before merge.
+
+The Study audit validates source-backed practice. Telegram labels custom hourly questions as unverified. A future integration needs an explicit sharing decision before sending source-derived material to Telegram, and must test stale source exclusion and in-flight question replies after source changes.
