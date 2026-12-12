@@ -35,9 +35,11 @@ def _sha(text):
 
 
 def _norm(value):
-    value = re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", str(value or ""))
-    value = re.sub(r"[`*_>#-]", " ", value)
-    return " ".join(re.findall(r"[a-z0-9]+", value.lower()))
+    value = re.sub(r"```.*?```", "", str(value or ""), flags=re.S)
+    value = re.sub(r"!\[[^]]*\]\([^)]*\)", "", value)
+    value = re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", value)
+    value = re.sub(r"^\s*[-*+]\s+", "", value, flags=re.M)
+    return " ".join(value.split())
 
 
 def _concepts(text):
@@ -79,9 +81,30 @@ def assert_question(home, question, error=ValueError):
             or int(match.group(2)) > len(lines)):
         raise error("Question citation is invalid; regenerate its bank.")
     start, end = int(match.group(1)), int(match.group(2))
-    answer, cited = _norm(question.get("answer", "")), _norm("\n".join(lines[start - 1:end]))
-    if answer and answer not in cited:
+    span = lines[start - 1:end]
+    answer, cited = _norm(question.get("answer", "")), _norm("\n".join(span))
+    prompt = re.match(r"^\s*(?:Q|Question)\s*:\s*(.+)$", span[0], re.I)
+    explicit = re.match(r"^\s*(?:A|Answer)\s*:\s*(.+)$", span[1], re.I) if prompt and len(span) > 1 else None
+    supported = answer == _norm(explicit.group(1)) if explicit else re.search(
+        r"(?<![\w+\-−.])" + re.escape(answer) + r"(?!\w)", cited,
+    )
+    if not answer or not supported:
         raise error("Question answer is not supported by its cited source span.")
+    if explicit and _norm(prompt.group(1)) != _norm(question.get("prompt")):
+        raise error("Question prompt is not supported by its cited source span.")
+    heading = re.match(r"^#{2,4}\s+(.+)$", span[0])
+    if heading:
+        title = heading.group(1).strip()
+        expected_prompt = title if title.endswith("?") else f"Explain {title} from memory."
+        section_end = next((i for i in range(start, len(lines)) if re.match(r"^#{2,4}\s+(.+)$", lines[i])), len(lines))
+        expected_answer = _norm("\n".join(lines[start:section_end]))[:900]
+        if question.get("prompt") != expected_prompt or answer != expected_answer.strip():
+            raise error("Question is not supported by its full source section.")
+    rubric_line = lines[start + 1] if explicit and start + 1 < len(lines) else ""
+    rubric = re.match(r"^\s*Key\s*points?\s*:\s*(.+)$", rubric_line, re.I)
+    expected = [v.strip()[:180] for v in re.split(r"\s*[|;]\s*", rubric.group(1)) if v.strip()][:8] if rubric else []
+    if question.get("key_points", []) != expected:
+        raise error("Question rubric is not supported by its source.")
 
 
 def audit(home, sources, banks, curricula, error=ValueError):

@@ -344,17 +344,18 @@ def refresh_question_banks(home, curriculum_id=""):
             if step["source_path"] not in source_paths:
                 source_paths.append(step["source_path"])
     existing = list_banks(home, include_questions=False)
-    by_source = {row.get("source", {}).get("path"): row for row in existing}
+    by_version = {(row["source"].get("path"), row["source"].get("sha256")): row for row in existing}
+    existing_sources = {path for path, _ in by_version}
     result = {"curricula": len(curricula), "sources": len(source_paths), "created": 0, "skipped": 0,
               "stale": 0, "needs_verification": 0, "paths": []}
     for source_path in source_paths:
         source_sha = _sha(_read_source(_safe_existing_path(home, source_path)))
-        current = by_source.get(source_path)
-        if current and current.get("source", {}).get("sha256") == source_sha:
+        current = by_version.get((source_path, source_sha))
+        if current:
             result["skipped"] += 1
             result["needs_verification"] += int(current.get("counts", {}).get("grounded", 0))
             continue
-        if current:
+        if source_path in existing_sources:
             result["stale"] += 1
         target = write_question_bank(home, source_path)
         bank = _load_bank(target) or {"questions": []}
@@ -510,6 +511,7 @@ def submit_answer(home, question_id, response, elapsed_seconds=0):
     question = _question_catalog(home).get(str(question_id))
     if not question or question.get("trust") not in ("verified", "trusted"):
         raise StudyError("Verified question not found.")
+    studyevidence.assert_question(home, question, StudyError)
     evaluation = grade_response(question, response)
     attempt = None
     if evaluation["graded"]:
@@ -604,6 +606,9 @@ def study_snapshot(home, include_content=False):
     home = Path(home)
     sources = list_sources(home, include_content=include_content)
     raw_banks = list_banks(home, include_questions=True)
+    audit = evidence_audit(home)
+    stale = set(audit["stale_banks"])
+    invalid = set(audit["invalid_citations"] + audit["unsupported_answers"])
     attempts = _read_attempts(home)
     last_attempt = {}
     for row in attempts:
@@ -615,6 +620,8 @@ def study_snapshot(home, include_content=False):
     for raw_bank in raw_banks:
         visible_questions = []
         for question in raw_bank["questions"]:
+            if raw_bank["path"] in stale or question.get("id") in invalid:
+                continue
             trust = question.get("trust", "draft")
             if trust in counts:
                 counts[trust] += 1
@@ -692,7 +699,7 @@ def study_snapshot(home, include_content=False):
                    "last_active": last_active.isoformat() if last_active else "", "days_since": days_since,
                    "nudge": ("Start with one 10-minute recall to rebuild the chain." if days_since and days_since > 0
                              else "Protect the chain with one evidence-bearing recall today.")},
-        "evidence_audit": evidence_audit(home),
+        "evidence_audit": audit,
     }
 
 
@@ -706,19 +713,21 @@ def compose_exam(home, title="Practice Exam", subject="", count=10, minutes=60):
         raise StudyError("Exam count and minutes must be integers.") from error
     if count < 1 or count > 50 or minutes < 5 or minutes > 240:
         raise StudyError("Exam count must be 1-50 and minutes 5-240.")
-    audit = evidence_audit(home)
-    if audit["status"] == "blocked":
-        raise StudyError("Study evidence audit is blocked; run `lifeos study audit` and repair the source evidence first.")
     subject_l = str(subject or "").strip().lower()
     snapshot = study_snapshot(home)
+    audit = snapshot["evidence_audit"]
+    stale = set(audit["stale_banks"])
+    invalid = set(audit["invalid_citations"] + audit["unsupported_answers"])
     questions = []
     for bank in list_banks(home, include_questions=True):
+        if bank["path"] in stale:
+            continue
         source_title = str(bank.get("source", {}).get("title", ""))
         source_path = str(bank.get("source", {}).get("path", ""))
         if subject_l and subject_l not in f"{source_title} {source_path}".lower():
             continue
         for q in bank["questions"]:
-            if q.get("trust") in ("verified", "trusted"):
+            if q.get("trust") in ("verified", "trusted") and q.get("id") not in invalid:
                 questions.append(q)
     if len(questions) < count:
         raise StudyError(f"Only {len(questions)} verified questions match; verify at least {count} first.")

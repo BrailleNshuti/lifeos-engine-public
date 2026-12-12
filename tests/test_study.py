@@ -202,8 +202,18 @@ def test_evidence_audit_detects_stale_sources_and_tracks_verified_concepts(home)
     assert stale["ready_for_exam"] is False
     with pytest.raises(study.StudyError, match="Source changed"):
         study.get_question_answer(home, function_question["id"])
-    with pytest.raises(study.StudyError, match="evidence audit"):
+    with pytest.raises(study.StudyError, match="Source changed"):
+        study.submit_answer(home, function_question["id"], "A real recall attempt.")
+    assert study.study_snapshot(home)["due_count"] == 0
+    with pytest.raises(study.StudyError, match="Only 0 verified"):
         study.compose_exam(home, title="Blocked exam", count=1)
+    refreshed = study.refresh_question_banks(home, "python")
+    assert refreshed["created"] == 1
+    assert study.refresh_question_banks(home, "python")["skipped"] == 1
+    current = home / refreshed["paths"][0]
+    question = json.loads(current.read_text(encoding="utf-8"))["questions"][0]
+    study.set_question_trust(home, refreshed["paths"][0], question["id"], "verified")
+    assert study.compose_exam(home, title="Current exam", count=1)["question_count"] == 1
 
 
 def test_evidence_audit_rejects_a_citation_that_does_not_support_the_answer(home):
@@ -230,3 +240,20 @@ def test_study_audit_cli_returns_nonzero_only_when_evidence_is_broken(home, caps
     source.write_text(source.read_text(encoding="utf-8") + "\nchanged\n", encoding="utf-8")
     assert main(["--home", str(home), "study", "audit"]) == 1
     assert "stale bank" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("original,edited", [("-1", "1"), ("x > 0", "x < 0"), ("deadlock", "lock"), ("value", "")])
+def test_evidence_preserves_operators_and_answer_boundaries(home, original, edited):
+    source = study.save_note(home, "Example", "Example", f"Q: What is the recorded value?\nA: {original}")
+    question = study.build_question_candidates(home, source.relative_to(home).as_posix())["questions"][0]
+    question["answer"] = edited
+    with pytest.raises(ValueError, match="not supported"):
+        studyevidence.assert_question(home, question)
+
+
+def test_evidence_rejects_an_edited_rubric(home):
+    source = seed_source(home)
+    question = study.build_question_candidates(home, source.relative_to(home).as_posix())["questions"][0]
+    question["key_points"] = ["invented criterion"]
+    with pytest.raises(ValueError, match="rubric"):
+        studyevidence.assert_question(home, question)

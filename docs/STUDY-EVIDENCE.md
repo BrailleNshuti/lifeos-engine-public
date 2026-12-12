@@ -12,7 +12,7 @@ Keep licensed slides, books and exports in the private LifeOS home or another pr
 2. Put the source path in a versioned curriculum under `learning/curricula/`. Steps may name outcomes, prerequisites and explicit concept ids. Without explicit concepts, level 2-4 source headings become stable concept ids.
 3. Run `lifeos study refresh --curriculum ID` to create grounded draft questions.
 4. Compare every draft with its cited span and mark it verified only when both prompt and answer are correct.
-5. Run `lifeos study audit`. Repair every blocked item before using a bank for an exam.
+5. Run `lifeos study audit`. Repair the reported items for the course you intend to practice. Printable mocks and the Cockpit queue exclude affected questions.
 
 ## What the audit proves
 
@@ -32,4 +32,4 @@ It does not prove that the original lecturer material is correct, that concept h
 - **Verified:** a human checked the prompt, answer and cited span.
 - **Trusted:** verified material with clean practice history.
 
-Changing a source invalidates the old bank. Regenerate and verify it again; never silently carry trust across a changed source.
+Changing a source invalidates the old bank. Refresh creates a bank for the current source version. Verify its questions before using them. The old bank remains available for audit history.
