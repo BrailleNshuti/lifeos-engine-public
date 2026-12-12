@@ -9,7 +9,7 @@ import sys
 
 from . import __version__
 from . import commandsdoc, dashdata, egress, nextup, ratewalk, selfcheck, sunday, taskclose, waiting
-from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, focus, forge, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
+from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, focus, forge, brain, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
 from .delegate import run_delegate
 from .notes import post_notes, pre_notes
 from .ask import ADAPTERS, MINIMAL, PROVIDERS, AskError, Blocked, ToolMissing, provider_status, run_ask, run_review
@@ -213,7 +213,7 @@ def cmd_focus(args):
 
 
 def cmd_forge(args):
-    return forge.run(args, find_home(args.home), dt.date.today())
+    return (brain if args.action in brain.ACTIONS else forge).run(args, find_home(args.home), dt.date.today())
 
 
 def cmd_mistakes(args):
@@ -965,8 +965,8 @@ def build_parser():
     foc_p = sub.add_parser("focus", help="which course to practise next: ranks topics by exam date, weak spots and days since last practice")
     foc_p.add_argument("--json", action="store_true")
     foc_p.set_defaults(func=cmd_focus)
-    frg_p = sub.add_parser("forge", help="the system writes its own questions: brief, notes, map, coverage, blind and compare (second reader), file (check and add)")
-    frg_p.add_argument("action", choices=("brief", "notes", "map", "coverage", "blind", "compare", "file"))
+    frg_p = sub.add_parser("forge", help="the system writes its own questions: brief, notes, map, coverage, blind, compare, file; and with no model: gen, mock, miss, forecast, facts, skills, style, sql, write, exam, rules")
+    frg_p.add_argument("action", choices=("brief", "notes", "map", "coverage", "blind", "compare", "file", "gen", "mock", "miss", "forecast", "facts", "skills", "style", "sql", "write", "exam", "rules"))
     frg_p.add_argument("arg", nargs="?", help="brief: topic (default: the one that needs it most); notes/file: the file")
     frg_p.add_argument("answers", nargs="?", help="compare: the second reader's answers, one `1 B` per line")
     frg_p.add_argument("--topic", help="notes/map: topic name (default: the file name)")

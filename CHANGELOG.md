@@ -4,6 +4,18 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- `lifeos forge exam TOPIC` builds a full 90-point mock (14 multiple choice, SQL tasks, written tasks) in one sheet and marks all three parts; difficulty levels follow your recent results; `forge rules` retires error rules nobody picks and replaces them with numeric near-misses; Telegram `/sql` and `/write` drills with marking; robotics generators follow the course (three decimals, one-decimal angles, branch and joint-limit question). Questions may now be up to 600 characters.
+
+- `lifeos forge sql` (SQL tasks marked by running your SQL, with step marks), `lifeos forge write` (written answers against your own concept rubric; missing concepts are logged as misses), and `forge style` now also reads the online exam layout (multiple-choice vs written points, stem words, negative stems, absolute-word habit).
+
+- `lifeos forge style FILE`: learns the university's exam style (task formats and points, command verbs, marking rule, minutes per point) from a real paper into life/exam-style.json, counts only; mock exams in every course then use it and report points.
+
+- `lifeos forge facts|skills`; mock exams now take free-entry answers first (options in a separate file), tag each miss to its error rule automatically, and feed a half-life memory per question skill that makes due skills come up more often.
+
+- `lifeos forge gen|mock|miss|forecast` (`lifeos/genq.py`, `lifeos/brain.py`): hard exam-style questions made without a model from seeded generators with computed answers and error-model distractors; timed mock exams with confidence and a Brier score; miss causes; an honest grade forecast from mock exams only. The forge answer check keeps a minus sign (-6 is not 6).
+
+- `lifeos forge file` now refuses new questions while `lifeos study audit` is blocked, so there is one trust pipeline.
+
 - New: `lifeos study audit` makes the source-grounded Study pipeline the truth gate. It detects changed/missing sources, invalid line citations and answers unsupported by their cited span; verified question tags measure curriculum concept coverage, and the Cockpit blocks exam readiness when evidence integrity fails. Licensed originals remain in the private LifeOS home, never this public engine repository. `lifeos/study.py`, `tests/test_study.py`, `tests/test_cockpit_evidence.py`.
 - Fix: source citations now account for blank lines after YAML front matter, and atomic sibling temp names stay short enough for long Windows sandbox paths.
 - New: forge trust. `lifeos forge map` and `coverage` keep a concept list per course (`life/courses/<topic>.md`) and show which concepts have no questions or keep going wrong; `blind` and `compare` give each batch a second blind reader; `file --notes` rejects answers the notes do not contain. Telegram: `/exams` (days left) and `/coverage <topic>`. Cockpit: an Exam radar list in the Today view from `life/exams.md`. `lifeos/forge.py`, `tests/test_forge.py`, `tests/test_cockpit_radar.py`.
