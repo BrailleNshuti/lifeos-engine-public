@@ -21,7 +21,8 @@ MIX = (("recall", 3), ("apply", 4), ("analyse", 3))
 
 
 def _norm(text):
-    return " ".join(re.sub(r"[^\w ]", " ", str(text).lower()).split())
+    """Lower-case words without punctuation; a minus sign before a digit stays (-6 and 6 are different answers)."""
+    return " ".join(re.sub(r"[^\w ]", " ", re.sub(r"(?<!\w)-(?=\d)", "neg", str(text).lower())).split())
 
 
 def from_notes(text, topic):

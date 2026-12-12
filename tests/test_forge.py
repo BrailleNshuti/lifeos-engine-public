@@ -141,3 +141,8 @@ def test_file_refuses_while_the_study_evidence_audit_is_blocked(tmp_path, monkey
     res = forge.file_candidates(home, cand, DAY)
     assert res["added"] == 0 and "evidence audit" in res["reasons"][0][1]
     assert not (home / "life" / "hourly.md").read_text(encoding="utf-8").count("forge 2026-12-12")
+
+
+def test_a_minus_sign_makes_a_different_answer():
+    good, bad = forge.check("/nonexistent", ["alpha | Result of the sobel patch? | -6 | Sum with signs. | 6; 20; 7"])
+    assert good and not bad
