@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- New: `lifeos focus` and Telegram `/focus`: topics ranked by exam date, weak spots and days since last practice, from `life/exams.md` and `logs/hourly.jsonl`; the hourly question now comes from the topic focus picks when `exams.md` exists (unchanged when it does not). `lifeos/focus.py`, `tests/test_focus.py` (made-up topics and dates only).
+
 
 - Read lessons inside the Cockpit: under "Study from GitHub", each repo lists its lessons (markdown files its README links to) and a Read README button; clicking one shows the file as text in the Knowledge Map, with a link to GitHub. Only repos listed in `logs/skills.md` and only relative `.md` paths are fetched, once, and kept in `learning/repos/`; the write token is required, and the page itself still makes no network request.
 - Study from GitHub: `lifeos syllabus sync` copies the headings of the GitHub repos named in a skill's Next proof cell (`logs/skills.md`, after "GitHub:") into `learning/syllabus.json`; the Knowledge Map shows them under each skill as "Study from GitHub", with a link to the repo, read offline. Only `owner/name` repos are fetched, README only, 400 KB cap, a failed repo keeps its older copy. `lifeos syllabus show [skill]` prints the same in a terminal.
