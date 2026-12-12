@@ -387,7 +387,7 @@ def _run(code):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         exec(code, {"__builtins__": {"print": print, "range": range, "len": len, "list": list, "Exception": Exception, "ValueError": ValueError, "KeyError": KeyError, "dict": dict}})
-    return out.getvalue().strip().replace("\n", " ⏎ ")
+    return out.getvalue().strip().replace("\n", " ")
 
 
 def se_default(rng):
