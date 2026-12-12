@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import choices, daily
+from . import choices, daily, focus
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -93,6 +93,12 @@ def _next_question(home, events, topic=None, today=None):
     if wrong:
         return wrong[0]
     return min(bank, key=lambda q: (count.get(q["qid"], 0), bank.index(q)))
+
+
+def _focus_topic(home, today):
+    """The topic focus picks from life/exams.md among topics that have questions, or None (no file)."""
+    topics = {q["topic"] for q in load_bank(home)}
+    return focus.pick_topic(home, today, extra_topics=sorted(topics), only=topics)
 
 
 def _question_message(question):
@@ -229,12 +235,12 @@ def tick(home, api, chat_id, now):
             if pending:
                 _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
                 events = read_events(home)
-            question = _next_question(home, events)
+            question = _next_question(home, events, _focus_topic(home, now.date()), now.date())
             _send_question(api, question)
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
 
 
-HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /weak (what to repeat), "
+HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /weak (what to repeat), "
         "/notes (saved today), /plan, /summary. Answer the open question by tapping A to D or in a few words, or type a short note. "
         "Voice notes are not read yet: please type.")
 
@@ -285,6 +291,8 @@ def reply(home, api, text, now):
         api.send("I cannot read voice notes yet. Please type a short answer.")
     elif word == "/score":
         api.send(_score_text(home))
+    elif word == "/focus":
+        api.send(focus.text(home, now.date(), sorted({q["topic"] for q in load_bank(home)})))
     elif word == "/weak":
         api.send(_weak_text(home))
     elif word == "/notes":
