@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import choices, daily, focus, forge, sqldrill, tgstyle, writing
+from . import answercheck, choices, daily, focus, forge, sqldrill, tgstyle, writing
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -54,9 +54,7 @@ def _norm(text):
 
 
 def _is_right(question, answer):
-    given = _norm(answer)
-    return any(given == _norm(a) or (len(_norm(a)) > 3 and _norm(a) in given) for a in question["answers"]) or \
-        any(given == _norm(a) for a in question["answers"])
+    return any(answercheck.says(answer, a) for a in question["answers"])
 
 
 def _pending(events):
@@ -112,7 +110,8 @@ def _question_message(question, i=None, n=None):
     if not opts:
         return text, None
     text += "\n" + "\n".join(f"{letter}) {option}" for letter, option in zip(choices.LETTERS, opts)) + "\nTap a letter or type your answer."
-    row = [(letter, f"pick:{n_}") for n_, letter in enumerate(choices.LETTERS, 1)]
+    ref = question["qid"] + ":" if len(question["qid"]) <= 40 else ""
+    row = [(letter, f"pick:{ref}{n_}") for n_, letter in enumerate(choices.LETTERS, 1)]
     return text, [row, [("💡 Hint", "hint"), ("⏭ Skip", "skip")]]
 
 
@@ -286,17 +285,20 @@ def _handle_reply(home, api, text, now):
     if text == "/skip":
         _skip(home, api, now)
         return
-    pick = re.fullmatch(r"/pick (\d)", text)
+    pick = re.fullmatch(r"/pick (?:(\S{1,40}) )?(\d)", text)
+    if pick and pick.group(1) and (not pending or pending["qid"] != pick.group(1)):
+        api.send("That question is already closed. Send `next` for a new one.")
+        return
     if pick and not pending:
         api.send("That question is already closed. Send `next` for a new one.")
         return
     if pick:
         question = find_question(home, pending["qid"])
         opts = choices.options(question) if question else []
-        if not 1 <= int(pick.group(1)) <= len(opts):
+        if not 1 <= int(pick.group(2)) <= len(opts):
             api.send("Tap A, B, C or D, or type your answer.")
             return
-        text = opts[int(pick.group(1)) - 1]
+        text = opts[int(pick.group(2)) - 1]
     if not pending and text.endswith("?"):
         api.send("I am a quiz and log bot, not a chat. Send `next` for a question, /weak or /score for your results, "
                  "/notes for what I saved today, or /help.")
@@ -381,12 +383,17 @@ def tick(home, api, chat_id, now):
         updates = []
     for update in updates:
         offset = max(offset, update["update_id"] + 1)
-        message = update.get("message") or {}
-        if (message.get("chat") or {}).get("id") == chat_id:
-            reply(home, api, message.get("text"), now)
-        tap = update.get("callback_query") or {}
-        if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:\d|hint|skip", str(tap.get("data"))):
-            _handle_reply(home, api, "/pick " + tap["data"][5:] if tap["data"].startswith("pick:") else "/" + tap["data"], now)
+        _add(home, {"t": "offset", "n": offset})  # saved first: one bad update must not be replayed forever
+        try:
+            message = update.get("message") or {}
+            if (message.get("chat") or {}).get("id") == chat_id:
+                reply(home, api, message.get("text"), now)
+            tap = update.get("callback_query") or {}
+            data = str(tap.get("data"))
+            if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:(?:\S{1,40}:)?\d|hint|skip", data):
+                _handle_reply(home, api, "/" + data.replace(":", " ", 1).replace(":", " ") if data.startswith("pick:") else "/" + data, now)
+        except Exception as err:  # noqa: BLE001  (a bad reply is logged, never fatal)
+            _add(home, {"t": "error", "at": now.isoformat(timespec="minutes"), "update": update.get("update_id"), "kind": type(err).__name__})
     _add(home, {"t": "offset", "n": offset})
     events = read_events(home)
     iso = now.date().isoformat()
@@ -470,8 +477,13 @@ def _notes_text(home, now):
     return "Notes today:\n" + "\n".join(f"- {n}" for n in notes[-10:]) if notes else "No notes saved today."
 
 
-def reply(home, api, text, now):
-    """Handle one message right now (live mode): a command, or an answer to the open question. No polling."""
+def reply(home, api, text, now, update_id=None):
+    """Handle one message right now (live mode): a command, or an answer to the open question. No polling.
+    With an update id, a delivery Telegram or the Worker repeats is handled once."""
+    if update_id is not None:
+        if any(e["t"] == "seen" and e.get("id") == update_id for e in read_events(home)):
+            return
+        _add(home, {"t": "seen", "id": update_id})
     word = " ".join(str(text or "").lower().split())
     if word in ("/start", "/help"):
         api.send(HELP)
@@ -546,7 +558,8 @@ def cmd_telegram(args):
     now = dt.datetime.fromisoformat(args.at) if args.at else dt.datetime.now(__import__("zoneinfo").ZoneInfo(args.tz)).replace(tzinfo=None)
     api = TelegramApi(token, chat)
     if args.action == "reply":
-        reply(Path(args.home), api, os.environ.get("TELEGRAM_TEXT", ""), now)
+        uid = os.environ.get("TELEGRAM_UPDATE_ID", "")
+        reply(Path(args.home), api, os.environ.get("TELEGRAM_TEXT", ""), now, update_id=int(uid) if uid.isdigit() else None)
     else:
         tick(Path(args.home), api, int(chat), now)
     print(f"{args.action} done at {now:%Y-%m-%d %H:%M}")

@@ -88,7 +88,7 @@ def test_question_message_lists_options_and_sends_buttons(tmp_path, monkeypatch)
     telegram.tick(home, api, 42, at(10))
     text = api.sent[-1]
     assert "A) " in text and "D) " in text
-    assert [b[1] for b in api.buttons[-1][0]] == ["pick:1", "pick:2", "pick:3", "pick:4"]
+    assert [b[1].rsplit(":", 1)[-1] for b in api.buttons[-1][0]] == ["1", "2", "3", "4"] and all(b[1].count(":") == 2 for b in api.buttons[-1][0])
     assert [b[0] for b in api.buttons[-1][0]] == ["A", "B", "C", "D"]
     assert [b[1] for b in api.buttons[-1][1]] == ["hint", "skip"]
 

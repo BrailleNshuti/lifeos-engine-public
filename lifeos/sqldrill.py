@@ -212,6 +212,13 @@ def _structure(con, name):
     return info, fks
 
 
+def _ts(con, name):
+    try:
+        return _table_state(con, name)
+    except sqlite3.Error:  # the answer dropped or damaged the table
+        return None
+
+
 def mark_one(t, sql):
     """(points earned, reason, detail) for one answer."""
     ref = _db(t)
@@ -238,8 +245,10 @@ def mark_one(t, sql):
         return _half(got * P), why, {}
     if t["kind"] == "state":
         tabs = t["tables"]
-        right = sum(1 for n in tabs if _table_state(con, n) == _table_state(ref, n))
-        got = (0.25 if not err else 0) + 0.75 * right / len(tabs)
+        base = _db(t)
+        right = sum(1 for n in tabs if _ts(con, n) is not None and _ts(con, n) == _ts(ref, n))
+        changed = any(_ts(con, n) != _ts(base, n) for n in tabs)  # a statement that changes nothing earns nothing
+        got = (0.25 if (not err and changed) else 0) + 0.75 * right / len(tabs)
         why = (err + "; " if err else "") + f"{right} of {len(tabs)} tables end in the right state"
         return _half(got * P), why, {}
     name = t["tables"][0]

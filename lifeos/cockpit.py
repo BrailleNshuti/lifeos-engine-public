@@ -722,8 +722,8 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                         self._send_json(403, {"error": "SQL marking runs only on the laptop itself."})
                         return
                     answers = body.get("answers") or {}
-                    text = "\n".join(f"{int(k)}: {str(v)[:4000]}" for k, v in list(answers.items())[:60])
-                    self._send_json(200, fullexam.finish(home, fullexam.sheet_path(home, str(body.get("id", ""))), text, clock.today()))
+                    given = {int(k): str(v)[:4000] for k, v in list(answers.items())[:60]}
+                    self._send_json(200, fullexam.finish(home, fullexam.sheet_path(home, str(body.get("id", ""))), given, clock.today()))
                     return
                 if parsed.path == "/api/study/exam":
                     result = study.compose_exam(

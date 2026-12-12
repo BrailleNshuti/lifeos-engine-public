@@ -19,7 +19,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import examstyle, focus, forge, fullexam, genq, sqldrill, writing
+from . import answercheck, examstyle, focus, forge, fullexam, genq, sqldrill, writing
 
 ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills", "style", "sql", "write", "exam", "rules")
 CAUSES = {"concept": "you did not know the idea: re-read the source, then write it in your own words",
@@ -127,16 +127,8 @@ def add_lines(home, lines, today):
     return len(good), len(bad)
 
 
-def _numbers(text):
-    return [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", str(text))]
-
-
-def same_answer(given, truth):
-    """Free-entry check: the same numbers within a small tolerance (units ignored), or the same words."""
-    a, b = _numbers(given), _numbers(truth)
-    if b:
-        return len(a) == len(b) and all(abs(x - y) <= max(0.011, abs(y) * 0.005) for x, y in zip(a, b))
-    return re.sub(r"\W+", " ", str(given).lower()).strip() == re.sub(r"\W+", " ", str(truth).lower()).strip()
+_numbers = answercheck.numbers
+same_answer = answercheck.same_answer
 
 
 def mock(args, home, today):

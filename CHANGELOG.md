@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Review fixes: a sheet counts as one mock however often it is marked; a destructive SQL reply no longer crashes marking or blocks the bot (the offset is saved first, each update is isolated); repeated deliveries are handled once; answer buttons carry the question id, so a stale tap is refused (redeploy the Worker); question ids are content hashes, not line numbers; typed answers match on numbers and whole words, a negated answer is wrong; written answers need whole, non-negated keywords and keyword dumping is capped; exam answers are a dict, a choice is exactly one letter; SQL earns no credit for a statement that changes nothing.
 - Cockpit tab Learn > Mock exam: pick a topic, build a 90-point mock, answer it against a countdown (multiple choice, SQL, written), mark it, see part scores and the grade; missed questions are added to `life/hourly.md`, so Recall, quizzes and the phone bot ask them again. The key never leaves the server; SQL marking runs only on the laptop.
 - Telegram: every hour is a round of 5 multiple-choice questions with progress bars, streaks, a recap and Hint and Skip buttons; the first and last hour of the day are one detailed task (SQL or written) when a rubric exists; new commands /round, /streak, /hint, /skip; friendlier morning, top-3 and evening texts (the summary stays). Redeploy `integrations/telegram-worker.js` so Hint and Skip taps reach the bot.
 
