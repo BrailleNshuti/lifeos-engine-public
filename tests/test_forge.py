@@ -131,3 +131,18 @@ def test_cli_blind_compare_round_trip(tmp_path, capsys):
     assert cli.main(["--home", str(home), "forge", "compare", str(tmp_path / "cand.key.json"), str(ans)]) == 0
     ans.write_text("1 " + ("A" if key["1"] != "A" else "B") + "\n", encoding="utf-8")
     assert cli.main(["--home", str(home), "forge", "compare", str(tmp_path / "cand.key.json"), str(ans)]) == 1
+
+
+def test_file_refuses_while_the_study_evidence_audit_is_blocked(tmp_path, monkeypatch):
+    home = _home(tmp_path)
+    cand = tmp_path / "cand.txt"
+    cand.write_text("alpha | Which lock admits one thread? | mutex | A mutex locks. | semaphore; deadlock; cache\n", encoding="utf-8")
+    monkeypatch.setattr(forge.study, "evidence_audit", lambda h: {"status": "blocked", "problems": ["stale bank x"]})
+    res = forge.file_candidates(home, cand, DAY)
+    assert res["added"] == 0 and "evidence audit" in res["reasons"][0][1]
+    assert not (home / "life" / "hourly.md").read_text(encoding="utf-8").count("forge 2026-12-12")
+
+
+def test_a_minus_sign_makes_a_different_answer():
+    good, bad = forge.check("/nonexistent", ["alpha | Result of the sobel patch? | -6 | Sum with signs. | 6; 20; 7"])
+    assert good and not bad

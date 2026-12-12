@@ -218,3 +218,43 @@ def test_coverage_command_names_concepts_without_questions(tmp_path):
     api = Fake()
     telegram.reply(tmp_path, api, "/coverage alpha", at(10))
     assert "deadlock" in api.sent[0] and "no questions" in api.sent[0]
+
+
+def test_sql_command_asks_a_task_and_marks_the_reply(tmp_path):
+    api = Fake()
+    telegram.reply(tmp_path, api, "/sql", at(10))
+    assert "SQL task" in api.sent[0] and "points" in api.sent[0]
+    ask = [e for e in events(tmp_path) if e["t"] == "sqlask"][0]
+    from lifeos import sqldrill
+    t = sqldrill.task_from(ask["seed"])
+    telegram.reply(tmp_path, api, " ".join(t["ref"]), at(10, 6))
+    assert api.sent[-1].startswith(f"{t['points']:g}/{t['points']}")
+    assert [e["t"] for e in events(tmp_path)][-1] == "sqlmark"
+    telegram.reply(tmp_path, api, "SELECT 1", at(10, 7))  # nothing open: a plain note
+    assert api.sent[-1] == "Noted."
+
+
+def test_write_command_marks_against_the_rubric_and_logs_missing_concepts(tmp_path):
+    api = Fake()
+    (tmp_path / "plan" / "rubrics").mkdir(parents=True)
+    (tmp_path / "plan" / "rubrics" / "t.md").write_text("database | 6 | Describe a RIGHT JOIN. | right table: right; all rows: all rows; null left: null\n", encoding="utf-8")
+    telegram.reply(tmp_path, api, "/write", at(10))
+    assert "Written task (6 points)" in api.sent[0]
+    telegram.reply(tmp_path, api, "It keeps all rows of the right table.", at(10, 5))
+    assert "4/6" in api.sent[-1] and "null left" in api.sent[-1]
+    assert "missing:null left" in (tmp_path / "logs" / "misses.jsonl").read_text(encoding="utf-8")
+
+
+def test_commands_work_in_hourly_polling_mode_too(tmp_path):
+    api = Fake([msg(1, "/sql")])
+    telegram.tick(tmp_path, api, 42, at(11))
+    assert any("SQL task" in s for s in api.sent)
+
+
+def test_a_long_generated_question_reaches_the_phone_in_full(tmp_path):
+    (tmp_path / "life").mkdir()
+    tail = "How many rows does `SELECT * FROM dept LEFT JOIN emp ON emp.dept_id = dept.id` return?"
+    q = "Table emp has 8 rows, 1 of them with dept_id NULL; dept has 4 rows. " + "The data is: emp(dept_id) = [1, None, 3, 3, 2, 2, 3, 2], dept(id) = [1, 2, 3, 4]. " * 2 + tail
+    (tmp_path / "life" / "hourly.md").write_text(f"- database | {q} | 9 | why | 8; 7; 6\n", encoding="utf-8")
+    from lifeos.quizbank import load_bank
+    assert [x for x in load_bank(tmp_path) if x["topic"] == "database"][0]["question"].endswith("return?")
