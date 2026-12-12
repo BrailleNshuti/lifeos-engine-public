@@ -24,11 +24,31 @@ def parse(text):
     return tasks
 
 
+NEGATIONS = ("not", "no", "never", "without", "isn't", "isnt", "doesn't", "doesnt", "don't", "dont", "cannot", "nor")
+
+
+def _has(low, key):
+    """The keyword as a whole word (a plural s is fine) and not negated in the three words before it."""
+    for m in re.finditer(r"(?<![\w'])" + re.escape(key) + r"(?:s|es|ed|d|ing)?(?![\w'])", low):
+        before = re.findall(r"[\w']+", low[:m.start()])[-3:]
+        if not any(w in NEGATIONS for w in before):
+            return True
+    return False
+
+
 def mark(task, answer):
-    low = answer.lower()
-    hit = [c["label"] for c in task["concepts"] if any(k in low for k in c["keys"])]
+    """Whole-word, non-negated keywords; a short answer or a list of keywords is capped, so keyword dumping does not pay."""
+    low = str(answer).lower()
+    hit = [c["label"] for c in task["concepts"] if any(_has(low, k) for k in c["keys"])]
     missing = [c["label"] for c in task["concepts"] if c["label"] not in hit]
-    return round(task["points"] * len(hit) / len(task["concepts"]) * 2) / 2, hit, missing
+    words = re.findall(r"[\w']+", low)
+    keys = {w for c in task["concepts"] for k in c["keys"] for w in re.findall(r"[\w']+", k.lower())}
+    share = sum(1 for w in words if w in keys) / len(words) if words else 1
+    cap = min(1.0, len(words) / (2 * len(task["concepts"])))
+    if share > 0.85:
+        cap = min(cap, 0.3)
+    frac = min(len(hit) / len(task["concepts"]), cap)
+    return round(task["points"] * frac * 2) / 2, hit, missing
 
 
 def sheet(path):

@@ -4,6 +4,7 @@ Built-in questions, your own in `life/hourly.md` (`topic | question | answer; an
 the quiz of every lesson already served. `make_quiz` picks questions that have three written wrong options; `grade_quiz`
 checks the options you tapped and logs one line to `logs/drill.jsonl` (kind `choice`)."""
 import datetime as dt
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -27,6 +28,11 @@ BANK = (  # topic | question | accepted answers | explanation | three wrong opti
     ("data", "In machine learning, what do we call data the model never saw while training?", ("test set", "test data", "the test set"), "The test set measures how well the model generalises.", ("training set", "feature matrix", "loss curve")),
 )
 
+def _hid(topic, question):
+    """A question id that does not change when lines move: a hash of the topic and the question text."""
+    return "h" + hashlib.sha1(f"{topic}|{question}".encode("utf-8")).hexdigest()[:8]
+
+
 def load_bank(home):
     """Questions from life/hourly.md (`topic | question | answer; answer | explanation | wrong; wrong; wrong` (the last part is optional)) plus the built-in set."""
     items = [{"qid": f"b{i}", "topic": t, "question": q, "answers": list(a), "why": w, "wrong": list(x)}
@@ -36,7 +42,7 @@ def load_bank(home):
         for n, raw in enumerate(path.read_text(encoding="utf-8-sig").splitlines()):
             parts = [p.strip() for p in raw.lstrip("- ").split("|")]
             if len(parts) in (4, 5) and all(parts[:4]):
-                items.append({"qid": f"h{n}", "topic": parts[0], "question": parts[1][:600],
+                items.append({"qid": _hid(parts[0], parts[1]), "topic": parts[0], "question": parts[1][:600],
                               "answers": [a.strip().lower() for a in parts[2].split(";") if a.strip()], "why": parts[3][:600],
                               "wrong": [a.lower() for a in choices.split_wrong(parts[4])] if len(parts) == 5 else []})
     items += [{k: v for k, v in q.items() if k != "date"} for q in daily.questions(home)]
