@@ -67,8 +67,8 @@ def test_file_appends_only_good_lines_and_dates_them(tmp_path):
 def test_brief_targets_the_nearest_exam_and_the_weak_questions(tmp_path):
     bank = ["- alpha | Which lock admits one thread? | mutex | A mutex locks. | semaphore; deadlock; cache",
             "- beta | What is X? | y | z | a; b; c"]
-    ans = [{"t": "asked", "at": "2026-12-10T09:00", "qid": "h0", "topic": "alpha"},
-           {"t": "answered", "at": "2026-12-10T09:01", "qid": "h0", "topic": "alpha", "ok": False}]
+    ans = [{"t": "asked", "at": "2026-12-10T09:00", "qid": "h92fc0612", "topic": "alpha"},
+           {"t": "answered", "at": "2026-12-10T09:01", "qid": "h92fc0612", "topic": "alpha", "ok": False}]
     home = _home(tmp_path, bank=bank, exams=["- 2027-03-12 | alpha | exam | 2", "- 2027-05-30 | beta | exam | 1"], answers=ans)
     text = forge.brief(home, DAY, count=10)
     assert "alpha" in text.split("\n")[0]
@@ -106,7 +106,7 @@ def test_blind_sheet_hides_the_key_and_compare_finds_disagreements():
 
 def test_map_lists_concepts_and_coverage_shows_gaps_and_weak_ones(tmp_path):
     bank = ["- alpha | Which lock admits one thread? | mutex | A mutex locks. | semaphore; deadlock; cache"]
-    ans = [{"t": "answered", "at": "2026-12-10T09:01", "qid": "h0", "topic": "alpha", "ok": False}]
+    ans = [{"t": "answered", "at": "2026-12-10T09:01", "qid": "h92fc0612", "topic": "alpha", "ok": False}]
     home = _home(tmp_path, bank=bank, answers=ans)
     path = forge.write_map(home, "alpha", NOTES)
     assert path.name == "alpha.md" and "mutex" in path.read_text(encoding="utf-8")
