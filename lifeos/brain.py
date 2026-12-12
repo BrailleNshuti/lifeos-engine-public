@@ -1,0 +1,162 @@
+"""The brain: questions the system makes itself (no model), timed mock exams, why-I-missed-it causes and an honest grade forecast.
+
+`lifeos forge gen [add]`      computed questions for the topic that needs it most (or --topic); `add` files them into life/hourly.md
+`lifeos forge mock`           a timed sheet of fresh questions with no key; give it back with your answers (`1 B 2`, confidence 1-3) to mark it
+`lifeos forge miss T CAUSE`   record why you missed something: concept, misread, slip, time or guess
+`lifeos forge forecast`       a grade range per exam from mock exams only; hidden until there are three, because quiz answers measure recognition"""
+import datetime as dt
+import json
+from pathlib import Path
+
+from . import focus, forge, genq
+
+ACTIONS = ("gen", "mock", "miss", "forecast")
+CAUSES = {"concept": "you did not know the idea: re-read the source, then write it in your own words",
+          "misread": "you misread the question: underline the unknown and the units before you start",
+          "slip": "the method was right, the arithmetic or sign was not: redo it with the units written at each step",
+          "time": "you ran out of time: practise the same item type against a clock",
+          "guess": "you guessed: treat it as not known and revisit it in three days"}
+CONFIDENCE = {1: 0.4, 2: 0.7, 3: 0.9}
+GRADES = ((95, 1.0), (90, 1.3), (85, 1.7), (80, 2.0), (75, 2.3), (70, 2.7), (65, 3.0), (60, 3.3), (55, 3.7), (50, 4.0))
+TARGET = 2.3
+MIN_MOCKS = 3
+
+
+def grade_for(pct):
+    return next((g for floor, g in GRADES if pct >= floor), 5.0)
+
+
+def _read(path):
+    p = Path(path)
+    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.is_file() else []
+
+
+def _append(home, name, row):
+    path = Path(home) / "logs" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def generate(topic, count, seed):
+    """Up to `count` distinct computed questions, cycling the topic's generators so every kind appears."""
+    out, seen, tries = [], set(), 0
+    while len(out) < count and tries < count * 6:
+        q = genq.make(topic, seed * 1000 + tries, which=tries)
+        tries += 1
+        if q and q["question"] not in seen:
+            seen.add(q["question"])
+            out.append(q)
+    return out
+
+
+def _topic(args, home, today):
+    return (args.topic or focus.pick_topic(home, today, only=set(genq.topics()), seed=args.seed) or "robotics").lower()
+
+
+def add_lines(home, lines, today):
+    """File lines into life/hourly.md after the forge check (format, three distinct wrong options, no duplicates)."""
+    good, bad = forge.check(home, lines)
+    if good:
+        target = Path(home) / "life" / "hourly.md"
+        old = target.read_text(encoding="utf-8-sig") if target.is_file() else ""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(old.rstrip("\n") + f"\n# brain {today.isoformat()}\n" + "\n".join("- " + g for g in good) + "\n", encoding="utf-8")
+    return len(good), len(bad)
+
+
+def mock(args, home, today):
+    topic = _topic(args, home, today)
+    qs = generate(topic, args.count, args.seed)
+    if not qs:
+        print(f"No generator for {topic}. Topics with one: {', '.join(genq.topics())}")
+        return 1
+    lines = [genq.line(q) for q in qs]
+    sheet, key = forge.blind(lines, seed=args.seed)
+    base = Path(home) / "reviews" / f"mock-{topic}-{today.isoformat()}"
+    base.parent.mkdir(parents=True, exist_ok=True)
+    minutes = max(5, round(len(qs) * 90 / 45))
+    head = (f"# Mock exam: {topic} · {today.isoformat()}\nTime: {minutes} minutes, no notes beyond your formula sheet, no AI, no feedback until you finish. "
+            f"Answer as `1 B 2` (question, letter, confidence 1 sure-not, 2 fairly, 3 certain).\n\n")
+    base.with_suffix(".md").write_text(head + sheet, encoding="utf-8")
+    base.with_suffix(".key.json").write_text(json.dumps({"topic": topic, "key": key, "why": [q["explanation"] for q in qs]}, ensure_ascii=False), encoding="utf-8")
+    print(f"wrote {base.with_suffix('.md')} ({len(qs)} questions, {minutes} minutes). Mark it: lifeos forge mock {base.with_suffix('.md')} <your answers file>")
+    return 0
+
+
+def mark(args, home, today):
+    sheet = Path(args.arg)
+    info = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
+    given, conf = {}, {}
+    import re
+    for raw in Path(args.answers).read_text(encoding="utf-8-sig").splitlines():
+        m = re.match(r"^\s*(\d+)\s*[.:)\-]?\s*([A-Da-d])\b\s*([123])?", raw)
+        if m:
+            given[m.group(1)] = m.group(2).upper()
+            if m.group(3):
+                conf[m.group(1)] = CONFIDENCE[int(m.group(3))]
+    res = forge.compare(info["key"], "\n".join(f"{n} {g}" for n, g in given.items()))
+    right, total = len(res["agree"]), len(info["key"])
+    brier = [(conf[n] - (1 if n in res["agree"] else 0)) ** 2 for n in conf]
+    row = {"date": today.isoformat(), "topic": info["topic"], "n": total, "right": right,
+           "brier": round(sum(brier) / len(brier), 3) if brier else None}
+    _append(home, "mocks.jsonl", row)
+    print(f"{info['topic']}: {right} of {total} right ({100 * right // total}%).")
+    for n, want, got in res["disagree"]:
+        sure = " (you were certain: an illusion of knowing)" if conf.get(n, 0) >= 0.9 else ""
+        print(f"- question {n}: you said {got}, right is {want}{sure}. {info['why'][int(n) - 1]}")
+    for n in res["missing"]:
+        print(f"- question {n}: no answer; that is a miss. {info['why'][int(n) - 1]}")
+    print("Now record why for each miss: lifeos forge miss " + info["topic"] + " <concept|misread|slip|time|guess>")
+    return 0
+
+
+def miss(args, home, today):
+    topic, cause = (args.arg or "").lower(), (args.answers or "").lower()
+    if cause not in CAUSES or not topic:
+        print("Usage: lifeos forge miss <topic> <" + "|".join(CAUSES) + ">")
+        return 1
+    _append(home, "misses.jsonl", {"date": today.isoformat(), "topic": topic, "cause": cause})
+    mine = [r["cause"] for r in _read(Path(home) / "logs" / "misses.jsonl") if r.get("topic") == topic]
+    counts = sorted(((mine.count(c), c) for c in CAUSES if c in mine), reverse=True)
+    print(f"{topic}: " + ", ".join(f"{c} {n}" for n, c in counts) + f". Biggest cause: {counts[0][1]}: {CAUSES[counts[0][1]]}.")
+    return 0
+
+
+def forecast(home, today):
+    rows = _read(Path(home) / "logs" / "mocks.jsonl")
+    exams = {r["topic"]: r for r in focus.read_exams(home, today)}
+    print("Grade forecast from mock exams only (quiz answers measure recognition, not exam skill).")
+    topics = sorted({r["topic"] for r in rows} | set(exams))
+    for t in topics:
+        mine = [100 * r["right"] / r["n"] for r in rows if r["topic"] == t][-MIN_MOCKS:]
+        when = f", exam {exams[t]['date']}" if t in exams else ""
+        if len(mine) < MIN_MOCKS:
+            print(f"- {t}{when}: hidden until {MIN_MOCKS} mock exams ({len(mine)} so far). A forecast from fewer would be a guess.")
+            continue
+        lo, hi = max(0, min(mine) - 5), min(100, max(mine) + 5)
+        glo, ghi = grade_for(hi), grade_for(lo)
+        gap = "on target" if ghi <= TARGET else f"{round(ghi - TARGET, 1)} above the {TARGET} target in the worst case"
+        print(f"- {t}{when}: {int(lo)}-{int(hi)}% in mocks, grade {glo} to {ghi}; {gap}. Mocks are fresh questions; real exams also test explanations, so keep the margin.")
+    return 0
+
+
+def run(args, home, today):
+    if args.action == "gen":
+        topic = _topic(args, home, today)
+        qs = generate(topic, args.count, args.seed)
+        lines = [genq.line(q) for q in qs]
+        if not lines:
+            print(f"No generator for {topic}. Topics with one: {', '.join(genq.topics())}")
+            return 1
+        if args.arg == "add":
+            added, rejected = add_lines(home, lines, today)
+            print(f"{topic}: added {added}, rejected {rejected} (duplicates or weak lines)")
+        else:
+            print("\n".join(lines))
+        return 0
+    if args.action == "mock":
+        return mark(args, home, today) if args.arg and args.answers else mock(args, home, today)
+    if args.action == "miss":
+        return miss(args, home, today)
+    return forecast(home, today)

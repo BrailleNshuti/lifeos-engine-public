@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- `lifeos forge gen|mock|miss|forecast` (`lifeos/genq.py`, `lifeos/brain.py`): hard exam-style questions made without a model from seeded generators with computed answers and error-model distractors; timed mock exams with confidence and a Brier score; miss causes; an honest grade forecast from mock exams only. The forge answer check keeps a minus sign (-6 is not 6).
+
 - `lifeos forge file` now refuses new questions while `lifeos study audit` is blocked, so there is one trust pipeline.
 
 - New: `lifeos study audit` makes the source-grounded Study pipeline the truth gate. It detects changed/missing sources, invalid line citations and answers unsupported by their cited span; verified question tags measure curriculum concept coverage, and the Cockpit blocks exam readiness when evidence integrity fails. Licensed originals remain in the private LifeOS home, never this public engine repository. `lifeos/study.py`, `tests/test_study.py`, `tests/test_cockpit_evidence.py`.
