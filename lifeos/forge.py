@@ -121,7 +121,7 @@ def brief(home, today, topic=None, count=20):
            "",
            "Goal: help me pass this with the best grade, then use it in a job. Write only from the course material I give you; if it is missing, say what you need.",
            f"Mix: {plan['recall']} recall (a term or fact), {plan['apply']} apply (a small case or calculation), {plan['analyse']} analyse (why, compare, find the flaw).",
-           "Exam format: IU exams are about 53% written. Besides multiple choice, add a few written prompts with 3 to 5 key points a good answer must hit.",
+           "Exam format: many university exams are about half written; check the practice exam. Besides multiple choice, add a few written prompts with 3 to 5 key points a good answer must hit.",
            "Multiple choice rules: one correct answer, three wrong options that are plausible mistakes a student really makes (not silly), similar length, no 'all of the above', no clue in the wording.",
            "Write each question so it tests understanding, not the wording of one slide. Add a one-sentence explanation of why the answer is right and why the commonest wrong option is not.",
            "Hard questions first: at least a third should need two steps of reasoning."]
