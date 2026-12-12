@@ -5,16 +5,19 @@
 `lifeos forge miss T CAUSE`   record why you missed something: concept, misread, slip, time or guess
 `lifeos forge forecast`       a grade range per exam from mock exams only; hidden until there are three, because quiz answers measure recognition
 `lifeos forge facts FILE`     conceptual questions from your own fact table (`group | member; member`), `add` files them
+`lifeos forge style FILE`    learn how your university words and marks its exams from a paper (text or pdf); mocks then follow that style in every course
 `lifeos forge skills`         which question skills are due for practice (half-life memory per skill, fed by mock exams)"""
 import datetime as dt
 import json
 import random
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
-from . import focus, forge, genq
+from . import examstyle, focus, forge, genq
 
-ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills")
+ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills", "style")
 CAUSES = {"concept": "you did not know the idea: re-read the source, then write it in your own words",
           "misread": "you misread the question: underline the unknown and the units before you start",
           "slip": "the method was right, the arithmetic or sign was not: redo it with the units written at each step",
@@ -109,6 +112,8 @@ def mock(args, home, today):
     if not qs:
         print(f"No generator for {topic}. Topics with one: {', '.join(genq.topics())}")
         return 1
+    style = examstyle.load(home)
+    qs = [examstyle.frame(q, style, any(ch.isdigit() for ch in q["answer"])) for q in qs]
     rng = random.Random(args.seed)
     key, options, ask, opts = {}, [], [], []
     for n, q in enumerate(qs, 1):
@@ -120,15 +125,17 @@ def mock(args, home, today):
         opts.append(f"{n}. {q['question']}\n" + "\n".join(f"   {'ABCD'[i]}) {t}" for i, t in enumerate(letters)))
     base = Path(home) / "reviews" / f"mock-{topic}-{today.isoformat()}"
     base.parent.mkdir(parents=True, exist_ok=True)
-    minutes = max(5, round(len(qs) * 90 / 45))
-    head = (f"# Mock exam: {topic} · {today.isoformat()}\nTime: {minutes} minutes, no notes beyond your formula sheet, no AI, no feedback until you finish.\n"
+    total = sum(q.get("points", 0) for q in qs)
+    minutes = examstyle.minutes(style, total) if style else max(5, round(len(qs) * 90 / 45))
+    extra = (f"Maximum: {total} points. " + " ".join(examstyle.rules(style)) + "\n") if style else ""
+    head = (f"# Mock exam: {topic} · {today.isoformat()}\nTime: {minutes} minutes, no AI, no feedback until you finish.\n{extra}"
             "Round 1: write your own answer first, as `3: 3.46 m @2` (question, answer, @confidence 1 unsure, 2 fairly, 3 certain). "
             "Round 2 (only for what you could not solve): the options are in the .options.md file; answer as `3 B 2`.\n\n")
     base.with_suffix(".md").write_text(head + "\n\n".join(ask) + "\n", encoding="utf-8")
     base.with_suffix(".options.md").write_text(f"# Options · {topic}\n\n" + "\n\n".join(opts) + "\n", encoding="utf-8")
     base.with_suffix(".key.json").write_text(json.dumps({"topic": topic, "key": key, "options": options, "why": [q["explanation"] for q in qs],
                                                           "answers": [q["answer"] for q in qs], "skills": [q["skill"] for q in qs],
-                                                          "tags": [q["tags"] for q in qs]}, ensure_ascii=False), encoding="utf-8")
+                                                          "tags": [q["tags"] for q in qs], "points": [q.get("points", 0) for q in qs]}, ensure_ascii=False), encoding="utf-8")
     print(f"wrote {base.with_suffix('.md')} ({len(qs)} questions, {minutes} minutes; options in {base.with_suffix('.options.md').name}). Mark it: lifeos forge mock {base.with_suffix('.md')} <your answers file>")
     return 0
 
@@ -172,7 +179,9 @@ def mark(args, home, today):
             tagged += 1
             why = f" Looks like: {rule} ({cause})."
         print(f"- question {n}: " + (f"you said {said[n]}, " if n in said else "no answer, ") + f"right is {info['answers'][i]}{sure}.{why} {info['why'][i]}")
-    print(f"{info['topic']}: {right} of {total} right ({100 * right // total}%); {len(free)} answered in your own words first. {tagged} miss(es) tagged automatically.")
+    pts = info.get("points") or []
+    score = f" {sum(pts[int(n) - 1] for n in ok if ok[n])} of {sum(pts)} points." if sum(pts) else ""
+    print(f"{info['topic']}: {right} of {total} right ({100 * right // total}%);{score} {len(free)} answered in your own words first. {tagged} miss(es) tagged automatically.")
     left = total - right - tagged
     if left > 0:
         print(f"For the {left} the system could not classify: lifeos forge miss {info['topic']} <concept|misread|slip|time|guess>")
@@ -188,6 +197,25 @@ def _rule(said, tags):
         if given and same_answer(said, text):
             return rule
     return None
+
+
+def style(args, home, today):
+    if not args.arg:
+        print(examstyle.summary(examstyle.load(home)))
+        return 0
+    src = Path(args.arg)
+    if src.suffix.lower() == ".pdf":
+        exe = shutil.which("pdftotext")
+        if not exe:
+            print("Reading a pdf needs pdftotext; give a text copy instead.")
+            return 1
+        text = subprocess.run([exe, "-layout", str(src), "-"], capture_output=True, text=True, check=False).stdout
+    else:
+        text = src.read_text(encoding="utf-8-sig")
+    profile = examstyle.learn(text, examstyle.load(home))
+    examstyle.save(home, profile)
+    print(examstyle.summary(profile))
+    return 0
 
 
 def skills(home, today):
@@ -268,4 +296,6 @@ def run(args, home, today):
         return facts(args, home, today)
     if args.action == "skills":
         return skills(home, today)
+    if args.action == "style":
+        return style(args, home, today)
     return forecast(home, today)
