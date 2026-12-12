@@ -201,3 +201,20 @@ def test_voice_notes_get_a_clear_answer_instead_of_silence(tmp_path):
     telegram.reply(tmp_path, api, "/voice", at(10))
     assert "type" in api.sent[-1].lower() and "voice" in api.sent[-1].lower()
     assert not (tmp_path / "logs" / "hourly.jsonl").exists()
+
+
+def test_exams_command_counts_down_to_each_date(tmp_path):
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "exams.md").write_text("- 2026-12-20 | alpha | exam | 2\n- 2027-02 | beta | case\n", encoding="utf-8")
+    api = Fake()
+    telegram.reply(tmp_path, api, "/exams", at(10))
+    assert "alpha" in api.sent[0] and "19 days" in api.sent[0] and "beta" in api.sent[0] and "about" in api.sent[0]
+
+
+def test_coverage_command_names_concepts_without_questions(tmp_path):
+    (tmp_path / "life" / "courses").mkdir(parents=True)
+    (tmp_path / "life" / "courses" / "alpha.md").write_text("- mutex\n- deadlock\n", encoding="utf-8")
+    (tmp_path / "life" / "hourly.md").write_text("- alpha | Which lock is a mutex? | mutex | w | a; b; c\n", encoding="utf-8")
+    api = Fake()
+    telegram.reply(tmp_path, api, "/coverage alpha", at(10))
+    assert "deadlock" in api.sent[0] and "no questions" in api.sent[0]

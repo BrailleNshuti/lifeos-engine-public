@@ -213,19 +213,7 @@ def cmd_focus(args):
 
 
 def cmd_forge(args):
-    home, today = find_home(args.home), dt.date.today()
-    if args.action == "brief":
-        print(forge.brief(home, today, topic=args.arg, count=args.count))
-        return 0
-    if args.action == "notes":
-        qs = forge.from_notes(Path(args.arg).read_text(encoding="utf-8-sig"), args.topic or Path(args.arg).stem.lower())
-        print("\n".join(forge.line(q) for q in qs) or "Fewer than four 'X is ...' definitions found; nothing made.")
-        return 0
-    res = forge.file_candidates(home, args.arg, today)
-    print(f"added {res['added']}, rejected {res['rejected']}")
-    for raw, why in res["reasons"]:
-        print(f"- {why}: {raw[:80]}")
-    return 0 if res["added"] or not res["rejected"] else 1
+    return forge.run(args, find_home(args.home), dt.date.today())
 
 
 def cmd_mistakes(args):
@@ -977,10 +965,13 @@ def build_parser():
     foc_p = sub.add_parser("focus", help="which course to practise next: ranks topics by exam date, weak spots and days since last practice")
     foc_p.add_argument("--json", action="store_true")
     foc_p.set_defaults(func=cmd_focus)
-    frg_p = sub.add_parser("forge", help="the system writes its own questions: brief (what to write next), notes (make from a notes file), file (check and add)")
-    frg_p.add_argument("action", choices=("brief", "notes", "file"))
+    frg_p = sub.add_parser("forge", help="the system writes its own questions: brief, notes, map, coverage, blind and compare (second reader), file (check and add)")
+    frg_p.add_argument("action", choices=("brief", "notes", "map", "coverage", "blind", "compare", "file"))
     frg_p.add_argument("arg", nargs="?", help="brief: topic (default: the one that needs it most); notes/file: the file")
-    frg_p.add_argument("--topic", help="notes: topic name (default: the file name)")
+    frg_p.add_argument("answers", nargs="?", help="compare: the second reader's answers, one `1 B` per line")
+    frg_p.add_argument("--topic", help="notes/map: topic name (default: the file name)")
+    frg_p.add_argument("--notes", help="file: your notes; an answer the notes do not contain is rejected")
+    frg_p.add_argument("--seed", type=int, default=1)
     frg_p.add_argument("--count", type=int, default=20)
     frg_p.set_defaults(func=cmd_forge)
     mis_p = sub.add_parser("mistakes", help="quiz yourself on the verified questions you missed most")

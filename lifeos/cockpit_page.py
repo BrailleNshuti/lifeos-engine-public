@@ -179,6 +179,13 @@ document.getElementById('nav-mastery').textContent = DATA.learning.mastery_pct +
 document.getElementById('nav-project-count').textContent = (DATA.project_chamber.projects || []).length;
 syncThemeButton();
 
+function examRadar(){
+  const rows = DATA.exam_radar || [];
+  if(!rows.length) return '';
+  return `<span class="eyebrow">Exam radar · most in need first</span><ul class="list">` + rows.map(r =>
+    `<li><span><b>${esc(r.topic)}</b><br><span class="mono">${esc(r.kind)} · ${r.days_left} days${r.approx ? ' (about)' : ''} · ${r.answers ? r.right + ' of ' + r.answers + ' right' : 'not practised yet'}</span></span><span class="pill copper">${r.days_left <= 30 ? 'soon' : 'ahead'}</span></li>`).join('') + '</ul>';
+}
+
 function renderLearning(){
   const l = DATA.learning;
   const s = DATA.study_engine;
@@ -208,6 +215,7 @@ function renderLearning(){
       <aside class="syllabus" aria-label="Queue and sources">
         <span class="eyebrow">Today’s choices</span>
         <ul class="list">${focus}</ul>
+        ${examRadar()}
         <button class="book-spine" onclick="setTab('practice')"><b>Retrieve what is due</b><br><span class="mono">${s.due_count} question${s.due_count===1?'':'s'}</span></button>
         <button class="book-spine" onclick="setTab('study')"><b>Open the library</b><br><span class="mono">${s.source_count} grounded sources</span></button>
         <button class="book-spine" onclick="recoveryMode()"><b>Recovery mode</b><br><span class="mono">10 quiet minutes · no debt</span></button>
