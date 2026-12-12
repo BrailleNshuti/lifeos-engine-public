@@ -38,21 +38,68 @@ def test_gen_without_a_topic_follows_the_focus_brain(tmp_path, capsys):
     assert brain.run(_args("gen", topic="philosophy"), home, DAY) == 1
 
 
-def test_mock_round_trip_marks_and_logs_with_calibration(tmp_path, capsys):
+def test_mock_round_trip_free_entry_letters_calibration_and_auto_tags(tmp_path, capsys):
     home = _home(tmp_path)
     assert brain.run(_args("mock"), home, DAY) == 0
     sheet = home / "reviews" / "mock-robotics-2026-12-12.md"
     info = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
-    assert "A)" in sheet.read_text(encoding="utf-8") and "minutes" in sheet.read_text(encoding="utf-8")
-    wrong = {"A": "B"}
-    answers = "\n".join(f"{n} {wrong.get(l, 'A') if n == '1' else l} 3" for n, l in info["key"].items())
-    (tmp_path / "ans.txt").write_text(answers, encoding="utf-8")
+    assert "A)" not in sheet.read_text(encoding="utf-8") and "A)" in sheet.with_suffix(".options.md").read_text(encoding="utf-8")
+    lines = []
+    for n, truth in enumerate(info["answers"], 1):
+        if n == 1:  # free entry, right, with a unit slip in the text
+            lines.append(f"{n}: {truth} @3")
+        elif n == 2:  # a letter that matches a known error rule
+            wrong = next(l for l, t in info["options"][1].items() if t in info["tags"][1])
+            lines.append(f"{n} {wrong} 3")
+        elif n == 3:  # free entry that equals a wrong option: auto-tagged
+            lines.append(f"{n}: {next(iter(info['tags'][2]))} @3")
+        else:
+            lines.append(f"{n} {info['key'][str(n)]} 2")
+    (tmp_path / "ans.txt").write_text("\n".join(lines), encoding="utf-8")
     capsys.readouterr()
     assert brain.run(_args("mock", arg=str(sheet), answers=str(tmp_path / "ans.txt")), home, DAY) == 0
     out = capsys.readouterr().out
-    assert "robotics: 5 of 6" in out and "illusion of knowing" in out and "forge miss robotics" in out
+    assert "4 of 6" in out and "illusion of knowing" in out and "2 miss(es) tagged automatically" in out and "Looks like:" in out
     row = json.loads((home / "logs" / "mocks.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    assert row["right"] == 5 and row["n"] == 6 and row["brier"] > 0
+    assert row["right"] == 4 and row["n"] == 6 and row["brier"] > 0 and row["free"] == 2
+    assert (home / "logs" / "misses.jsonl").read_text(encoding="utf-8").count("\n") == 2
+
+
+def test_free_entry_tolerates_units_and_rounding_but_not_a_wrong_number():
+    assert brain.same_answer("34.64 N m", "34.64 N m") and brain.same_answer("34.6", "34.64 N m") and not brain.same_answer("35.5", "34.64 N m")
+    assert brain.same_answer("(3.54, 3.54)", "(3.54, 3.54)") and not brain.same_answer("(3.54, 1.2)", "(3.54, 3.54)")
+    assert brain.same_answer("O(n log n)", "O(n log n)")
+
+
+def test_skills_forget_with_time_and_a_miss_makes_them_due(tmp_path, capsys):
+    home = _home(tmp_path)
+    for ok in (True, True, False):
+        brain._append(home, "skillruns.jsonl", {"date": "2026-12-01", "skill": "robotics:rob_torque", "ok": ok})
+    brain._append(home, "skillruns.jsonl", {"date": "2026-12-10", "skill": "robotics:rob_power", "ok": True})
+    rec = brain.skill_state(home, DAY)
+    assert rec["robotics:rob_torque"] < brain.DUE and rec["robotics:rob_power"] > rec["robotics:rob_torque"]
+    brain.skills(home, DAY)
+    assert "DUE robotics:rob_torque" in capsys.readouterr().out
+    # due skills are asked more often
+    from collections import Counter
+    c = Counter(q["skill"] for q in brain.generate("robotics", 40, 3, home, DAY))
+    assert c["robotics:rob_torque"] >= c["robotics:rob_power"]
+
+
+def test_fact_table_questions_use_only_your_table(tmp_path, capsys):
+    table = tmp_path / "cloud.md"
+    table.write_text("# made up\nIaaS | virtual machines; storage; networks\nSaaS | email; calendar; chat\nPaaS | runtime; databases; queues\n", encoding="utf-8")
+    home = _home(tmp_path)
+    assert brain.run(_args("facts", arg=str(table), topic="cloud", count=6), home, DAY) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) >= 4 and all(l.startswith("cloud | Which of these") for l in lines)
+    members = {"virtual machines", "storage", "networks", "email", "calendar", "chat", "runtime", "databases", "queues"}
+    for l in lines:
+        parts = [p.strip() for p in l.split("|")]
+        assert parts[2] in members and all(w.strip() in members for w in parts[4].split(";"))
+    assert brain.run(_args("facts", arg=str(table), topic="cloud", answers="add", count=3), home, DAY) == 0
+    (tmp_path / "bad.md").write_text("only | one\n", encoding="utf-8")
+    assert brain.run(_args("facts", arg=str(tmp_path / "bad.md")), home, DAY) == 1
 
 
 def test_miss_records_causes_and_names_the_biggest(tmp_path, capsys):

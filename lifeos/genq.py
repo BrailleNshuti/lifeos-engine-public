@@ -31,11 +31,13 @@ def _same(a, b):
 
 def _build(topic, question, answer, why, wrong, rng):
     """Keep three distinct wrong options that differ from the answer; pad numeric answers with near misses."""
-    seen, picked = {answer}, []
+    seen, picked, tags = {answer}, [], {}
     for w in wrong:
+        w, tag = w if isinstance(w, tuple) else (w, "near-miss")
         if w not in seen and not _same(w, answer):
             seen.add(w)
             picked.append(w)
+            tags[w] = tag
     try:
         base, step = float(answer.split()[0]), 1
     except ValueError:
@@ -47,9 +49,10 @@ def _build(topic, question, answer, why, wrong, rng):
         if cand not in seen:
             seen.add(cand)
             picked.append(cand)
+            tags[cand] = "near-miss"
     if len(picked) < 3:
         return None
-    return {"topic": topic, "question": question, "answer": answer, "explanation": why, "wrong": picked[:3]}
+    return {"topic": topic, "question": question, "answer": answer, "explanation": why, "wrong": picked[:3], "tags": {w: tags[w] for w in picked[:3]}}
 
 
 # ---------------------------------------------------------------- robotics
@@ -62,9 +65,9 @@ def rob_forward(rng):
     l1, l2, q1, q2 = _arm(rng)
     r = math.radians
     x, y = l1 * math.cos(r(q1)) + l2 * math.cos(r(q1 + q2)), l1 * math.sin(r(q1)) + l2 * math.sin(r(q1 + q2))
-    wrong = [_pair(l1 * math.cos(r(q1)) + l2 * math.cos(r(q2)), l1 * math.sin(r(q1)) + l2 * math.sin(r(q2))),
-             _pair(l1 * math.cos(q1) + l2 * math.cos(q1 + q2), l1 * math.sin(q1) + l2 * math.sin(q1 + q2)),
-             _pair(l1 * math.sin(r(q1)) + l2 * math.sin(r(q1 + q2)), l1 * math.cos(r(q1)) + l2 * math.cos(r(q1 + q2)))]
+    wrong = [(_pair(l1 * math.cos(r(q1)) + l2 * math.cos(r(q2)), l1 * math.sin(r(q1)) + l2 * math.sin(r(q2))), "forgot-turn"),
+             (_pair(l1 * math.cos(q1) + l2 * math.cos(q1 + q2), l1 * math.sin(q1) + l2 * math.sin(q1 + q2)), "degree-radian"),
+             (_pair(l1 * math.sin(r(q1)) + l2 * math.sin(r(q1 + q2)), l1 * math.cos(r(q1)) + l2 * math.cos(r(q1 + q2))), "swap")]
     return _build("robotics", f"A planar arm has L1 = {l1} m and L2 = {l2} m. Joint 1 is {q1} degrees from the base x-axis and joint 2 is {q2} degrees relative to link 1. Where is the hand (x, y) in metres, to two decimals?",
                   _pair(x, y), f"Absolute heading of link 2 is q1+q2 = {q1 + q2} degrees; add the two links' contributions. Using q2 alone forgets link 1's turn.", wrong, rng)
 
@@ -75,7 +78,8 @@ def rob_inverse(rng):
     x, y = round(l1 + l2 * math.cos(math.radians(q2)), 2), round(l2 * math.sin(math.radians(q2)), 2)
     c = (x * x + y * y - l1 * l1 - l2 * l2) / (2 * l1 * l2)
     got = math.degrees(math.acos(max(-1, min(1, c))))
-    wrong = [_n(180 - got) + " degrees", _n(math.degrees(math.atan2(y, x))) + " degrees", _n(math.acos(max(-1, min(1, c)))) + " degrees", _n(-got) + " degrees"]
+    wrong = [(_n(180 - got) + " degrees", "supplementary-angle"), (_n(math.degrees(math.atan2(y, x))) + " degrees", "wrong-formula"),
+             (_n(math.acos(max(-1, min(1, c)))) + " degrees", "degree-radian"), (_n(-got) + " degrees", "sign")]
     return _build("robotics", f"A two-link planar arm (L1 = {l1} m, L2 = {l2} m) must put its hand at ({_n(x)}, {_n(y)}) m. Taking the elbow-up solution with q2 positive, what is the relative elbow angle q2?",
                   _n(got) + " degrees", f"cos q2 = (x^2 + y^2 - L1^2 - L2^2) / (2 L1 L2) = {_n(c, 3)}, so q2 = {_n(got)} degrees. Pointing at the target (atan2) is the hand direction, not the elbow.", wrong, rng)
 
@@ -83,7 +87,7 @@ def rob_inverse(rng):
 def rob_torque(rng):
     f, r, th = rng.choice((10, 20, 50, 80)), rng.choice((0.2, 0.4, 0.5, 0.8)), rng.choice((30, 45, 60))
     t = f * r * math.sin(math.radians(th))
-    wrong = [_n(f * r * math.cos(math.radians(th))) + " N m", _n(f * r) + " N m", _n(f * math.sin(math.radians(th)) / r) + " N m"]
+    wrong = [(_n(f * r * math.cos(math.radians(th))) + " N m", "sin-cos"), (_n(f * r) + " N m", "forgot-angle"), (_n(f * math.sin(math.radians(th)) / r) + " N m", "wrong-formula")]
     return _build("robotics", f"A force of {f} N acts at the end of a {_n(r)} m arm, at {th} degrees to the arm. What torque does the joint carry?", _n(t) + " N m",
                   f"torque = r F sin(theta) = {_n(r)} x {f} x sin {th}. Only the part of the force perpendicular to the arm turns the joint.", wrong, rng)
 
@@ -91,7 +95,7 @@ def rob_torque(rng):
 def rob_power(rng):
     tq, rpm = rng.choice((5, 12, 20, 40)), rng.choice((30, 60, 120, 300))
     p = tq * rpm * 2 * math.pi / 60
-    wrong = [_n(tq * rpm) + " W", _n(tq * rpm / 60) + " W", _n(tq * rpm * 2 * math.pi) + " W"]
+    wrong = [(_n(tq * rpm) + " W", "unit"), (_n(tq * rpm / 60) + " W", "unit"), (_n(tq * rpm * 2 * math.pi) + " W", "unit")]
     return _build("robotics", f"A joint delivers {tq} N m at {rpm} revolutions per minute. What mechanical power is that, in watts?", _n(p) + " W",
                   f"omega = rpm x 2 pi / 60 = {_n(rpm * 2 * math.pi / 60)} rad/s, then P = torque x omega. Skipping the unit conversion is the usual loss of marks.", wrong, rng)
 
@@ -100,7 +104,7 @@ def rob_tool(rng):
     x, y, phi, d = rng.choice((1, 2, 3)), rng.choice((1, 2)), rng.choice((30, 45, 60, 90)), rng.choice((0.5, 1, 1.5))
     r = math.radians(phi)
     tip = _pair(x + d * math.cos(r), y + d * math.sin(r))
-    wrong = [_pair(x + d, y), _pair(x + d * math.sin(r), y + d * math.cos(r)), _pair(x - d * math.cos(r), y - d * math.sin(r))]
+    wrong = [(_pair(x + d, y), "forgot-turn"), (_pair(x + d * math.sin(r), y + d * math.cos(r)), "swap"), (_pair(x - d * math.cos(r), y - d * math.sin(r)), "sign")]
     return _build("robotics", f"The hand origin is at ({x}, {y}) m and points {phi} degrees from the x-axis. A rigid tool extends {_n(d)} m along the hand axis. Where is the tool tip?",
                   tip, "tip = hand position + offset rotated by the hand angle. The tip depends on both the pose and the fixed offset.", wrong, rng)
 
@@ -109,7 +113,7 @@ def rob_dof(rng):
     n, j = rng.choice((4, 5, 6, 7, 8)), 0
     j = {4: 4, 5: 5, 6: 7, 7: 8, 8: 10}[n]
     dof = 3 * (n - 1) - 2 * j
-    wrong = [str(3 * n - 2 * j), str(3 * (n - 1) - j), str(6 * (n - 1) - 5 * j)]
+    wrong = [(str(3 * n - 2 * j), "off-by-one"), (str(3 * (n - 1) - j), "wrong-formula"), (str(6 * (n - 1) - 5 * j), "wrong-formula")]
     return _build("robotics", f"A planar mechanism has {n} links (the ground counts as one) joined by {j} one-degree-of-freedom joints. By the planar mobility rule, how many degrees of freedom does it have?",
                   str(dof), f"DOF = 3(n - 1) - 2j = 3 x {n - 1} - 2 x {j} = {dof}. The ground link is counted in n but does not move.", wrong, rng)
 
@@ -154,7 +158,7 @@ def db_join(rng):
     cross = len(emps) * len(depts)
     return _build("database", f"Table emp has {len(emps)} rows, {sum(e[1] is None for e in emps)} of them with dept_id NULL; dept has {len(depts)} rows. The data is: emp(dept_id) = {[e[1] for e in emps]}, dept(id) = {[d[0] for d in depts]}. How many rows does `SELECT * FROM dept LEFT JOIN emp ON emp.dept_id = dept.id` return?",
                   str(full), "A left join keeps every dept row once per matching emp, and one row with NULLs for a dept with no employees. NULL dept_id never matches.",
-                  [str(inner), str(left), str(cross)], rng)
+                  [(str(inner), "wrong-join"), (str(left), "wrong-join"), (str(cross), "wrong-join")], rng)
 
 
 def db_group(rng):
@@ -175,7 +179,7 @@ def db_count(rng):
     col = con.execute("select count(dept_id) from emp").fetchone()[0]
     dist = con.execute("select count(distinct dept_id) from emp").fetchone()[0]
     return _build("database", f"emp has dept_id values {[e[1] for e in emps]}. What does `SELECT COUNT(dept_id) FROM emp` return?", str(col),
-                  "COUNT(column) skips NULLs; COUNT(*) counts rows; COUNT(DISTINCT column) counts different non-NULL values.", [str(star), str(dist), str(star - 1)], rng)
+                  "COUNT(column) skips NULLs; COUNT(*) counts rows; COUNT(DISTINCT column) counts different non-NULL values.", [(str(star), "count-star-vs-column"), (str(dist), "count-star-vs-column"), (str(star - 1), "off-by-one")], rng)
 
 
 def _closure(attrs, fds):
@@ -287,7 +291,7 @@ def nn_neuron(rng):
     z = sum(a * c for a, c in zip(w, x)) + b
     return _build("nndl", f"A neuron has weights {w}, bias {b} and a ReLU activation. The input is {x}. What is its output?", str(max(0, z)),
                   f"z = w.x + b = {z}; ReLU(z) = max(0, z) = {max(0, z)}. Forgetting the bias or the clipping are the two usual slips.",
-                  [str(z if z < 0 else z + 1), str(sum(a * c for a, c in zip(w, x))), str(abs(z))], rng)
+                  [(str(z if z < 0 else z + 1), "forgot-relu"), (str(sum(a * c for a, c in zip(w, x))), "forgot-bias"), (str(abs(z)), "wrong-formula")], rng)
 
 
 def nn_gradient(rng):
@@ -297,7 +301,7 @@ def nn_gradient(rng):
     lr = rng.choice((0.1, 0.05))
     return _build("nndl", f"A linear neuron predicts y_hat = w x + b with w = {w}, b = {b}. For x = {x}, target y = {y} and loss L = (y_hat - y)^2, what is dL/dw?", str(g),
                   f"y_hat = {pred}; dL/dw = 2 (y_hat - y) x = 2 x {pred - y} x {x} = {g}. Then one step of size {lr} moves w by {_n(-lr * g, 3)}.",
-                  [str((pred - y) * x), str(2 * (pred - y)), str(2 * (y - pred) * x)], rng)
+                  [(str((pred - y) * x), "forgot-factor-2"), (str(2 * (pred - y)), "forgot-input"), (str(2 * (y - pred) * x), "sign")], rng)
 
 
 def nn_softmax(rng):
@@ -320,7 +324,7 @@ def cv_conv(rng):
     n, k, p, s = rng.choice((28, 32, 64, 224)), rng.choice((3, 5, 7)), rng.choice((0, 1, 2)), rng.choice((1, 2))
     out = (n + 2 * p - k) // s + 1
     return _build("computer-vision", f"A convolution has input {n} x {n}, kernel {k} x {k}, padding {p} and stride {s}. What is the output width (floor division)?", str(out),
-                  f"out = floor((n + 2p - k) / s) + 1 = floor(({n} + {2 * p} - {k}) / {s}) + 1 = {out}.", [str((n - k) // s + 1), str((n + 2 * p - k) // s), str((n + p - k) // s + 1)], rng)
+                  f"out = floor((n + 2p - k) / s) + 1 = floor(({n} + {2 * p} - {k}) / {s}) + 1 = {out}.", [(str((n - k) // s + 1), "forgot-padding"), (str((n + 2 * p - k) // s), "off-by-one"), (str((n + p - k) // s + 1), "padding-once")], rng)
 
 
 def cv_params(rng):
@@ -355,7 +359,7 @@ def cloud_down(rng):
     nines, days = rng.choice(((99, "99%"), (99.9, "99.9%"), (99.99, "99.99%"))), rng.choice((30, 365))
     mins = days * 24 * 60 * (100 - nines[0]) / 100
     return _build("cloud", f"A service promises {nines[1]} availability. How many minutes of downtime per {days} days does that allow, to the nearest minute?", str(round(mins)),
-                  f"Downtime = (1 - availability) x {days} x 24 x 60 minutes = {round(mins)}.", [str(round(mins / 60)), str(round(mins * 10)), str(round(mins / 10))], rng)
+                  f"Downtime = (1 - availability) x {days} x 24 x 60 minutes = {round(mins)}.", [(str(round(mins / 60)), "unit"), (str(round(mins * 10)), "wrong-formula"), (str(round(mins / 10)), "wrong-formula")], rng)
 
 
 def cloud_serial(rng):
@@ -367,7 +371,7 @@ def cloud_serial(rng):
     word = "both must work (in series)" if mode == "serial" else "either one is enough (redundant pair)"
     return _build("cloud", f"Two components have availability {_n(a * 100, 2)}% and {_n(b * 100, 2)}%. The system needs {word}. What is its availability, as a percentage to three decimals?", _n(ans * 100, 3) + "%",
                   "In series multiply the availabilities; for a redundant pair multiply the failure probabilities and subtract from 1.",
-                  [_n(other * 100, 3) + "%", _n((a + b) / 2 * 100, 3) + "%", _n(min(a, b) * 100, 3) + "%"], rng)
+                  [(_n(other * 100, 3) + "%", "series-parallel"), (_n((a + b) / 2 * 100, 3) + "%", "wrong-formula"), (_n(min(a, b) * 100, 3) + "%", "wrong-formula")], rng)
 
 
 def cloud_cost(rng):
@@ -425,6 +429,38 @@ def se_git(rng):
                   [str(feat + base), str(main), str(feat + main)], rng)
 
 
+# ---------------------------------------------------------------- fact tables (conceptual items)
+
+def facts_questions(topic, text, count, seed):
+    """Conceptual multiple choice from a fact table: lines `group | member; member; member`.
+    Asks "which belongs to G" and "which does NOT belong to G"; every option is a member of some group in your own table."""
+    groups = {}
+    for raw in text.splitlines():
+        if "|" in raw and not raw.lstrip().startswith("#"):
+            g, members = raw.split("|", 1)
+            items = [m.strip() for m in members.split(";") if m.strip()]
+            if g.strip() and len(items) >= 2:
+                groups[g.strip().lstrip("- ")] = items
+    rng, out, seen = random.Random(f"{topic}:facts:{seed}"), [], set()
+    names = sorted(groups)
+    for attempt in range(count * 8):
+        if len(out) >= count or len(names) < 2:
+            break
+        g = rng.choice(names)
+        inside = groups[g]
+        outside = sorted({m for n in names if n != g for m in groups[n]} - set(inside))
+        if rng.random() < 0.5 and len(outside) >= 3:
+            q = _build(topic, f"Which of these belongs to: {g}?", rng.choice(inside), f"In your table, {g} = {', '.join(inside)}.", [(w, "concept-confusion") for w in rng.sample(outside, 3)], rng)
+        elif len(inside) >= 3 and outside:
+            q = _build(topic, f"Which of these does NOT belong to: {g}?", rng.choice(outside), f"In your table, {g} = {', '.join(inside)}; the others are its members.", [(w, "concept-confusion") for w in rng.sample(inside, 3)], rng)
+        else:
+            continue
+        if q and q["question"] + q["answer"] not in seen:
+            seen.add(q["question"] + q["answer"])
+            out.append({**q, "skill": f"{topic}:facts"})
+    return out
+
+
 GENERATORS = {
     "robotics": [rob_forward, rob_inverse, rob_torque, rob_power, rob_tool, rob_dof, rob_velocity],
     "database": [db_join, db_group, db_count, db_key],
@@ -450,7 +486,7 @@ def make(topic, seed, which=None):
     for _ in range(20):
         q = gen(rng)
         if q:
-            return q
+            return {**q, "skill": f"{q['topic']}:{gen.__name__}"}
     return None
 
 
