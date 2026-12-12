@@ -32,7 +32,7 @@ def test_forward_kinematics_matches_an_independent_calculation():
         q = genq.make("robotics", seed, which=0)
         l1, l2, q1, q2 = map(float, re.findall(r"L1 = (\d+) m and L2 = (\d+) m. Joint 1 is (\d+) degrees.*?joint 2 is (\d+)", q["question"])[0])
         z = l1 * complex(math.cos(math.radians(q1)), math.sin(math.radians(q1))) + l2 * complex(math.cos(math.radians(q1 + q2)), math.sin(math.radians(q1 + q2)))
-        assert q["answer"] == f"({genq._n(z.real)}, {genq._n(z.imag)})"
+        assert q["answer"] == f"({genq._n(z.real, 3)}, {genq._n(z.imag, 3)})"
 
 
 def test_inverse_kinematics_solution_reaches_the_target():
@@ -75,3 +75,10 @@ def test_candidate_key_closure_and_heap_property():
 def test_number_helpers():
     assert genq._n(-0.001) == "0" and genq._n(2.50) == "2.5" and genq._n(3.0) == "3"
     assert genq._same("5 W", "5.0 W") and not genq._same("5 W", "5 N m")
+
+
+def test_every_question_fits_the_bot_limit():
+    for topic in genq.topics():
+        for seed in range(60):
+            q = genq.make(topic, seed)
+            assert q and len(q["question"]) <= 600, (topic, seed, len(q["question"]))
