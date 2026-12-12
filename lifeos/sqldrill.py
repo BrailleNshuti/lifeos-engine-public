@@ -139,18 +139,24 @@ def _guard(con):
     con.set_progress_handler(lambda: 1 if time.time() > deadline else 0, 2000)
 
 
-def _run(con, sql):
-    """Run every statement; return (columns, rows) of the last query, or raise."""
-    cols, rows, buf = [], [], ""
-    for line in sql.splitlines():
-        buf += line + "\n"
-        if sqlite3.complete_statement(buf):
-            cur = con.execute(buf)
-            if cur.description:
-                cols, rows = [d[0].lower() for d in cur.description], cur.fetchall()
+def split_statements(sql):
+    """Statements split at each ';' that really ends one (quotes respected), several on one line allowed."""
+    out, buf = [], ""
+    for ch in sql:
+        buf += ch
+        if ch == ";" and sqlite3.complete_statement(buf):
+            out.append(buf)
             buf = ""
     if buf.strip():
-        cur = con.execute(buf)
+        out.append(buf)
+    return out
+
+
+def _run(con, sql):
+    """Run every statement; return (columns, rows) of the last query, or raise."""
+    cols, rows = [], []
+    for stmt in split_statements(sql):
+        cur = con.execute(stmt)
         if cur.description:
             cols, rows = [d[0].lower() for d in cur.description], cur.fetchall()
     con.commit()
@@ -252,7 +258,7 @@ def mark_one(t, sql):
     return _half(got * P), f"column names {int(f_names * 100)}%, types/NOT NULL/key {int(f_types * 100)}%, foreign key {'ok' if f_fk else 'missing or wrong'}", {}
 
 
-def _show(t):
+def show(t):
     con = _db(t)
     out = []
     for (name,) in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
@@ -260,6 +266,24 @@ def _show(t):
         rows = con.execute(f"SELECT * FROM {name}").fetchall()
         out.append(f"{name}({', '.join(cols)})" + "".join(f"\n    {r}" for r in rows))
     return "\n  ".join(out)
+
+
+def task_from(seed):
+    """One task, the same for the same seed."""
+    return make(1, seed)[0]
+
+
+def pick(points, seed):
+    """One task per entry of `points` (6, 8 or 10), different kinds where possible."""
+    rng = random.Random(f"sqlpick:{seed}")
+    kinds = {6: ["select_where", "join_order", "update_state", "insert_state"], 8: ["group_having", "left_join", "delete_consistent"], 10: ["create_table"]}
+    used, out = set(), []
+    for k, pts in enumerate(points):
+        names = [n for n in kinds.get(pts, kinds[8]) if n not in used] or kinds.get(pts, kinds[8])
+        name = rng.choice(names)
+        used.add(name)
+        out.append(next(f for f in TASKS if f["id"] == name)["fn"](random.Random(f"sqlpick:{seed}:{k}")))
+    return out
 
 
 def write_sheet(home, count, seed, date_iso, mpp):
@@ -270,7 +294,7 @@ def write_sheet(home, count, seed, date_iso, mpp):
     body = [f"# SQL tasks · {date_iso}\nMaximum: {total} points. Time: {round(total * mpp)} minutes. No notes, no AI. Your SQL is run and marked by the system.\n"
             "Answer file: `1: <your SQL>` (several lines allowed), then `2: ...`. Mark: lifeos forge sql <this sheet> <answers file>\n"]
     for i, t in enumerate(tasks, 1):
-        body.append(f"## {i}. {t['title']} ({t['points']} points)\n{t['text']}\n  {_show(t)}\n")
+        body.append(f"## {i}. {t['title']} ({t['points']} points)\n{t['text']}\n  {show(t)}\n")
     base.with_suffix(".md").write_text("\n".join(body), encoding="utf-8")
     base.with_suffix(".key.json").write_text(json.dumps(tasks, ensure_ascii=False), encoding="utf-8")
     return base.with_suffix(".md"), tasks

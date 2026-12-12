@@ -7,6 +7,7 @@ radians, a forgotten offset, an off-by-one, the join that keeps unmatched rows).
 import itertools
 import math
 import random
+import re
 import sqlite3
 
 
@@ -16,8 +17,8 @@ def _n(x, d=2):
     return "0" if s in ("-0", "") else s
 
 
-def _pair(x, y):
-    return f"({_n(x)}, {_n(y)})"
+def _pair(x, y, d=2):
+    return f"({_n(x, d)}, {_n(y, d)})"
 
 
 def _same(a, b):
@@ -29,27 +30,31 @@ def _same(a, b):
     return abs(x - y) < 1e-9 and a.split()[1:] == b.split()[1:]
 
 
+RETIRED = set()  # error rules nobody picks any more (set by the brain); their options are replaced by near misses
+
+
 def _build(topic, question, answer, why, wrong, rng):
-    """Keep three distinct wrong options that differ from the answer; pad numeric answers with near misses."""
+    """Keep three distinct wrong options that differ from the answer; retired error rules give way to near misses."""
     seen, picked, tags = {answer}, [], {}
-    for w in wrong:
-        w, tag = w if isinstance(w, tuple) else (w, "near-miss")
-        if w not in seen and not _same(w, answer):
+    cands = [w if isinstance(w, tuple) else (w, "near-miss") for w in wrong]
+
+    def take(w, tag):
+        if w not in seen and not _same(w, answer) and len(picked) < 3:
             seen.add(w)
             picked.append(w)
             tags[w] = tag
-    try:
-        base, step = float(answer.split()[0]), 1
-    except ValueError:
-        base = None
-    while base is not None and len(picked) < 3 and step < 40:
-        unit = answer[len(answer.split()[0]):]
-        cand = _n(base + rng.choice((-1, 1)) * step * max(0.5, abs(base) * 0.1)) + unit
+
+    for w, tag in cands:
+        if tag not in RETIRED:
+            take(w, tag)
+    nums = re.findall(r"-?\d+(?:\.\d+)?", answer)
+    step = 1
+    while nums and len(picked) < 3 and step < 40:
+        sign = rng.choice((-1, 1))
+        take(re.sub(r"-?\d+(?:\.\d+)?", lambda m: _n(float(m.group(0)) + sign * step * max(0.5, abs(float(m.group(0))) * 0.1)), answer), "near-miss")
         step += 1
-        if cand not in seen:
-            seen.add(cand)
-            picked.append(cand)
-            tags[cand] = "near-miss"
+    for w, tag in cands:  # last resort: a retired rule is better than no question
+        take(w, tag)
     if len(picked) < 3:
         return None
     return {"topic": topic, "question": question, "answer": answer, "explanation": why, "wrong": picked[:3], "tags": {w: tags[w] for w in picked[:3]}}
@@ -65,11 +70,11 @@ def rob_forward(rng):
     l1, l2, q1, q2 = _arm(rng)
     r = math.radians
     x, y = l1 * math.cos(r(q1)) + l2 * math.cos(r(q1 + q2)), l1 * math.sin(r(q1)) + l2 * math.sin(r(q1 + q2))
-    wrong = [(_pair(l1 * math.cos(r(q1)) + l2 * math.cos(r(q2)), l1 * math.sin(r(q1)) + l2 * math.sin(r(q2))), "forgot-turn"),
-             (_pair(l1 * math.cos(q1) + l2 * math.cos(q1 + q2), l1 * math.sin(q1) + l2 * math.sin(q1 + q2)), "degree-radian"),
-             (_pair(l1 * math.sin(r(q1)) + l2 * math.sin(r(q1 + q2)), l1 * math.cos(r(q1)) + l2 * math.cos(r(q1 + q2))), "swap")]
-    return _build("robotics", f"A planar arm has L1 = {l1} m and L2 = {l2} m. Joint 1 is {q1} degrees from the base x-axis and joint 2 is {q2} degrees relative to link 1. Where is the hand (x, y) in metres, to two decimals?",
-                  _pair(x, y), f"Absolute heading of link 2 is q1+q2 = {q1 + q2} degrees; add the two links' contributions. Using q2 alone forgets link 1's turn.", wrong, rng)
+    wrong = [(_pair(l1 * math.cos(r(q1)) + l2 * math.cos(r(q2)), l1 * math.sin(r(q1)) + l2 * math.sin(r(q2)), 3), "forgot-turn"),
+             (_pair(l1 * math.cos(q1) + l2 * math.cos(q1 + q2), l1 * math.sin(q1) + l2 * math.sin(q1 + q2), 3), "degree-radian"),
+             (_pair(l1 * math.sin(r(q1)) + l2 * math.sin(r(q1 + q2)), l1 * math.cos(r(q1)) + l2 * math.cos(r(q1 + q2)), 3), "swap")]
+    return _build("robotics", f"A planar arm has L1 = {l1} m and L2 = {l2} m. Joint 1 is {q1} degrees from the base x-axis and joint 2 is {q2} degrees relative to link 1. Where is the hand (x, y) in metres, to three decimals?",
+                  _pair(x, y, 3), f"Absolute heading of link 2 is q1+q2 = {q1 + q2} degrees; add the two links' contributions. Using q2 alone forgets link 1's turn.", wrong, rng)
 
 
 def rob_inverse(rng):
@@ -78,10 +83,10 @@ def rob_inverse(rng):
     x, y = round(l1 + l2 * math.cos(math.radians(q2)), 2), round(l2 * math.sin(math.radians(q2)), 2)
     c = (x * x + y * y - l1 * l1 - l2 * l2) / (2 * l1 * l2)
     got = math.degrees(math.acos(max(-1, min(1, c))))
-    wrong = [(_n(180 - got) + " degrees", "supplementary-angle"), (_n(math.degrees(math.atan2(y, x))) + " degrees", "wrong-formula"),
-             (_n(math.acos(max(-1, min(1, c)))) + " degrees", "degree-radian"), (_n(-got) + " degrees", "sign")]
-    return _build("robotics", f"A two-link planar arm (L1 = {l1} m, L2 = {l2} m) must put its hand at ({_n(x)}, {_n(y)}) m. Taking the elbow-up solution with q2 positive, what is the relative elbow angle q2?",
-                  _n(got) + " degrees", f"cos q2 = (x^2 + y^2 - L1^2 - L2^2) / (2 L1 L2) = {_n(c, 3)}, so q2 = {_n(got)} degrees. Pointing at the target (atan2) is the hand direction, not the elbow.", wrong, rng)
+    wrong = [(_n(180 - got, 1) + " degrees", "supplementary-angle"), (_n(math.degrees(math.atan2(y, x)), 1) + " degrees", "wrong-formula"),
+             (_n(math.acos(max(-1, min(1, c))), 1) + " degrees", "degree-radian"), (_n(-got, 1) + " degrees", "sign")]
+    return _build("robotics", f"A two-link planar arm (L1 = {l1} m, L2 = {l2} m) must put its hand at ({_n(x)}, {_n(y)}) m. Take the branch with q2 positive. What is the relative angle q2, in degrees to one decimal?",
+                  _n(got, 1) + " degrees", f"cos q2 = (x^2 + y^2 - L1^2 - L2^2) / (2 L1 L2) = {_n(c, 3)}, so q2 = {_n(got, 1)} degrees. Pointing at the target (atan2) is the hand direction, not the elbow.", wrong, rng)
 
 
 def rob_torque(rng):
@@ -103,9 +108,9 @@ def rob_power(rng):
 def rob_tool(rng):
     x, y, phi, d = rng.choice((1, 2, 3)), rng.choice((1, 2)), rng.choice((30, 45, 60, 90)), rng.choice((0.5, 1, 1.5))
     r = math.radians(phi)
-    tip = _pair(x + d * math.cos(r), y + d * math.sin(r))
-    wrong = [(_pair(x + d, y), "forgot-turn"), (_pair(x + d * math.sin(r), y + d * math.cos(r)), "swap"), (_pair(x - d * math.cos(r), y - d * math.sin(r)), "sign")]
-    return _build("robotics", f"The hand origin is at ({x}, {y}) m and points {phi} degrees from the x-axis. A rigid tool extends {_n(d)} m along the hand axis. Where is the tool tip?",
+    tip = _pair(x + d * math.cos(r), y + d * math.sin(r), 3)
+    wrong = [(_pair(x + d, y, 3), "forgot-turn"), (_pair(x + d * math.sin(r), y + d * math.cos(r), 3), "swap"), (_pair(x - d * math.cos(r), y - d * math.sin(r), 3), "sign")]
+    return _build("robotics", f"The hand origin is at ({x}, {y}) m and points {phi} degrees from the x-axis. A rigid tool extends {_n(d)} m along the hand axis. Where is the tool tip (m, three decimals)?",
                   tip, "tip = hand position + offset rotated by the hand angle. The tip depends on both the pose and the fixed offset.", wrong, rng)
 
 
@@ -116,6 +121,23 @@ def rob_dof(rng):
     wrong = [(str(3 * n - 2 * j), "off-by-one"), (str(3 * (n - 1) - j), "wrong-formula"), (str(6 * (n - 1) - 5 * j), "wrong-formula")]
     return _build("robotics", f"A planar mechanism has {n} links (the ground counts as one) joined by {j} one-degree-of-freedom joints. By the planar mobility rule, how many degrees of freedom does it have?",
                   str(dof), f"DOF = 3(n - 1) - 2j = 3 x {n - 1} - 2 x {j} = {dof}. The ground link is counted in n but does not move.", wrong, rng)
+
+
+def rob_branch(rng):
+    """Unit 17 and 20 of the course: two inverse branches, one of them breaks a joint limit."""
+    l1, l2, lim1, lim2 = 2, 1, (0, 120), (-120, 120)
+    q1, q2 = rng.choice((10, 20, 30, 40, 60, 80, 100)), rng.choice((-110, -90, -60, -40, 40, 60, 90, 110))
+    r = math.radians
+    x, y = l1 * math.cos(r(q1)) + l2 * math.cos(r(q1 + q2)), l1 * math.sin(r(q1)) + l2 * math.sin(r(q1 + q2))
+    q2b = -q2
+    q1b = math.degrees(math.atan2(y, x) - math.atan2(l2 * math.sin(r(q2b)), l1 + l2 * math.cos(r(q2b))))
+    ok = lambda a, b: lim1[0] <= a <= lim1[1] and lim2[0] <= b <= lim2[1]
+    if ok(q1b, q2b):
+        return None  # both branches allowed: not a question with one answer
+    fmt = lambda a, b: f"({_n(a, 1)}, {_n(b, 1)}) degrees"
+    wrong = [(fmt(q1b, q2b), "other-branch"), (fmt(q2, q1), "swap"), (fmt(-q1, -q2), "sign")]
+    return _build("robotics", f"Arm L1 = 2 m, L2 = 1 m (relative q2) must reach ({_n(x, 3)}, {_n(y, 3)}) m. Limits: q1 0 to 120, q2 -120 to 120 degrees. The two branches use q2 = +/- arccos(c2). Which (q1, q2) is valid?",
+                  fmt(q1, q2), f"Both branches reach the target, but the other one gives q1 = {_n(q1b, 1)} degrees, outside the limit. Check each branch against the limits before accepting it.", wrong, rng)
 
 
 def rob_velocity(rng):
@@ -461,8 +483,24 @@ def facts_questions(topic, text, count, seed):
     return out
 
 
+LEVEL = {"rob_power": 1, "rob_dof": 1, "db_count": 1, "alg_loops": 1, "nn_neuron": 1, "nn_params": 1, "cv_conv": 1, "cloud_down": 1,
+         "rob_inverse": 3, "rob_branch": 3, "db_key": 3, "alg_bst": 3, "alg_heap": 3, "cv_field": 3, "cv_patch": 3, "se_finally": 3}  # steps and traps; the rest are 2
+
+
+# Checked against the course material (robotics: position practice units 8, 17, 19, 20 and the practice exam); the rest are standard
+# textbook rules not yet confirmed against the course's own convention.
+VERIFIED = {"rob_forward": "robotics practice exam P3 and position practice P3/P10: relative q2, heading q1+q2, lengths to three decimals",
+            "rob_inverse": "position practice unit 17: c2 = (x^2 + y^2 - L1^2 - L2^2)/(2 L1 L2), q2 = +/- arccos, angles to one decimal",
+            "rob_branch": "position practice units 17 and 20: two branches, joint limits, accept the branch inside the limits",
+            "rob_tool": "position practice units 8, 19, 20: tool offset l(cos phi, sin phi) added to the hand"}
+
+
+def level(name):
+    return LEVEL.get(name, 2)
+
+
 GENERATORS = {
-    "robotics": [rob_forward, rob_inverse, rob_torque, rob_power, rob_tool, rob_dof, rob_velocity],
+    "robotics": [rob_forward, rob_inverse, rob_torque, rob_power, rob_tool, rob_dof, rob_velocity, rob_branch],
     "database": [db_join, db_group, db_count, db_key],
     "adspl": [alg_loops, alg_bsearch, alg_bst, alg_probe, alg_heap],
     "nndl": [nn_neuron, nn_gradient, nn_softmax, nn_params],
@@ -486,7 +524,7 @@ def make(topic, seed, which=None):
     for _ in range(20):
         q = gen(rng)
         if q:
-            return {**q, "skill": f"{q['topic']}:{gen.__name__}"}
+            return {**q, "skill": f"{q['topic']}:{gen.__name__}", "level": level(gen.__name__)}
     return None
 
 

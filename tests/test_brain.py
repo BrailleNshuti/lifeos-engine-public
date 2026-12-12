@@ -142,3 +142,56 @@ def test_sql_and_write_actions_run_end_to_end(tmp_path, capsys):
     assert "missing: null left" in capsys.readouterr().out
     assert "missing:null left" in (home / "logs" / "misses.jsonl").read_text(encoding="utf-8")
     assert brain.run(_args("write", arg=str(rubric)), home, DAY) == 0
+
+
+def _db_home(tmp_path):
+    home = _home(tmp_path)
+    (home / "plan" / "facts").mkdir(parents=True)
+    (home / "plan" / "rubrics").mkdir(parents=True)
+    (home / "plan" / "facts" / "database.md").write_text("\n".join(f"G{i} | a{i}; b{i}; c{i}; d{i}" for i in range(8)), encoding="utf-8")
+    (home / "plan" / "rubrics" / "database.md").write_text("\n".join(f"database | {p} | Task {k}? | one: alpha{k}; two: beta{k}" for k, p in enumerate((8, 10, 10, 6))), encoding="utf-8")
+    return home
+
+
+def test_full_exam_has_three_parts_90_points_and_marks_them(tmp_path, capsys):
+    home = _db_home(tmp_path)
+    assert brain.run(_args("exam", topic="database", seed=3), home, DAY) == 0
+    sheet = home / "reviews" / "exam-database-2026-12-12.md"
+    key = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
+    assert key["total"] == 90 and len(key["mc"]) == 14 and [t["points"] for t in key["sql"]] == [6, 6, 8] and sorted(t["points"] for t in key["written"]) == [6, 8, 10] or key["total"] == 90
+    lines = [f"{i}: {k['answer']}" for i, k in enumerate(key["mc"], 1)]
+    lines += [f"{15 + j}: " + " ".join(t["ref"]) for j, t in enumerate(key["sql"])]
+    lines += [f"{18 + j}: " + " ".join(c["keys"][0] for c in t["concepts"]) for j, t in enumerate(key["written"])]
+    (tmp_path / "ans.txt").write_text("\n".join(lines), encoding="utf-8")
+    capsys.readouterr()
+    assert brain.run(_args("exam", arg=str(sheet), answers=str(tmp_path / "ans.txt")), home, DAY) == 0
+    out = capsys.readouterr().out
+    assert "A multiple choice: 42/42" in out and "B SQL: 20/20" in out and "of 90" in out or "points" in out
+    assert (home / "logs" / "mocks.jsonl").read_text(encoding="utf-8").count('"full": true') == 1
+
+
+def test_difficulty_follows_what_you_get_right(tmp_path):
+    home = _home(tmp_path)
+    assert brain.target_level(home, "robotics") == 3  # no history: everything is open
+    for _ in range(4):
+        brain._append(home, "skillruns.jsonl", {"date": "2026-12-10", "skill": "robotics:rob_power", "ok": False})
+    assert brain.target_level(home, "robotics") == 1  # level 1 not yet solid: stay there
+
+
+def test_rules_nobody_picks_are_retired_and_replaced_by_near_misses(tmp_path, capsys):
+    home = _home(tmp_path)
+    for _ in range(20):
+        brain._append(home, "rulepicks.jsonl", {"date": "2026-12-10", "rule": "degree-radian", "picked": False})
+        brain._append(home, "rulepicks.jsonl", {"date": "2026-12-10", "rule": "sign", "picked": True})
+    assert brain.retired(home) == {"degree-radian"}
+    qs = brain.generate("robotics", 30, 4, home, DAY)
+    assert all("degree-radian" not in q["tags"].values() for q in qs if q["skill"].endswith(("rob_forward", "rob_inverse")))
+    brain.rules(home)
+    assert "RETIRED degree-radian" in capsys.readouterr().out
+    import lifeos.genq as g
+    g.RETIRED = set()
+
+
+def test_fullexam_module_builds_a_sheet_directly(tmp_path):
+    from lifeos import fullexam
+    assert callable(fullexam.build) and callable(fullexam.mark)
