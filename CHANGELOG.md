@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Outside bot alarm in the Cloudflare Worker: when GitHub stops running the hourly job, the Worker (hourly cron) messages you after 3 hours without a logged question; quiet at night and while paused.
 - Exam-eve sprint: in the last 3 days before an exactly dated exam every Telegram round is about that exam, and Today shows a sprint button.
 - New `itemstats`: a question that keeps getting the same wrong answer is listed on Today as "Check the answer key"; always-right questions are listed as easy (retire).
 - Fixes from audit round 3: a tapped right answer is graded by position (no fuzzy mis-grade); generated wrong options can no longer match the answer fuzzily; the best-hour button sends a one-letter part code; unanswered served quiz questions count as wrong and an expired quiz says so; a deadline row with contact details keeps date and item and hides the step; `needs: letters 30 days` works; CI also rejects an AI as commit author.

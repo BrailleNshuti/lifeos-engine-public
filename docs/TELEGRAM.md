@@ -28,7 +28,7 @@ GitHub's own hourly schedule is unreliable (it can skip runs for hours). The sam
 6. **Point Telegram at the Worker.** Open this once in your browser, filled in with no spaces: `https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=<WORKER_ADDRESS>&secret_token=<TELEGRAM_SECRET>`. You should see `"ok":true`. To go back to hourly-only, open `.../deleteWebhook`.
 7. **Test.** Send `/start` to your bot: it answers within a minute. In Cloudflare, Worker, Triggers, Cron Triggers also has a Test button for the timer; in GitHub, Actions, `telegram-hourly` shows a run for each.
 
-Buttons: the Worker forwards a tap on A to D as `/pick N` (only from your chat id). Optional secret `TELEGRAM_BOT_TOKEN` makes the tapped button stop spinning; grading never needs it. Paste the new `integrations/telegram-worker.js` into the Worker and deploy again; no new webhook is needed (Telegram sends taps to the same address).
+Buttons: the Worker forwards a tap on A to D as `/pick N` (only from your chat id). Secret `TELEGRAM_BOT_TOKEN` (add it to the Worker too: Settings, Variables and Secrets) makes the tapped button stop spinning and switches on the outside alarm: if no question was logged for 3 hours between 10:00 and 21:59 Berlin time and you have not paused, the Worker sends you one Telegram message (again at 9 and 21 hours). Grading never needs it. Paste the new `integrations/telegram-worker.js` into the Worker and deploy again; no new webhook is needed (Telegram sends taps to the same address).
 
 The data repo workflow must accept both event types (`telegram-update` for your messages, `telegram-tick` for the timer) and run `reply` only for the first; the shipped `telegram-hourly.yml` does.
 
