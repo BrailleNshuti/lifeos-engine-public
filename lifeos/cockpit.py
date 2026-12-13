@@ -40,6 +40,7 @@ from .tasks import list_tasks, new_task
 from .week import week_numbers
 from .weeklyui import WEEKLY_CSS, WEEKLY_JS
 from .layoutui import LAYOUT_CSS
+from .learnui import LEARN_CSS, LEARN_JS
 from .cockpit_page import COCKPIT_HTML_TEMPLATE
 
 
@@ -60,7 +61,7 @@ DEFAULT_AREAS = [{"id": "german", "label": "german"}, {"id": "study", "label": "
 def _load_profile(home):
     """Read the owner's own labels and targets from `cockpit.json` in the data home; a missing or bad file means neutral defaults."""
     profile = {"owner": "", "focus": "", "horizon": "", "targets": [], "courses": [], "career_tracks": [],
-               "areas": [dict(a) for a in DEFAULT_AREAS]}
+               "masters_intakes": [], "areas": [dict(a) for a in DEFAULT_AREAS]}
     try:
         raw = json.loads((Path(home) / "cockpit.json").read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -76,6 +77,7 @@ def _load_profile(home):
             {k: str(t.get(k, ""))[:300] for k in ("title", "when", "detail")}
             for t in targets if isinstance(t, dict) and t.get("title")
         ][:12]
+    profile["masters_intakes"] = applications.intake_targets(raw.get("masters_intakes"))
     courses = raw.get("courses")
     if isinstance(courses, list):
         profile["courses"] = [
@@ -440,9 +442,9 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
             .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
             .replace("__LIFEOS_RADAR_NAV__", RADAR_NAV)
             .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV + MOCK_NAV)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + WEEKLY_JS)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + WEEKLY_JS + LEARN_JS)
             .replace("__LIFEOS_LIVE_JS__", LIVE_JS)
-            .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LAYOUT_CSS)
+            .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LAYOUT_CSS + LEARN_CSS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
             .replace("__LIFEOS_WRITE_NONCE__", write_nonce))
 

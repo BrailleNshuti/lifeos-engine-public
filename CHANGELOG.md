@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Learn leads with source-backed recall, cited feedback and a retry schedule. Direction pairs portfolio proof and career tracks with planned master’s intakes and recorded application deadlines.
 - Front end: long Upcoming rows clamp, links no longer underlined, focus kept after redraw, empty saves explain themselves, timer restarts, drills start empty, mock label matches the sheet.
 - Fixes from QA: saves no longer overwrite each other, stale "Data changed" badge, phone badge overlap, failed goal tick reverts, Life lists keep an add box, double-click guards.
 - Front end: one shared layout layer, one title per tab, Today in two aligned columns, calmer colours, undefined spacing tokens fixed.

@@ -70,7 +70,7 @@ def _concept_at(text, source_rel, citation):
 
 
 def assert_question(home, question, error=ValueError):
-    """Raise `error` unless the question still matches an exact source span."""
+    """Return the exact cited span, or raise if the question no longer matches."""
     source_rel = str(question.get("source_path", ""))
     source_text = _source(home, source_rel, error)
     if _sha(source_text) != question.get("source_sha256"):
@@ -105,6 +105,7 @@ def assert_question(home, question, error=ValueError):
     expected = [v.strip()[:180] for v in re.split(r"\s*[|;]\s*", rubric.group(1)) if v.strip()][:8] if rubric else []
     if question.get("key_points", []) != expected:
         raise error("Question rubric is not supported by its source.")
+    return "\n".join(span)
 
 
 def audit(home, sources, banks, curricula, error=ValueError):

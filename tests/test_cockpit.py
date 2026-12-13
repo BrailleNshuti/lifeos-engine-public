@@ -12,6 +12,19 @@ from lifeos import cockpit, cockpit_page
 from lifeos.cli import main
 
 
+def test_cockpit_separates_intake_targets_from_application_dates(tmp_path):
+    profile = {"masters_intakes": [
+        {"intake": "2028-04", "goal": "Example University", "next": "Collect a transcript"},
+        {"intake": "2028-31", "goal": "Impossible date"},
+    ]}
+    (tmp_path / "cockpit.json").write_text(json.dumps(profile), encoding="utf-8")
+    data = cockpit.build_cockpit_data(tmp_path)
+    assert data["profile"]["masters_intakes"] == [
+        {"intake": "2028-04", "goal": "Example University", "next": "Collect a transcript"},
+    ]
+    assert data["applications"]["rows"] == []
+
+
 @pytest.fixture
 def home(tmp_path, demo):
     target = tmp_path / "home"

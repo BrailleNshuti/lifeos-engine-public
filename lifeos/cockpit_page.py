@@ -118,7 +118,7 @@ async function apiPost(path, payload){
     const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-LifeOS-Nonce':WRITE_NONCE}, body:JSON.stringify(payload)});
     let d; try{ d = await r.json(); }catch(parseError){ throw new Error('The server did not answer properly (' + r.status + '). Try again.'); }
     if(!r.ok) throw new Error(d.error || 'Request failed');
-    if(!['/api/capture','/api/weekly'].includes(path) && typeof draftsSent === 'function') draftsSent(payload);
+    if(!['/api/capture','/api/weekly','/api/study/submit','/api/study/attempt'].includes(path) && typeof draftsSent === 'function') draftsSent(payload);
     return d;
   } catch(e) {
     toast(location.protocol === 'file:' ? 'This is a saved copy and cannot write. Open the live Cockpit to save: ' + e.message : 'Not saved: ' + e.message);
@@ -194,7 +194,9 @@ function renderLearning(){
   const streak = s.streak || {current:0,longest:0,active_days_7:0,nudge:'Complete one recall today.'};
   const weather = verified ? 'Verified questions available for practice' : 'No verified questions available';
   return `
-    <header class="page-heading"><h1>Study desk</h1></header>
+    <header class="page-heading"><h1>Learn</h1></header>
+    ${recallDesk(s)}
+    <details class="week-sheet" ${state.studyToolsOpen || state.timerRunning?'open':''} ontoggle="state.studyToolsOpen=this.open"><summary>Study timer and evidence</summary>
     <div class="atelier study-first">
       <section class="work-surface desk-paper focus-card">
         <h2>Study session</h2>
@@ -230,27 +232,15 @@ function renderLearning(){
       <section class="card streak-card"><span class="eyebrow">Evidence streak</span>${streak.current ? `<div class="streak-number">${streak.current}</div>` : ""}<h3>${streak.current ? "" : "No streak yet · "}${streak.active_days_7}/7 active days this week</h3><p>${esc(streak.nudge)}</p><button class="btn" onclick="setTab('practice')">Protect the chain</button></section>
       <section class="card soft"><span class="eyebrow">Quick evidence log</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.25" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What can you now reproduce without help?"><button class="btn primary" onclick="submitHours()">Place proof on the shelf</button></section>
     </div>
+    </details>
   `;
 }
 
 function renderPractice(){
   const s = DATA.study_engine;
-  const due = s.due || [];
-  const q = due[Math.min(state.practiceIndex, Math.max(0,due.length-1))];
-  const pv = practiceView(s, state.practiceMode);
+  const pv = practiceView(s, state.practiceMode || (state.revealedAnswer ? 'recall' : ''));
   if(pv.mode === 'verify') return practiceSwitch(pv) + verifyDesk(s, pv);
-  if(!q){
-    return `${practiceSwitch(pv)}<section class="hero"><div class="eyebrow">Recall Studio · commitment before feedback</div><h1>Recall</h1><p class="lead">Your memory desk is clear.</p><p>No verified question is due.${pv.verify ? ` ${pv.verify} grounded draft${pv.verify===1?'':'s'} wait to be checked.` : ' Open a source and create a bank.'}</p>${pv.verify ? `<button class="btn primary" onclick="setPracticeMode('verify')">Verify ${pv.verify} draft${pv.verify===1?'':'s'}</button>` : ''}</section>`;
-  }
-  const evaluation = state.revealedAnswer?.evaluation;
-  const feedback = state.revealedAnswer ? `<div class="answer-sheet"><span class="eyebrow">Corrective feedback</span>${evaluation?.graded?`<div class="score-badge">${Math.round((evaluation.score||0)*100)}% rubric coverage</div>${(evaluation.missing_concepts||[]).length?`<p><b>Repair these ideas:</b> ${(evaluation.missing_concepts||[]).map(esc).join(' · ')}</p>`:'<p>All explicit key points were present.</p>'}`:''}<p>${esc(state.revealedAnswer.answer)}</p><span class="mono">${esc(state.revealedAnswer.citation)}</span></div>${state.revealedAnswer.recorded?`<button class="btn primary" onclick="state.revealedAnswer=null;state.committedResponse='';state.practiceIndex=0;refreshState()">Continue to the next due item</button>`:`<div class="chips"><button class="chip" onclick="ratePractice('again')">Again · missed</button><button class="chip" onclick="ratePractice('hard')">Hard · partial</button><button class="chip" onclick="ratePractice('good')">Good · correct</button><button class="chip" onclick="ratePractice('easy')">Easy · fluent</button></div>`}` : `<button class="btn primary" onclick="revealPractice(${esc(JSON.stringify(q.id))})">Commit answer & reveal source</button>`;
-  return `
-    ${practiceSwitch(pv)}<section class="hero"><div class="eyebrow">Recall Studio · ${state.practiceIndex+1} of ${due.length}</div><h1>Recall</h1><p class="lead">Answer before you look.</p><p class="mono">Source and answer remain sealed until you commit. “Good” means substantially correct without notes.</p></section>
-    <div class="atelier">
-      <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Due queue</span>${due.map((x,i)=>`<button class="book-spine ${i===state.practiceIndex?'on':''}" onclick="selectPractice(${i})"><b>${esc(x.prompt)}</b><br><span class="mono">${esc(x.trust)} · ${esc(x.due)}</span></button>`).join('')}</aside>
-      <section class="desk-paper work-surface"><span class="eyebrow">Closed source · ${esc(q.type)} · difficulty ${Number(q.difficulty)||2}</span><div class="review-prompt">${esc(q.prompt)}</div><textarea id="recall-draft" class="input" rows="8" ${state.revealedAnswer?'disabled':''} placeholder="Commit your explanation, code outline or derivation here before revealing...">${esc(state.committedResponse)}</textarea>${feedback}</section>
-      <aside class="evidence-margin" aria-label="Evidence notes"><div class="margin-note"><b>Source seal</b>${esc(q.source_path)}</div><div class="margin-note"><b>Trust</b>${esc(q.trust)} · SHA ${esc((q.source_sha256||'').slice(0,10))}</div><div class="margin-note"><b>Last result</b>${esc(q.last_rating || 'first retrieval')}</div><p class="mono">Answers are fetched only from the nonce-protected localhost server. Static exports never contain them.</p></aside>
-    </div>`;
+  return `<header class="page-heading"><h1>Recall</h1></header>${practiceSwitch(pv)}${recallDesk(s)}`;
 }
 
 function renderRecall(){ return renderPractice(); }
@@ -593,29 +583,47 @@ async function createQuestionBank(source){
   if(result){ toast('Grounded question bank created · verify it in Recall Studio'); location.hash='#practice'; showTab('practice'); refreshState(); }
 }
 
-function selectPractice(index){
-  state.practiceIndex = index;
-  state.revealedAnswer = null;
-  state.committedResponse = '';
-  state.practiceStartedAt = Date.now();
-  render();
-}
-
 async function revealPractice(questionId){
-  const draft = ((document.getElementById('recall-draft') || {}).value || '').trim();
-  if(draft.length < 12){ toast('Commit a real answer before opening the source.'); return; }
-  const elapsed_seconds = Math.max(0, Math.round((Date.now() - state.practiceStartedAt) / 1000));
-  const result = await apiPost('/api/study/submit', {question_id:questionId, response:draft, elapsed_seconds});
-  if(result){ state.committedResponse=draft; state.revealedAnswer = result; render(); }
+  const field = document.getElementById('recall-draft-'+questionId);
+  const question = recallQuestion(DATA.study_engine);
+  if(state.recallBusy || !field || question?.id !== questionId || state.revealedAnswer) return;
+  const original=field.value, draft=original.trim();
+  if(draft.length < 12){toast('Write at least 12 characters before checking the source.');field.focus();return;}
+  const elapsed_seconds=recallElapsed();
+  state.recallBusy=true;
+  field.closest('form').querySelector('button').disabled=true;
+  try{
+    const result=await apiPost('/api/study/submit',{question_id:questionId,response:draft,elapsed_seconds});
+    if(result){
+      acknowledgeDraft(field,original);
+      state.committedResponse=draft;
+      state.recalledQuestion=question;
+      state.revealedAnswer=result;
+    }
+  }finally{state.recallBusy=false;render();}
+  (document.getElementById('recall-feedback') || document.getElementById(field.id))?.focus();
 }
 
+function recallElapsed(){
+  return Math.min(14400,Math.max(0,Math.round((Date.now()-state.practiceStartedAt)/1000)));
+}
 async function ratePractice(rating){
-  const due = DATA.study_engine.due || [];
-  const question = due[Math.min(state.practiceIndex, Math.max(0,due.length-1))];
-  if(!question) return;
-  const elapsed_seconds = Math.max(0, Math.round((Date.now() - state.practiceStartedAt) / 1000));
-  const result = await apiPost('/api/study/attempt', {question_id:question.id, rating, elapsed_seconds, response:state.committedResponse});
-  if(result){ toast('Review recorded · next due '+result.due); refreshState(); }
+  const feedback=state.revealedAnswer;
+  if(!feedback || feedback.recorded || state.recallBusy) return;
+  state.recallBusy=true; render();
+  try{
+    const result=await apiPost('/api/study/attempt',{question_id:feedback.question_id,rating,elapsed_seconds:recallElapsed(),response:state.committedResponse});
+    if(result){feedback.recorded=true;feedback.attempt=result;}
+  }finally{state.recallBusy=false;render();}
+  (document.querySelector('.recall-retry') || document.getElementById('recall-feedback'))?.focus();
+}
+async function finishRecall(){
+  if(state.recallBusy) return;
+  state.recallBusy=true; render();
+  const fresh=await refreshState();
+  state.recallBusy=false;
+  if(fresh){pickRecall('');}
+  else render();
 }
 
 async function reviewGrounded(bankPath, questionId){

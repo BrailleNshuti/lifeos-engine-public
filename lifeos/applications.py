@@ -41,6 +41,17 @@ def rows(home, today):
     return _rows(home, today)
 
 
+def intake_targets(value):
+    """Read planned intake months separately from the dated application register."""
+    if not isinstance(value, list):
+        return []
+    return [
+        {key: str(row.get(key) or "").strip()[:240] for key in ("intake", "goal", "next")}
+        for row in value if isinstance(row, dict) and str(row.get("goal") or "").strip()
+        and re.fullmatch(r"[1-9]\d{3}-(?:0[1-9]|1[0-2])", str(row.get("intake", "")))
+    ][:6]
+
+
 def summary(home, today):
     rows = _rows(home, today)
     counts = {}

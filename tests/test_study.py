@@ -162,6 +162,10 @@ def test_submit_answer_records_missing_concepts_without_exporting_response(home)
     study.set_question_trust(home, bank_path.relative_to(home).as_posix(), question["id"], "verified")
     result = study.submit_answer(home, question["id"], "It only sends something somewhere.")
     assert result["recorded"] is True and result["evaluation"]["missing_concepts"]
+    assert result["source_path"] == source.relative_to(home).as_posix()
+    assert result["answer"] in result["source_excerpt"]
+    next_review = study.study_snapshot(home)["upcoming_reviews"][0]
+    assert next_review["date"] == result["attempt"]["due"] and next_review["count"] == 1
     raw = (home / "logs" / "study-attempts.jsonl").read_text(encoding="utf-8")
     assert "It only sends" in raw
     snapshot_text = json.dumps(study.study_snapshot(home))

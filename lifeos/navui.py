@@ -17,9 +17,9 @@ NAV_CSS = """
 .find-card .input{width:100%;margin-bottom:8px}.find-row{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:44px;align-items:center;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px;color:inherit;font:inherit;cursor:pointer}
 .find-row.on,.find-row:hover{background:var(--blue);color:#fff}body.night .find-row.on,body.night .find-row:hover{color:#0A0C12}.find-row small{opacity:.8;white-space:nowrap}.find-top{display:flex;gap:8px;align-items:center;margin-bottom:8px}.find-top .input{margin:0}.find-x{flex:none;min-height:44px;min-width:44px;border:1px solid var(--line-strong);background:transparent;color:var(--text);border-radius:var(--r-s);cursor:pointer;font:600 .72rem var(--font-mono)}
 .skip{position:absolute;left:-999px;top:8px;z-index:200;background:var(--paper);color:var(--text);padding:10px 14px;border-radius:10px;border:1px solid var(--line-strong)}.skip:focus{left:8px}
-.subnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}.subnav .chip{min-height:44px}.subnav .chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}.subnav .chip .mono{margin-left:6px;opacity:.75}.subnav .chip.on .mono{color:inherit;opacity:.88}
+.subnav{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 20px;border-bottom:1px solid var(--line)}.subnav .chip{min-height:44px;border-radius:6px 6px 0 0;border-bottom:2px solid transparent}.subnav .chip.on{background:var(--accent-soft);color:var(--ink);border-color:transparent;border-bottom-color:var(--blue)}.subnav .chip .mono{margin-left:6px;opacity:.75}.subnav .chip.on .mono{color:inherit;opacity:.88}
 #live-badge{min-height:40px}#live-badge.hot{background:var(--blue)!important;color:#fff!important}
-body.night .subnav .chip.on,body.night .dot.done,body.night #live-badge.hot{color:#0A0C12!important}
+body.night .subnav .chip.on{color:var(--ink)!important}body.night .dot.done,body.night #live-badge.hot{color:#0A0C12!important}
 @media(max-width:759px){.subnav{overflow-x:auto;flex-wrap:nowrap;padding:3px 3px 8px}.subnav .chip{flex:none}}
 .page-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
 .page-heading h1{font-size:clamp(1.85rem,3vw,2.7rem);letter-spacing:-.04em}

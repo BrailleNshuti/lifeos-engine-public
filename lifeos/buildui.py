@@ -13,6 +13,12 @@ function buildStyle(){
   st.textContent = `.pj-hero{display:grid;gap:18px;align-items:center}@media(min-width:760px){.pj-hero{grid-template-columns:auto 1fr}}
 .pj-ring{--p:0;width:104px;height:104px;border-radius:50%;background:conic-gradient(var(--moss) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center}.pj-ring b{width:82px;height:82px;border-radius:50%;background:var(--paper);display:grid;place-items:center;font:700 1.35rem var(--font-display)}
 .pj-next{border-left:5px solid var(--blue);display:grid;gap:10px}.pj-next ol{margin:0;padding-left:20px;display:grid;gap:4px;font-size:.9rem}
+.direction-evidence .km-tracks{grid-template-columns:1fr;gap:0}.direction-evidence .km-track{border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0}
+.direction-evidence .km-track p{margin:3px 0}.direction-evidence .km-track summary{min-height:44px}.direction-evidence .km-track .btn{margin-top:5px}
+.direction-stack{display:grid;gap:14px;min-width:0}
+.direction-paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.direction-path{display:grid;gap:6px;border-inline-start:3px solid #478d6d;padding-inline-start:12px;overflow-wrap:anywhere}
+.direction-path h3{margin:0}.direction-path .btn{justify-self:start}
 #career-evidence-title{margin-bottom:12px}.km-track h3{margin:0 0 5px}.km-track p{overflow-wrap:anywhere}
 .pj-filter{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.pj-row{padding:0;overflow:hidden}.pj-row>summary{list-style:none;cursor:pointer;padding:14px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center}.pj-row>summary::-webkit-details-marker{display:none}
 .pj-row .pj-id{font:700 .72rem var(--font-mono);color:var(--blue)}.pj-row h3{font-size:1rem}.pj-row .pj-meta{grid-column:2/4;display:flex;gap:6px;flex-wrap:wrap}.pj-body{padding:2px 18px 18px;display:grid;gap:10px;border-top:1px solid var(--hair)}.pj-row.done h3{text-decoration:line-through;color:var(--faint)}
@@ -49,29 +55,43 @@ function directionEvidence(){
   const cards = tracks.map(track => `<article class="km-track">
     <h3>${esc(track.title)}</h3>
     <p class="mono">${esc(track.proved)} of ${esc(track.total)} skills at target</p>
-    ${track.proved < track.total && track.next_skill ? `<p><b>${esc(track.next_skill)}</b>${track.next_proof ? '<br>' + esc(track.next_proof) : ''}</p>
-      ${track.next_proof ? `<button class="btn" data-proof="${esc(track.next_proof)}" onclick="planEvidence(this.dataset.proof)" aria-label="Plan next proof for ${esc(track.title)}">Plan this proof</button>` : ''}` : '<p>All tracked skills are at target.</p>'}
+    ${track.proved < track.total && track.next_skill ? `<details class="quiet-details"><summary>${esc(track.next_skill)}</summary>
+      ${track.next_proof ? `<p>${esc(track.next_proof)}</p><button class="btn" data-proof="${esc(track.next_proof)}" onclick="planEvidence(this.dataset.proof)" aria-label="Plan next proof for ${esc(track.title)}">Plan this proof</button>` : '<p>No next proof recorded.</p>'}</details>` : '<p>All tracked skills are at target.</p>'}
   </article>`).join('');
-  return `<section class="card" aria-labelledby="career-evidence-title"><h2 id="career-evidence-title">Career evidence</h2><div class="km-tracks">${cards}</div><div class="chips"><button class="btn" onclick="setTab('mastery')">Open skill map</button></div></section>`;
+  return `<section class="week-sheet direction-evidence" aria-labelledby="career-evidence-title"><h2 id="career-evidence-title">Career evidence</h2><div class="km-tracks">${cards}</div><div><a class="btn" href="#mastery">Open skill map</a></div></section>`;
+}
+function mastersDesk(){
+  const targets=(DATA.profile || {}).masters_intakes || [];
+  const research=((DATA.radar || {}).masters || {}).count || 0;
+  const applications=((DATA.applications || {}).rows || []).filter(r=>r.kind==='masters');
+  const cards=targets.map(target=>{
+    const month=new Date(target.intake+'-01T12:00:00Z').toLocaleDateString(undefined,{month:'long',year:'numeric',timeZone:'UTC'});
+    return `<article class="direction-path"><h3>${esc(month)}</h3><p>${esc(target.goal)}</p>${target.next ? `<details class="quiet-details"><summary>Next step</summary><p>${esc(target.next)}</p>
+      <button class="btn" data-proof="${esc(target.next)}" onclick="planEvidence(this.dataset.proof)" aria-label="Draft next step for ${esc(month)}">Draft next step</button></details>` : ''}</article>`;
+  }).join('');
+  return `<section class="week-sheet" aria-labelledby="masters-heading"><h2 id="masters-heading">Master’s pathway</h2>
+    ${cards ? `<p>Target intakes</p><div class="direction-paths">${cards}</div>` : '<p>Review programme research and add dates to the application register as you confirm them.</p>'}
+    <div class="chips"><a class="btn" href="#applications">Application deadlines${applications.length ? ' ('+applications.length+')' : ''}</a>
+    <a class="btn" href="#radar" onclick="state.radarKind='masters';state.radarQuery=''">Programme research${research ? ' ('+research+')' : ''}</a></div></section>`;
 }
 function renderProjectChamber(){
   buildStyle();
   const c = DATA.project_chamber || {};
   const projects = c.projects || [];
   if (!projects.length) return `<header class="page-heading"><h1>Direction</h1></header>
-    <section class="card pj-next"><h2>Plan a project</h2><p>In Plan, create a task for one project deliverable and define the proof you’ll keep.</p>
-    <button class="btn primary" onclick="setTab('projects')">Open Plan</button></section>${directionEvidence()}`;
+    <div class="field-desk"><div class="direction-stack"><section class="field-work"><h2>Plan a project</h2><p>Choose one deliverable and define the proof you’ll keep.</p>
+    <div><a class="btn primary" href="#projects">Open Plan</a></div></section>${mastersDesk()}</div>${directionEvidence()}</div>`;
   const done = shippedSet();
   const shipped = projects.filter(p => done.has(p.id)).length;
   const tracks = ['all', ...new Set(projects.map(p => p.track).filter(Boolean))];
   const stages = ['all', ...new Set(projects.map(p => p.stage).filter(Boolean))];
   const shown = projects.filter(p => (state.projectTrack === 'all' || p.track === state.projectTrack) && (state.projectStage === 'all' || p.stage === state.projectStage));
   const next = shown.find(p => !done.has(p.id));
-  const nextCard = next ? `<section class="card pj-next"><span class="eyebrow">Start here · ${esc(next.id)} · ${esc(next.scope || '')}</span>
+  const nextCard = next ? `<section class="field-work" aria-label="Next portfolio deliverable"><p class="field-context">Start here · ${esc(next.id)}${next.scope ? ' · '+esc(next.scope) : ''}</p>
       <h2>${esc(next.title)}</h2><p><b>Deliverable:</b> ${esc(next.outcome)}</p>
       ${next.proofs?.[0] ? `<p><b>Proof to keep:</b> ${esc(next.proofs[0])}</p>` : ''}
-      <ol>${(next.procedure || []).slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
-      <div class="chips"><button class="btn primary" onclick="state.catOpen=true;state.pOpen=${esc(JSON.stringify(next.id))};render();document.getElementById(${esc(JSON.stringify('pj-' + next.id))}).scrollIntoView({behavior:'smooth',block:'center'})">Open the full plan</button></div></section>`
+      <div class="chips"><button class="btn primary" data-proof="${esc(next.outcome || next.title)}" onclick="planEvidence(this.dataset.proof)">Draft portfolio work</button>
+      <button class="btn" data-project="${esc(next.id)}" onclick="openPortfolioProject(this.dataset.project)">Open the full plan</button></div></section>`
     : `<section class="card"><h2>${shipped === projects.length ? 'All projects shipped' : 'No open projects in this filter'}</h2></section>`;
   const rows = shown.map(p => {
     const isDone = done.has(p.id);
@@ -98,8 +118,7 @@ function renderProjectChamber(){
   const method = (c.build_method || []).map(s => `<li><b>${esc(s.stage || s.name)}</b><br><span class="mono">${esc(s.done_when || s.outcome || '')}</span></li>`).join('');
   const sources = (c.sources || []).filter(s => /^https?:\/\//.test(s.url || '')).map(s => `<li><span>${esc(s.label)}</span><a href="${esc(s.url)}" target="_blank" rel="noreferrer" class="mono">open</a></li>`).join('');
   return `<header class="page-heading"><h1>Direction</h1><p class="mono">${shipped}/${projects.length} projects shipped</p></header>
-    ${nextCard}
-    ${directionEvidence()}
+    <div class="field-desk"><div class="direction-stack">${nextCard}${mastersDesk()}</div>${directionEvidence()}</div>
     ${projectFold('Project catalogue (' + projects.length + ') · browse when you pick the next one', `    <div class="pj-filter">${tracks.map(x => `<button class="chip ${state.projectTrack === x ? 'on' : ''}" onclick="state.projectTrack=${esc(JSON.stringify(x))};render()">${esc(x)}</button>`).join('')}</div>
     <div class="pj-filter">${stages.map(x => `<button class="chip ${state.projectStage === x ? 'on' : ''}" onclick="state.projectStage=${esc(JSON.stringify(x))};render()">${esc(x)}</button>`).join('')}</div>
     <div class="grid" style="margin:10px 0 18px">${rows || '<div class="card empty">No projects match these filters.</div>'}</div>`, state.catOpen, 'catOpen')}
@@ -107,6 +126,10 @@ function renderProjectChamber(){
     ${projectFold('What employers ask you to prove', `<ul class="list">${signals}</ul>`)}
     ${projectFold('How to build each one (12 steps)', `<ol class="steps">${method}</ol>`)}
     ${projectFold('Evidence sources', `<ul class="list">${sources}</ul>`)}`;
+}
+function openPortfolioProject(id){
+  state.catOpen=true; state.pOpen=id; render();
+  document.getElementById('pj-'+id)?.querySelector('summary')?.focus();
 }
 function sylFold(name){
   const row = ((DATA.syllabus || []).find(r => r.skill === name));
