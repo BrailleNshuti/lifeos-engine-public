@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- New `itemstats`: a question that keeps getting the same wrong answer is listed on Today as "Check the answer key"; always-right questions are listed as easy (retire).
 - Fixes from audit round 3: a tapped right answer is graded by position (no fuzzy mis-grade); generated wrong options can no longer match the answer fuzzily; the best-hour button sends a one-letter part code; unanswered served quiz questions count as wrong and an expired quiz says so; a deadline row with contact details keeps date and item and hides the step; `needs: letters 30 days` works; CI also rejects an AI as commit author.
 - Telegram answer buttons carry a short hash of when the question was asked, so a button on an older message of a re-asked question is refused instead of graded against the new option order (older buttons without the hash still work).
 - New `appplan`: lead times in an application row (`needs: copies 21d; letters 30d`) become start-by dates; the Today due card lists what to start within 14 days.
