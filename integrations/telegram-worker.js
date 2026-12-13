@@ -5,7 +5,7 @@
 //   TELEGRAM_CHAT_ID your chat id (numbers only)
 //   GH_REPO          owner/name of your data repo
 //   GH_TOKEN         fine-grained GitHub token for that repo only, with Contents: read and write
-//   TELEGRAM_BOT_TOKEN  optional: lets the Worker stop a tapped button from spinning (never needed for grading)
+//   TELEGRAM_BOT_TOKEN  lets the Worker stop a tapped button from spinning and send you the "bot looks down" alarm (never needed for grading)
 // Cron Trigger (Settings, Triggers): `7 * * * *` makes the hourly check-in run on time.
 const MAX_TEXT = 400;
 
@@ -69,7 +69,44 @@ export async function handle(request, env, doFetch = fetch) {
   return new Response(ok ? "ok" : "forward failed", { status: ok ? 200 : 502 });
 }
 
+// Outside alarm: GitHub (where the bot runs) can fail silently, so this Worker checks from the outside. If no question was logged for
+// 3 hours (messages at 3, 9 and 21 hours) between 10:00 and 21:59 Berlin time and you have not paused, it sends you one Telegram message.
+// It reads only the time of the newest commit to the log file and the pause lines; it never sends log text anywhere but your own chat.
+const GH_HEADERS = (env) => ({ Authorization: `Bearer ${env.GH_TOKEN}`, "User-Agent": "lifeos-telegram-worker", "X-GitHub-Api-Version": "2022-11-28" });
+
+function berlin(nowMs) {
+  const s = new Date(nowMs).toLocaleString("sv-SE", { timeZone: "Europe/Berlin" });  // 2026-12-13 10:23:45
+  return { hour: Number(s.slice(11, 13)), iso: s.slice(0, 16).replace(" ", "T") };
+}
+
+export async function watch(env, doFetch = fetch, nowMs = Date.now()) {
+  if (!env.GH_TOKEN || !env.GH_REPO || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return "skipped";
+  const local = berlin(nowMs);
+  if (local.hour < 10 || local.hour > 21) return "quiet hours";
+  const api = `https://api.github.com/repos/${env.GH_REPO}`;
+  const list = await doFetch(`${api}/commits?sha=telegram-logs&path=logs/hourly.jsonl&per_page=1`, { headers: GH_HEADERS(env) });
+  if (!list.ok) return "no log";
+  const commits = await list.json();
+  const when = commits && commits[0] && commits[0].commit && commits[0].commit.committer && commits[0].commit.committer.date;
+  if (!when) return "no log";
+  const hours = Math.floor((nowMs - Date.parse(when)) / 3600000);
+  if (![3, 9, 21].includes(hours)) return "ok";
+  const raw = await doFetch(`${api}/contents/logs/hourly.jsonl?ref=telegram-logs`, { headers: { ...GH_HEADERS(env), Accept: "application/vnd.github.raw" } });
+  if (raw.ok) {
+    let until = null;
+    for (const line of (await raw.text()).split("\n")) {
+      if (!line.includes('"pause"')) continue;
+      try { const e = JSON.parse(line); if (e.t === "pause") until = e.until || ""; } catch { /* skip a broken line */ }
+    }
+    if (until && until > local.iso) return "paused";
+  }
+  const text = `Bot check: no question was logged for ${hours} hours. Open your data repo on GitHub, Actions, telegram-hourly, and look at the last run.`;
+  const sent = await doFetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text }) });
+  return sent.ok ? "alarm sent" : "alarm failed";
+}
+
 export default {
   fetch: (request, env) => handle(request, env),
-  scheduled: (_event, env, ctx) => ctx.waitUntil(tick(env)),
+  scheduled: (_event, env, ctx) => ctx.waitUntil(Promise.all([tick(env), watch(env).catch(() => "error")])),
 };

@@ -321,13 +321,18 @@ function nextCard(){
   return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(r.topic).replace(/[^\\w .-]/g,''))}')">Next: ${esc(r.topic)} · quick quiz</button><span class="mono">${r.days_left} days to ${esc(r.kind || 'exam')}</span></div>`;
 }
 function botCard(){
-  const b = DATA.bot || {}; if(!b.state || b.state === 'ok') return '';
+  const b = DATA.bot || {}; if(!b.state || b.state === 'ok' || b.state === 'paused') return '';
   const msg = b.state === 'unknown' ? 'No Telegram log here yet. Run git fetch in the data repo to see the bot.' : `No Telegram question in the log for ${b.hours_since_ask === null ? 'a long time' : b.hours_since_ask + ' h'} (the bot or the log fetch is stale)${b.errors_7d ? ' · ' + b.errors_7d + ' error(s) this week' : ''}. Check the Actions tab of the data repo.`;
   return `<div class="due-card"><span class="eyebrow">Bot health</span><p>${esc(msg)}</p></div>`;
 }
 function sprintCard(){
   const s = DATA.sprint; if(!s) return '';
   return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(s.topic).replace(/[^\\w .-]/g,''))}','')">Exam sprint: ${esc(s.topic)}</button><span class="mono">${s.days_left === 0 ? 'exam today' : 'exam in ' + s.days_left + ' day' + (s.days_left > 1 ? 's' : '')} · every Telegram round is about this exam until it is over</span></div>`;
+}
+function sureCard(){
+  const c = DATA.sure_cal || {}, s = c.sure || {n: 0, right: 0}, u = c.unsure || {n: 0, right: 0}; if(!c.verdict) return '';
+  const pct = x => x.n ? Math.round(100 * x.right / x.n) + '%' : 'no data';
+  return `<div class="due-card"><span class="eyebrow">Your “sure” taps</span><p>Right ${pct(s)} of ${s.n} times when you tapped ✓, ${pct(u)} of ${u.n} without ✓.${c.verdict === 'over' ? ' You are surer than your record. Check before you trust the feeling.' : ' Your confidence matches your record.'}</p></div>`;
 }
 function itemCard(){
   const f = DATA.item_flags || {}, c = (f.check || []).slice(0, 3); if(!c.length) return '';
@@ -362,7 +367,7 @@ function renderToday(){
   const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
   return `
     <div class="compass">
-      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div>${shape.gentle ? '<p class="mono">Gentle day · one move, one check-in. Tap “I’m ready” to bring the full day back.</p>' : ''}<div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div>${shape.gentle ? '' : sprintCard() + nextCard() + dueCard() + itemCard() + botCard()}</section>
+      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div>${shape.gentle ? '<p class="mono">Gentle day · one move, one check-in. Tap “I’m ready” to bring the full day back.</p>' : ''}<div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div>${shape.gentle ? '' : sprintCard() + nextCard() + dueCard() + itemCard() + sureCard() + botCard()}</section>
       ${rescueCard()}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       <div class="today-grid">
