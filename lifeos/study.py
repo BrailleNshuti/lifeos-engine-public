@@ -511,7 +511,11 @@ def submit_answer(home, question_id, response, elapsed_seconds=0):
     question = _question_catalog(home).get(str(question_id))
     if not question or question.get("trust") not in ("verified", "trusted"):
         raise StudyError("Verified question not found.")
-    studyevidence.assert_question(home, question, StudyError)
+    span = studyevidence.assert_question(home, question, StudyError)
+    try:
+        _guard_text(span)
+    except StudyError:
+        span = ""
     evaluation = grade_response(question, response)
     attempt = None
     if evaluation["graded"]:
@@ -521,7 +525,8 @@ def submit_answer(home, question_id, response, elapsed_seconds=0):
                                  score=score, matched_concepts=evaluation["matched_concepts"],
                                  missing_concepts=evaluation["missing_concepts"])
     return {"question_id": question["id"], "answer": question.get("answer", ""),
-            "citation": question.get("citation", ""), "evaluation": evaluation,
+            "citation": question.get("citation", ""), "source_path": question.get("source_path", ""),
+            "source_excerpt": span[:1400], "excerpt_truncated": len(span) > 1400, "evaluation": evaluation,
             "recorded": attempt is not None, "attempt": attempt}
 
 
@@ -615,6 +620,7 @@ def study_snapshot(home, include_content=False):
         last_attempt[row["question_id"]] = row
     today = date.today().isoformat()
     due = []
+    future = {}
     counts = {state: 0 for state in TRUST_STATES}
     banks = []
     for raw_bank in raw_banks:
@@ -630,9 +636,13 @@ def study_snapshot(home, include_content=False):
             if trust not in ("verified", "trusted"):
                 continue
             prior = last_attempt.get(question.get("id"))
+            if prior and prior.get("source_sha256") and prior["source_sha256"] != question.get("source_sha256"):
+                prior = None
             due_date = (prior or {}).get("due", today)
             if due_date <= today:
                 due.append({**visible, "bank_path": raw_bank["path"], "last_rating": (prior or {}).get("rating"), "due": due_date})
+            else:
+                future[due_date] = future.get(due_date, 0) + 1
         banks.append({**raw_bank, "questions": visible_questions})
     due.sort(key=lambda q: (q.get("due", today), q.get("last_rating") not in (None, "again"), q.get("id", "")))
     exams = []
@@ -690,6 +700,7 @@ def study_snapshot(home, include_content=False):
         "trust_counts": counts,
         "due": due,
         "due_count": len(due),
+        "upcoming_reviews": [{"date": day, "count": future[day]} for day in sorted(future)],
         "attempt_count": len(attempts),
         "exams": exams,
         "curricula": curricula,

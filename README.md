@@ -126,6 +126,8 @@ Install the privacy guard as a pre-commit hook in the data repo: `scripts/instal
 
 In the live Cockpit, use Weekly Review to set up to three commitments with a visible outcome and a first small step. Today uses your available time to choose a commitment or suggest its first step. Record proof or carry unfinished work forward from Weekly Review. The commitment ledger stays in `logs/weekly-commitments.json` in your data home.
 
+Learn starts with a verified question. Checking an answer shows the cited passage and a retry date once the attempt is recorded. Direction can read optional `masters_intakes` entries from your private `cockpit.json`, with `intake` (YYYY-MM), `goal`, and `next` fields. These are intended intakes. Record actual deadlines in the application register.
+
 On Windows, double-click `scripts/open-learning-cockpit.cmd` to start the live Study Atelier and open `http://127.0.0.1:8765/#learning`. Keep its terminal window open; `Ctrl+C` stops the server.
 
 Private patterns that must never be committed (your street, your phone number) go in `~/.lifeos/private-patterns.txt`, one regular expression per line, outside every repo. Mark a false alarm with `lifeos-guard: allow` on that line.

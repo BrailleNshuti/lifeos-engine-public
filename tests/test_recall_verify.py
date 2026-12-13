@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from lifeos import cockpit_page, navui
+from lifeos import cockpit_page, learnui, navui
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 
@@ -82,7 +82,7 @@ def _render_practice(study, mode=""):
     start = src.index("function renderPractice(){")
     end = src.index("function renderRecall()")
     js = (f"DATA.study_engine = {json.dumps(study)}; state.practiceMode = {json.dumps(mode)}; state.practiceIndex = 0; state.revealedAnswer = null; state.committedResponse = '';\n"
-          + src[start:end] + "console.log(renderPractice());")
+          + learnui.LEARN_JS + src[start:end] + "console.log(renderPractice());")
     return run(js)
 
 
@@ -93,15 +93,29 @@ DUE = [{"id": "d1", "prompt": "Define bias", "type": "concept", "trust": "verifi
 def test_real_page_shows_recall_when_due_and_lets_you_switch_to_verify():
     study = {"due": DUE, "banks": [GROUNDED]}
     recall = _render_practice(study)
-    assert "Answer before you look." in recall and "Recall · 1 due" in recall and "Verify · 1 to check" in recall
+    assert "Define bias" in recall and "Check answer" in recall and "Recall · 1 due" in recall and "Verify · 1 to check" in recall
     verify = _render_practice(study, "verify")
-    assert "Check each draft against its source." in verify and "What is a gradient?" in verify and "Answer before you look." not in verify
+    assert "Check each draft against its source." in verify and "What is a gradient?" in verify and "Check answer" not in verify
 
 
 def test_real_page_with_nothing_due_offers_verify_and_with_nothing_at_all_says_so():
     quiet = _render_practice({"due": [], "banks": [GROUNDED]})
     assert "Check each draft against its source." in quiet
     back = _render_practice({"due": [], "banks": [GROUNDED]}, "recall")
-    assert "Your memory desk is clear." in back and "Verify 1 draft" in back
+    assert "No verified question is due" in back and "Verify questions" in back
     empty = _render_practice({"due": [], "banks": []})
-    assert "Your memory desk is clear." in empty and "Open a source and create a bank." in empty and "Verify 0" not in empty
+    assert "No verified question is due" in empty and "Open sources" in empty
+
+
+def test_feedback_stays_paired_with_its_question_after_queue_refresh():
+    js = learnui.LEARN_JS + """
+    state.recalledQuestion = {id:'a', prompt:'First question'};
+    state.revealedAnswer = {question_id:'a', answer:'A reference answer', citation:'note L1',
+      source_excerpt:'A cited passage', evaluation:{graded:true, score:.5, missing_concepts:['Boundary']},
+      attempt:{due:'2026-12-15'}};
+    console.log(recallDesk({due:[{id:'b', prompt:'Second question'}],
+      upcoming_reviews:[{date:'2026-12-15',count:1}]}));
+    """
+    out = run(js)
+    assert "First question" in out and "A cited passage" in out and "Boundary" in out
+    assert 'datetime="2026-12-15"' in out and "Next retry" in out
