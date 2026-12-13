@@ -130,3 +130,8 @@ def text(home, today, extra_topics=()):
         acc = "no answers yet" if not r["answers"] else f"{r['right']} of {r['answers']} right"
         lines.append(f"{n}. {r['topic']}  score {r['score']:.2f} · {when} · {acc} · {did}")
     return "\n".join(lines)
+
+
+def accuracy_by_topic(home):
+    """{topic: (accuracy 0..1, answers)} over the last answers of each topic."""
+    return {t: (lambda r: (r[0], r[1]))(_accuracy(rows)) for t, rows in _answers(home).items()}

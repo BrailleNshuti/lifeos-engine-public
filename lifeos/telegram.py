@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, remindsend, skillproof, sqldrill, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, remindsend, skillproof, sqldrill, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -274,7 +274,7 @@ def _start_round(home, api, now, lead=""):
 def _ask_in_round(home, api, now, lead=""):
     events = read_events(home)
     rnd = _round(events)
-    question = _next_question(home, events, _focus_topic(home, now.date()), now.date(), mc=True)
+    question = hourlesson.round_question(home, events) or _next_question(home, events, _focus_topic(home, now.date()), now.date(), mc=True)
     _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
     _send_question(api, question, rnd["asked"] + 1 if rnd else None, rnd["size"] if rnd else None, lead, now.isoformat(timespec="minutes"))
 
@@ -541,6 +541,10 @@ def tick(home, api, chat_id, now):
         hour_key = f"{iso}T{now.hour:02d}"
         if not any(e["t"] in ("asked", "round") and e["at"].startswith(hour_key) for e in events):
             kind = _detail_kind(home, now) if now.hour in (FIRST_HOUR, LAST_HOUR) else None
+            served = hourlesson.serve(home, now, events)
+            if served:
+                for part in tgstyle.split_message(served[0]):
+                    api.send(part)
             if kind:
                 pending = _pending(events)
                 if pending:
@@ -549,6 +553,8 @@ def tick(home, api, chat_id, now):
                 _ask_drill(home, api, kind, now, tgstyle.challenge_title(now.hour == FIRST_HOUR))
             else:
                 _start_round(home, api, now, "🚀 New hour, new round: 5 questions. Tap your answers.")
+            if served:
+                _add(home, served[1])
 
 
 def _send_reminders(home, api, events, now):

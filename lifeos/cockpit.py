@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse, urlsplit
 
 from .guard import private_patterns, scan_text
 from . import clock
-from . import skillproof
+from . import hourlesson, skillproof
 from .appicon import icon_png, manifest_json
 from .dayview import day_view
 from .kaizen import system_health
@@ -406,7 +406,7 @@ def build_cockpit_data(home, week=None, month=None):
         "project_chamber": _load_project_chamber(home),
         "communications": _load_communications(home),
         "life": load_life(home),
-        **private_state(home, clock.today()),
+        **private_state(home, clock.today()), "hourly_learning": hourlesson.summary(home, clock.today()),
         "heat": heat.heat(home, clock.today()),
         "syllabus": syllabus.for_cockpit(home),
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
