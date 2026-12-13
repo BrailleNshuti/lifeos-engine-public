@@ -49,7 +49,7 @@ def test_grade_quiz_scores_taps_and_logs_it(tmp_path, monkeypatch):
     home = home_with(tmp_path, Q1, Q2)
     quiz = quizbank.make_quiz(home, "quiz", seed=2)
     ids = {q["topic"]: q["qid"] for q in quiz["questions"]}
-    res = quizbank.grade_quiz(home, {ids["sql"]: "order by", ids["python"]: "func"})
+    res = quizbank.grade_quiz(home, {ids["sql"]: "order by", ids["python"]: "func"}, {k: quizbank._proof(k) for k in ids.values()})
     assert (res["score"], res["total"], res["percent"]) == (1, 2, 50)
     wrong = next(i for i in res["items"] if not i["ok"])
     assert wrong["correction"] == "def" and wrong["why"] == "def defines it." and wrong["your"] == "func"
@@ -61,7 +61,7 @@ def test_grade_quiz_refuses_text_that_is_not_one_of_the_options(tmp_path, monkey
     monkeypatch.setattr(quizbank, "BANK", ())
     home = home_with(tmp_path, Q1)
     qid = quizbank.make_quiz(home, "quiz")["questions"][0]["qid"]
-    res = quizbank.grade_quiz(home, {qid: "ORDER   BY"})
+    res = quizbank.grade_quiz(home, {qid: "ORDER   BY"}, {qid: quizbank._proof(qid)})
     assert res["score"] == 0 and res["items"][0]["ok"] is False
 
 
@@ -69,7 +69,7 @@ def test_grade_quiz_ignores_unknown_ids_and_blank_answers(tmp_path, monkeypatch)
     monkeypatch.setattr(quizbank, "BANK", ())
     home = home_with(tmp_path, Q1)
     qid = quizbank.make_quiz(home, "quiz")["questions"][0]["qid"]
-    res = quizbank.grade_quiz(home, {"nope": "x", qid: ""})
+    res = quizbank.grade_quiz(home, {"nope": "x", qid: ""}, {"nope": quizbank._proof("nope"), qid: quizbank._proof(qid)})
     assert res["total"] == 1 and res["score"] == 0
 
 
@@ -87,7 +87,7 @@ def test_cockpit_serves_choice_quizzes(tmp_path):
         made = post("/api/choice/new", {"kind": "quiz", "topic": "sql"})
         assert 1 <= len(made["questions"]) <= 5 and "answers" not in json.dumps(made)
         q = made["questions"][0]
-        res = post("/api/choice/grade", {"answers": {q["qid"]: q["options"][0]}})
+        res = post("/api/choice/grade", {"answers": {q["qid"]: q["options"][0]}, "proofs": {q["qid"]: q["proof"]}})
         assert res["total"] == 1
         html = urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/").read().decode()
         assert "/api/choice/new" in html and "pickChoice" in html
