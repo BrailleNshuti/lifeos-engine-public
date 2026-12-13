@@ -81,3 +81,13 @@ def test_focus_command_in_telegram_shows_the_ranking(tmp_path):
     api = type("Api", (), {"send": lambda self, t, buttons=None: sent.append(t)})()
     telegram.reply(home, api, "/focus", dt.datetime(2026, 12, 12, 10, 0))
     assert "sql" in sent[0] and "Focus now" in sent[0]
+
+
+def test_exam_eve_sprint_takes_over_the_last_three_days(tmp_path):
+    import datetime as dt
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "exams.md").write_text("- 2026-12-15 | networks | exam | 1\n- 2026-12-20 | database | exam | 3\n- 2027-01 | robotics | exam | 3\n", encoding="utf-8")
+    today = dt.date(2026, 12, 13)
+    assert focus.sprint(tmp_path, today) == {"topic": "networks", "days_left": 2, "date": "2026-12-15"}
+    assert all(focus.pick_topic(tmp_path, today, extra_topics=["database"], seed=s) == "networks" for s in range(10))
+    assert focus.sprint(tmp_path, dt.date(2026, 12, 1)) is None
