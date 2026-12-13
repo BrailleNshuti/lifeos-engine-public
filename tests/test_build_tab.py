@@ -61,7 +61,7 @@ def test_live_script_is_wired_once_and_skips_file_exports(demo):
 def test_version_ignores_lock_and_temp_files_and_splits_code_from_data(tmp_path):
     (tmp_path / "a.md").write_text("one", encoding="utf-8")
     first = livever.versions(tmp_path)
-    assert set(first) == {"code", "data", "v"} and all(len(x) == 12 for x in first.values())
+    assert set(first) == {"code", "data", "v", "stale"} and all(len(first[k]) == 12 for k in ("code", "data", "v"))
     (tmp_path / ".store.lock").write_text("x", encoding="utf-8")       # touched by the cockpit itself, every few seconds
     (tmp_path / "x.tmp").write_text("x", encoding="utf-8")
     (tmp_path / "run.log").write_text("x", encoding="utf-8")

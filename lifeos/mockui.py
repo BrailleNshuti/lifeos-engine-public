@@ -21,6 +21,16 @@ function mockStyle(){
 .mk-grade{font:800 3.2rem var(--font-display);line-height:1}@media (max-width:600px){.mk-bar2{grid-template-columns:100px 1fr 64px}}`;
   document.head.appendChild(st);
 }
+function mockSave(){
+  try{ const m = state.mock; if(m.sheet && !m.result) sessionStorage.setItem('lifeos-mock', JSON.stringify({sheet: m.sheet, picks: m.picks, endAt: m.endAt})); else sessionStorage.removeItem('lifeos-mock'); }catch(e){}
+}
+function mockRestore(){
+  try{
+    const m = state.mock; if(m.sheet || m.restored) return; m.restored = true;
+    const s = JSON.parse(sessionStorage.getItem('lifeos-mock') || 'null');
+    if(s && s.sheet){ m.sheet = s.sheet; m.picks = s.picks || {}; m.endAt = s.endAt || 0; mockTick(); }
+  }catch(e){}
+}
 async function mockLoad(){
   const m = state.mock; if(m.topics || m.loading) return; m.loading = true;
   const r = await apiPost('/api/exam/topics', {}); m.loading = false;
@@ -30,11 +40,11 @@ function mockPick(t){ state.mock.topic = t; render(); }
 async function mockBuild(){
   const m = state.mock; if(m.busy) return; m.busy = true; render();
   const r = await apiPost('/api/exam/new', {topic: m.topic}); m.busy = false;
-  if(r){ m.sheet = r; m.picks = {}; m.result = null; m.endAt = Date.now() + r.minutes * 60000; mockTick(); }
+  if(r){ m.sheet = r; m.picks = {}; m.result = null; m.endAt = Date.now() + r.minutes * 60000; mockTick(); mockSave(); }
   render();
 }
 function mockSet(n, v, redraw){
-  state.mock.picks[n] = v; const q = document.getElementById('mq-' + n);
+  state.mock.picks[n] = v; mockSave(); const q = document.getElementById('mq-' + n);
   if(q) q.classList.toggle('done', !!String(v).trim());
   const c = document.getElementById('mk-count'); if(c) c.textContent = mockAnswered() + ' of ' + state.mock.sheet.items.length + ' answered';
   if(redraw) document.querySelectorAll('#mq-' + n + ' .mk-opt').forEach(b => b.classList.toggle('on', b.dataset.l === v));
@@ -55,7 +65,7 @@ async function mockMark(){
   if(open && !confirm(open + ' question(s) are empty and score 0. Mark it now?')) return;
   m.busy = true; render();
   const r = await apiPost('/api/exam/mark', {id: m.sheet.id, answers: m.picks}); m.busy = false;
-  if(r){ m.result = r; clearInterval(m.timer); } render();
+  if(r){ m.result = r; clearInterval(m.timer); mockSave(); } render();
 }
 function mockItem(it){
   const pts = `<span class="mk-pts">${it.points} pt</span>`;
@@ -72,11 +82,12 @@ function mockResult(r){
   <section class="card"><div class="mk-bars">${bars}</div></section>
   <section class="card"><span class="eyebrow">What to fix</span>${lines ? `<ul class="list">${lines}</ul>` : '<p>Nothing to fix.</p>'}
   <p>${r.to_recall ? r.to_recall + ' missed question(s) now wait in Recall and on your phone.' : 'No new questions were added to Recall.'}</p>
-  <div class="chips"><button class="btn primary" onclick="setTab('practice')">Open Recall</button><button class="btn" onclick="state.mock.sheet=null;state.mock.result=null;render()">Another mock</button></div></section>`;
+  <div class="chips"><button class="btn primary" onclick="setTab('practice')">Open Recall</button><button class="btn" onclick="state.mock.sheet=null;state.mock.result=null;mockSave();render()">Another mock</button></div></section>`;
 }
 function renderMock(){
   mockStyle(); const m = state.mock, live = typeof location === 'undefined' || location.protocol !== 'file:';
   if(live) mockLoad();
+  mockRestore();
   if(m.result) return mockResult(m.result);
   if(m.sheet){
     const parts = [['mc', 'Part A · multiple choice'], ['sql', 'Part B · SQL'], ['written', 'Part C · written']];

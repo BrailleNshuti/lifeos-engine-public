@@ -27,14 +27,16 @@ LIVE_JS = r"""
   };
   document.body.appendChild(badge);
   const typed = () => Array.from(document.querySelectorAll('textarea,input:not([type=checkbox]):not([type=radio]):not([type=button])')).some(a => (a.value || '').length > 0);
+  const mockOpen = () => typeof state !== 'undefined' && state.mock && state.mock.sheet && !state.mock.result;
   const note = (text, hot, k) => { badge.textContent = text; badge.className = hot ? 'hot' : ''; kind = hot ? (k || '') : ''; };
   async function tick(){
     if(document.hidden) return;
     try{
       const r = await fetch('/api/version', {cache:'no-store'}); const d = await r.json(); bad = 0;
       if(seenCode === null){ seenCode = d.code; seenData = d.data; }
+      if(d.stale){ note('Engine changed on disk · restart the Cockpit', true, 'code'); return; }
       if(d.code !== seenCode){
-        if(idleMs() > 45000 && !typed()) location.reload(); else note('Updated · tap to refresh', true, 'code');
+        if(idleMs() > 45000 && !typed() && !mockOpen()) location.reload(); else note('Updated · tap to refresh', true, 'code');
       } else if(d.data !== seenData){ note('Data changed · tap to refresh', true, 'data'); }
       else note('Live · ' + new Date().toTimeString().slice(0, 5), false);
     }catch(e){ bad += 1; if(bad > 1) note('Offline · retrying', false); }

@@ -28,13 +28,18 @@ def _stamp(root, hasher, count):
             count[0] += 1
 
 
+_BOOT = {}
+
+
 def versions(home):
     """Three 12-character stamps: `data` (the data home), `code` (the engine package) and `v` (both, kept for older pages)."""
     data, code, both = hashlib.sha1(), hashlib.sha1(), hashlib.sha1()
     _stamp(Path(home), data, [0])
     _stamp(Path(__file__).resolve().parent, code, [0])
     both.update(data.digest() + code.digest())
-    return {"data": data.hexdigest()[:12], "code": code.hexdigest()[:12], "v": both.hexdigest()[:12]}
+    now = code.hexdigest()[:12]
+    boot = _BOOT.setdefault("code", now)  # the stamp of the code this process started with
+    return {"data": data.hexdigest()[:12], "code": now, "v": both.hexdigest()[:12], "stale": now != boot}
 
 
 def data_version(home):

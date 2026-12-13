@@ -5,6 +5,7 @@ correction when you were wrong, sends the next question, and on fixed hours the 
 evening summary. Everything is appended to `logs/hourly.jsonl`; replies that look private are refused before saving.
 Only your own chat id is answered. The bot token is read from the environment, never from a file."""
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -53,8 +54,17 @@ def _norm(text):
     return " ".join(str(text).lower().strip(" .!?").split())
 
 
+def _ref(qid):
+    """The id a button carries (Telegram allows 64 bytes): the id itself when short, otherwise a short hash."""
+    qid = str(qid)
+    return qid if re.fullmatch(r"[A-Za-z0-9_.-]{1,30}", qid) else "q" + hashlib.sha1(qid.encode()).hexdigest()[:10]
+
+
 def _is_right(question, answer):
-    return any(answercheck.says(answer, a) for a in question["answers"])
+    if not any(answercheck.says(answer, a) for a in question["answers"]):
+        return False
+    named = sum(1 for o in choices.options(question) if answercheck.says(answer, o))
+    return named < 2  # an answer that names several options is a list, not an answer
 
 
 def _pending(events):
@@ -63,7 +73,7 @@ def _pending(events):
     for e in events:
         if e["t"] == "asked":
             pending = e
-        elif e["t"] == "answered" and pending and e["qid"] == pending["qid"]:
+        elif e["t"] in ("answered", "skipped") and pending and e["qid"] == pending["qid"]:
             pending = None
     return pending
 
@@ -110,7 +120,7 @@ def _question_message(question, i=None, n=None):
     if not opts:
         return text, None
     text += "\n" + "\n".join(f"{letter}) {option}" for letter, option in zip(choices.LETTERS, opts)) + "\nTap a letter or type your answer."
-    ref = question["qid"] + ":" if len(question["qid"]) <= 40 else ""
+    ref = _ref(question["qid"]) + ":"
     row = [(letter, f"pick:{ref}{n_}") for n_, letter in enumerate(choices.LETTERS, 1)]
     return text, [row, [("💡 Hint", "hint"), ("⏭ Skip", "skip")]]
 
@@ -121,7 +131,10 @@ def _send_question(api, question, i=None, n=None, lead=""):
     api.send(text, buttons=buttons) if buttons else api.send(text)
 
 
-def _open_drill(events, pending):
+DRILL_HOURS = 3
+
+
+def _open_drill(events, pending, now=None):
     """The newest unanswered /sql or /write task, if it was asked after the open quiz question (or no question is open)."""
     drill, at = None, -1
     for i, e in enumerate(events):
@@ -129,6 +142,12 @@ def _open_drill(events, pending):
             drill, at = e, i
         elif e["t"] in ("sqlmark", "writemark"):
             drill = None
+    if drill and now is not None:
+        try:
+            if now - dt.datetime.fromisoformat(drill["at"]) > dt.timedelta(hours=DRILL_HOURS):
+                return None  # an ignored task expires; a later note is a note
+        except (KeyError, ValueError):
+            return None
     if drill and (not pending or events.index(pending) < at):
         return drill
     return None
@@ -192,7 +211,7 @@ def _round(events):
 
 def _streak(events):
     run = 0
-    for e in reversed([e for e in events if e["t"] == "answered"]):
+    for e in reversed([e for e in events if e["t"] == "answered" and not e.get("skipped")]):
         if not e["ok"]:
             break
         run += 1
@@ -200,7 +219,7 @@ def _streak(events):
 
 
 def _day_streak(events, today):
-    days = {e["at"][:10] for e in events if e["t"] == "answered"}
+    days = {e["at"][:10] for e in events if e["t"] == "answered" and not e.get("skipped")}
     n, d = 0, today
     if d.isoformat() not in days:
         d -= dt.timedelta(days=1)
@@ -262,11 +281,24 @@ def _skip(home, api, now):
     _advance(home, api, now, "⏭ Skipped" + (f". It was: {q['answers'][0]}." if q else "."))
 
 
+def _tap_text(data):
+    """`pick:<ref>:<n>` becomes "/pick <ref> <n>"; `hint` and `skip` become commands."""
+    if not data.startswith("pick:"):
+        return "/" + data
+    body = data[5:]
+    ref, _, n = body.rpartition(":")
+    return f"/pick {ref} {n}" if ref else f"/pick {n}"
+
+
 def _handle_reply(home, api, text, now):
     events = read_events(home)
     pending = _pending(events)
-    drill = _open_drill(events, pending)
-    if drill and str(text or "").strip():
+    drill = _open_drill(events, pending, now)
+    if drill and str(text or "").strip() == "/skip":
+        _add(home, {"t": "sqlmark" if drill["t"] == "sqlask" else "writemark", "at": now.isoformat(timespec="minutes"), "skipped": True, "earned": 0, "points": 0})
+        api.send("⏭ Task skipped. Send `next` or /round.")
+        return
+    if drill and str(text or "").strip() and not str(text).strip().startswith("/"):
         raw = str(text).strip()
         if len(raw) > 1500 or scan_text(raw, private_patterns(), allow_mark=False):
             api.send("Not saved: that looks too long or private. Send a shorter answer.")
@@ -285,8 +317,8 @@ def _handle_reply(home, api, text, now):
     if text == "/skip":
         _skip(home, api, now)
         return
-    pick = re.fullmatch(r"/pick (?:(\S{1,40}) )?(\d)", text)
-    if pick and pick.group(1) and (not pending or pending["qid"] != pick.group(1)):
+    pick = re.fullmatch(r"/pick (?:(\S{1,80}) )?(\d)", text)
+    if pick and pick.group(1) and (not pending or _ref(pending["qid"]) != pick.group(1)):
         api.send("That question is already closed. Send `next` for a new one.")
         return
     if pick and not pending:
@@ -390,8 +422,8 @@ def tick(home, api, chat_id, now):
                 reply(home, api, message.get("text"), now)
             tap = update.get("callback_query") or {}
             data = str(tap.get("data"))
-            if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:(?:\S{1,40}:)?\d|hint|skip", data):
-                _handle_reply(home, api, "/" + data.replace(":", " ", 1).replace(":", " ") if data.startswith("pick:") else "/" + data, now)
+            if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:(?:[\w.:-]{1,60}:)?\d|hint|skip", data):
+                _handle_reply(home, api, _tap_text(data), now)
         except Exception as err:  # noqa: BLE001  (a bad reply is logged, never fatal)
             _add(home, {"t": "error", "at": now.isoformat(timespec="minutes"), "update": update.get("update_id"), "kind": type(err).__name__})
     _add(home, {"t": "offset", "n": offset})
@@ -544,7 +576,9 @@ class TelegramApi:  # pragma: no cover - needs the network and a real bot
     def send(self, text, buttons=None):
         rows = buttons if buttons and isinstance(buttons[0], list) else [buttons] if buttons else []
         extra = {"reply_markup": json.dumps({"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in rows]})} if rows else {}
-        self._call("sendMessage", chat_id=self.chat_id, text=text[:3900], **extra)
+        parts = tgstyle.split_message(text, 3500)
+        for i, part in enumerate(parts):
+            self._call("sendMessage", chat_id=self.chat_id, text=part, **(extra if i == len(parts) - 1 else {}))
 
     def updates(self, offset):
         return self._call("getUpdates", offset=offset, timeout=0).get("result", [])
