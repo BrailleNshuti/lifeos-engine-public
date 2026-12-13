@@ -38,10 +38,10 @@ def test_private_looking_text_is_dropped(tmp_path):
 
 
 def test_cockpit_data_and_today_card(tmp_path):
-    from lifeos import cockpit, cockpit_page
+    from lifeos import cockpit
     home = _home(tmp_path, "- 2026-12-20 | job | Example GmbH | applied | follow up\n")
     assert cockpit.build_cockpit_data(home)["applications"]["due"][0]["item"] == "Example GmbH"
-    assert "function dueCard(" in open(cockpit_page.__file__, encoding="utf-8").read()
+    assert 'aria-label="Upcoming"' in cockpit.render_cockpit_html(home)
 
 
 def test_morning_plan_lists_due_rows(tmp_path):

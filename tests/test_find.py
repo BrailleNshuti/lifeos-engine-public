@@ -11,7 +11,9 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not i
 
 DATA = {"study_engine": {"sources": [{"title": "Graph algorithms notes", "subject": "algorithms", "path": "learning/a.md"},
                                       {"title": "German articles", "subject": "german", "path": "learning/g.md"}]},
-        "tasks": [{"id": "T-1", "goal": "Write the cloud report"}]}
+        "tasks": [{"id": "T-1", "goal": "Write the cloud report", "done_when": "Attach a replication log"}],
+        "capture": {"inbox": [{"text": "Try a packet visualiser"}]},
+        "goals": [{"title": "Ship a tool", "milestones": [{"text": "Tag a release"}]}]}
 
 
 def run(js):
@@ -33,6 +35,11 @@ def test_empty_query_lists_pages_and_results_are_capped():
 def test_ranking_puts_prefix_matches_first_and_ignores_case():
     out = run("console.log(JSON.stringify(findRun('SOURCES').map(r=>r.label)))")
     assert out[0] == "Sources"
+
+
+def test_finder_searches_task_criteria_captures_and_goal_milestones():
+    out = run("console.log(JSON.stringify(['replication', 'visualiser', 'tag a release'].map(q => findRun(q)[0]?.key)))")
+    assert out == ["T-1", "today", "goals"]
 
 
 def test_page_has_dialog_ctrl_k_and_a_phone_find_button(demo):

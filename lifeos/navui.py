@@ -64,7 +64,10 @@ function findRun(q){
   GROUPS.forEach(g => g.tabs.forEach(t => items.push({kind:'page', label:t[1], key:t[0], hint:'page'})));
   if(needle){
     (se.sources || []).forEach(x => items.push({kind:'source', label:x.title || x.path, key:x.path || x.title, hint:'source · ' + (x.subject || ''), extra:(x.subject || '') + ' ' + (x.path || '')}));
-    (DATA.tasks || []).forEach(t => items.push({kind:'task', label:t.goal || t.id, key:t.id, hint:'task · ' + (t.status || ''), extra:t.id}));
+    (DATA.tasks || []).forEach(t => items.push({kind:'task', label:t.goal || t.id, key:t.id, hint:'task · ' + (t.status || ''), extra:[t.id, t.done_when, ...(t.checklist || []).map(c => c.text)].filter(Boolean).join(' ')}));
+    ((DATA.capture || {}).inbox || []).forEach(x => items.push({kind:'page', label:x.text, key:'today', hint:'captured idea'}));
+    ((DATA.capture || {}).wins || []).forEach(x => items.push({kind:'page', label:x.text, key:'today', hint:'win'}));
+    (DATA.goals || []).forEach(g => items.push({kind:'page', label:g.title, key:'goals', hint:'goal', extra:[g.why, ...(g.milestones || []).map(m => m.text)].filter(Boolean).join(' ')}));
   }
   const score = it => {
     const hay = (it.label + ' ' + (it.extra || '')).toLowerCase(), label = it.label.toLowerCase();
@@ -80,6 +83,16 @@ function findClose(){
   const box = document.getElementById('find'); if(box) box.remove();
   if(findFrom && findFrom.focus) findFrom.focus(); findFrom = null;
 }
+function openTask(id){
+  state.lane = 'all'; state.status = 'all'; state.highlightTask = id; setTab('projects');
+  const el = document.getElementById('task-' + id);
+  if(el){ el.scrollIntoView({block:'center'}); el.setAttribute('tabindex', '-1'); el.focus({preventScroll:true}); }
+  const timer = setTimeout(() => {
+    if(state.highlightTask === id) state.highlightTask = '';
+    document.getElementById('task-' + id)?.classList.remove('hl');
+  }, 2500);
+  if(timer && timer.unref) timer.unref();
+}
 function findGo(i){
   const r = findList[i]; if(!r) return; findClose();
   if(r.kind === 'source'){
@@ -87,20 +100,15 @@ function findGo(i){
     const ci = (se.curricula || []).findIndex(c => (c.steps || []).some(s => s.source_path === r.key));
     if(idx >= 0){ state.selectedSource = idx; if(ci >= 0) state.selectedCurriculum = ci; state.soloSource = ci >= 0 ? '' : r.key; }
     setTab('study');
-  } else if(r.kind === 'task'){
-    state.lane = 'all'; state.status = 'all'; state.highlightTask = r.key; setTab('projects');
-    const el = document.getElementById('task-' + r.key);
-    if(el){ el.scrollIntoView({block:'center'}); el.setAttribute('tabindex', '-1'); el.focus({preventScroll:true}); }
-    const t = setTimeout(() => { state.highlightTask = ''; const e = document.getElementById('task-' + r.key); if(e) e.classList.remove('hl'); }, 2500);
-    if(t && t.unref) t.unref();
-  } else setTab(r.key);
+  } else if(r.kind === 'task') openTask(r.key);
+  else setTab(r.key);
 }
 function findPaint(){
   const q = document.getElementById('find-q').value;
   findList = findRun(q); findPick = Math.min(findPick, Math.max(findList.length - 1, 0));
   document.getElementById('find-list').innerHTML = findList.length
-    ? findList.map((r, i) => `<button class="find-row ${i === findPick ? 'on' : ''}" role="option" aria-selected="${i === findPick}" id="find-opt-${i}" onclick="findGo(${i})"><span>${esc(r.label)}</span><small>${esc(r.hint)}</small></button>`).join('')
-    : '<p class="empty">Nothing matches. Try a page name, a source title or a task word.</p>';
+    ? findList.map((r, i) => `<button class="find-row ${i === findPick ? 'on' : ''}" role="option" tabindex="-1" aria-selected="${i === findPick}" id="find-opt-${i}" onclick="findGo(${i})"><span>${esc(r.label)}</span><small>${esc(r.hint)}</small></button>`).join('')
+    : '<p class="empty">Nothing matches. Try a word from a task, goal, capture or source title.</p>';
   const input = document.getElementById('find-q');
   if(input){ if(findList.length) input.setAttribute('aria-activedescendant', 'find-opt-' + findPick); else input.removeAttribute('aria-activedescendant'); }
 }
@@ -109,15 +117,18 @@ function findOpen(){
   findFrom = document.activeElement; findPick = 0;
   const box = document.createElement('div');
   box.id = 'find'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Find');
-  box.innerHTML = '<div class="find-card"><div class="find-top"><input id="find-q" class="input" placeholder="Find a page, source or task" autocomplete="off" aria-label="Find" role="combobox" aria-expanded="true" aria-controls="find-list" aria-autocomplete="list"><button class="find-x" type="button" aria-label="Close finder" onclick="findClose()">Esc</button></div><div id="find-list" role="listbox"></div></div>';
+  box.innerHTML = '<div class="find-card"><div class="find-top"><input id="find-q" class="input" placeholder="Find tasks, goals, captures or sources" autocomplete="off" aria-label="Find" role="combobox" aria-expanded="true" aria-controls="find-list" aria-autocomplete="list"><button class="find-x" type="button" aria-label="Close finder" onclick="findClose()">Close</button></div><div id="find-list" role="listbox"></div></div>';
   box.addEventListener('click', e => { if(e.target === box) findClose(); });
   document.body.appendChild(box);
   const input = document.getElementById('find-q');
+  const close = box.querySelector('.find-x');
+  box.addEventListener('keydown', e => {
+    if(e.key === 'Escape'){ e.preventDefault(); findClose(); }
+    if(e.key === 'Tab'){ e.preventDefault(); (document.activeElement === input ? close : input).focus(); }
+  });
   input.addEventListener('input', () => { findPick = 0; findPaint(); });
   input.addEventListener('keydown', e => {
-    if(e.key === 'Escape'){ e.preventDefault(); findClose(); }
-    else if(e.key === 'Tab'){ e.preventDefault(); }
-    else if(e.key === 'ArrowDown'){ e.preventDefault(); findPick = Math.min(findPick + 1, findList.length - 1); findPaint(); }
+    if(e.key === 'ArrowDown'){ e.preventDefault(); findPick = Math.min(findPick + 1, Math.max(0, findList.length - 1)); findPaint(); }
     else if(e.key === 'ArrowUp'){ e.preventDefault(); findPick = Math.max(findPick - 1, 0); findPaint(); }
     else if(e.key === 'Enter'){ e.preventDefault(); findGo(findPick); }
   });

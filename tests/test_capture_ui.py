@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from lifeos import captureui, cockpit
+from lifeos import captureui, cockpit, cockpit_page
 
 NODE = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 ESC = "const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');"
@@ -108,6 +108,89 @@ def test_adding_a_reminder_posts_date_and_text():
 @NODE
 def test_page_places_the_upcoming_card_on_today(tmp_path):
     assert "${upcomingCard()}" in cockpit.render_cockpit_html(tmp_path)
+
+
+@NODE
+def test_capture_clears_only_the_acknowledged_draft():
+    script = """
+      const input = {value: 'Keep this draft'};
+      let finish;
+      const pending = new Promise(resolve => {finish = resolve});
+      (async () => {
+        const save = saveDraft(input, () => pending);
+        const whileSaving = input.value;
+        input.value = 'Typed while saving';
+        finish({ok: true});
+        await save;
+        const afterSuccess = input.value;
+        await saveDraft(input, async () => null);
+        const afterFailure = input.value;
+        await saveDraft(input, async () => ({ok: true}));
+        console.log(JSON.stringify([whileSaving, afterSuccess, afterFailure, input.value]));
+      })();
+    """
+    assert json.loads(run(data(), script)) == [
+        "Keep this draft", "Typed while saving", "Typed while saving", "",
+    ]
+
+
+@NODE
+def test_hard_deadline_beats_study_and_is_visible_in_upcoming():
+    d = data(tasks=[
+        {"id": "T-open", "goal": "Submit signed document", "due": "2026-12-15", "lane": "personal", "status": "doing"},
+        {"id": "T-done", "goal": "Old document", "due": "2026-12-12", "status": "done"},
+    ], exam_radar=[{"topic": "Statistics", "days_left": 10, "kind": "exam"}])
+    out = run(d, """
+      const day = '2026-12-13';
+      console.log(JSON.stringify([urgentCommitment(day), upcomingItems(day)]));
+    """)
+    urgent, entries = json.loads(out)
+    assert urgent["text"] == "Submit signed document"
+    assert urgent["days"] == 2
+    assert [entry["text"] for entry in entries] == ["Submit signed document", "Statistics (exam)"]
+
+
+@NODE
+def test_application_deadlines_keep_the_next_step_and_exclude_closed_items():
+    d = data(applications={"due": [
+        {"item": "Programme application", "days_left": 1, "kind": "application", "status": "waiting", "next": "Collect signature"},
+        {"item": "Sent application", "days_left": 0, "kind": "application", "status": "submitted"},
+    ]})
+    result = json.loads(run(d, "console.log(JSON.stringify(urgentCommitment('2026-12-13')))"))
+    assert result["text"] == "Programme application"
+    assert result["detail"] == "Collect signature"
+
+
+@NODE
+def test_weekly_plan_deadlines_are_visible_and_only_exact_dates_can_lead_today(tmp_path):
+    (tmp_path / "now.md").write_text(
+        "## Deadlines\n- Dec 2026: Unspecific window\n- 18 Dec 2026: Submit records\n",
+        encoding="utf-8",
+    )
+    state = cockpit.build_cockpit_data(tmp_path)
+    items = state["plan_deadlines"]
+    out = run(data(plan_deadlines=items), """
+      const day = '2026-12-13';
+      console.log(JSON.stringify([urgentCommitment(day), upcomingItems(day)]));
+    """)
+    urgent, entries = json.loads(out)
+    assert urgent["text"] == "Submit records"
+    assert [entry["text"] for entry in entries] == ["Unspecific window", "Submit records"]
+    assert entries[0]["hard"] is False
+
+
+@NODE
+def test_exam_result_does_not_count_an_ungraded_answer_as_weak():
+    match = re.search(r"function quickExamReport\(.*?\n}\n", cockpit_page.COCKPIT_HTML_TEMPLATE, re.S)
+    assert match
+    out = run(data(), match.group() + """
+      console.log(quickExamReport([{evaluation: {graded: true, score: .88}}, {evaluation: {graded: false}}]));
+      console.log(quickExamReport([{evaluation: {graded: false}}]));
+    """)
+    assert "88% rubric coverage" in out
+    assert "0 scored answers need review" in out
+    assert "1 awaiting review" in out
+    assert "No graded answers yet" in out
 
 
 def learn_data():
