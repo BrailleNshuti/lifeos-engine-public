@@ -13,7 +13,7 @@ import random
 import re
 from pathlib import Path
 
-from . import focus, quizbank, study
+from . import eventlog, focus, quizbank, study
 
 _DEF = re.compile(r"^\s*(?:(?:an?|the)\s+)?([A-Za-z][\w\- ]{1,40}?)\s+(?:is|are|means)\s+(.{20,220}?)\.?\s*$", re.I)
 _BAD_WORDS = ("all of the above", "none of the above", "both a and b")
@@ -160,16 +160,14 @@ def write_map(home, topic, notes):
 
 
 def _results(home):
-    path = Path(home) / "logs" / "hourly.jsonl"
     out = {}
-    if path.is_file():
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            try:
-                e = json.loads(raw)
-            except ValueError:
-                continue
-            if e.get("t") == "answered":
-                out.setdefault(e.get("qid"), []).append(bool(e.get("ok")))
+    for raw in eventlog.lines(home):
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if e.get("t") == "answered":
+            out.setdefault(e.get("qid"), []).append(bool(e.get("ok")))
     return out
 
 
@@ -208,16 +206,14 @@ def mix(count):
 
 
 def _missed(home, topic):
-    path = Path(home) / "logs" / "hourly.jsonl"
     last = {}
-    if path.is_file():
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            try:
-                e = json.loads(raw)
-            except ValueError:
-                continue
-            if e.get("t") == "answered" and str(e.get("topic", "")).lower() == topic:
-                last[e.get("qid")] = bool(e.get("ok"))
+    for raw in eventlog.lines(home):
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if e.get("t") == "answered" and str(e.get("topic", "")).lower() == topic:
+            last[e.get("qid")] = bool(e.get("ok"))
     return [qid for qid, ok in last.items() if not ok]
 
 
