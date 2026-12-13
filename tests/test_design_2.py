@@ -115,7 +115,7 @@ def toggle_timer_source():
 def test_timer_follows_the_clock_not_the_number_of_ticks():
     js = ("let now=1000000;Date.now=()=>now;let tick=null;globalThis.setInterval=f=>{tick=f;return 1};globalThis.clearInterval=()=>{};"
           "const window={};const document={getElementById(){return null}};const toast=()=>{};const state={timerRunning:false,timerSec:600};"
-          + toggle_timer_source() +
+          + "const DATA={};document.addEventListener=()=>{};" + navui.NAV_JS + toggle_timer_source() +
           "toggleTimer();now+=90000;tick();console.log(state.timerSec);now+=600000;tick();console.log(state.timerSec+','+state.timerRunning);")
     assert node(js).split() == ["510", "0,false"]
 

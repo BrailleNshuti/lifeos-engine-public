@@ -21,8 +21,19 @@ function weeklyClock(){
   if(output) output.textContent=left ? Math.floor(left/60)+':'+String(left%60).padStart(2,'0') : 'Block finished';
   if(!left && state.weeklyInterval){ clearInterval(state.weeklyInterval); state.weeklyInterval=null; }
 }
+function validWeeklyFocus(row){
+  return row && row.week===weeklyData().week && Number.isFinite(row.ends) &&
+    row.ends >= Date.now()-86400000 && row.ends <= Date.now()+90*60000 &&
+    weeklyItems(row.week).some(item=>item.id===row.id && item.status==='open') ? row : null;
+}
+function restoreWeeklyFocus(){
+  state.weeklyFocus=validWeeklyFocus(readStudioRecord('weekly'));
+  if(state.weeklyFocus?.ends > Date.now()) state.weeklyInterval=setInterval(weeklyClock,1000);
+}
 function startWeeklyFocus(id,minutes){
-  state.weeklyFocus={id,ends:Date.now()+minutes*60000};
+  state.weeklyFocus={id,week:weeklyData().week,ends:Date.now()+minutes*60000};
+  writeStudioRecord('weekly',state.weeklyFocus);
+  state.focusMode=true; document.body.classList.add('focus-mode');
   clearInterval(state.weeklyInterval);
   state.weeklyInterval=setInterval(weeklyClock,1000);
   render(); weeklyClock();
@@ -30,9 +41,12 @@ function startWeeklyFocus(id,minutes){
 }
 function stopWeeklyFocus(){
   clearInterval(state.weeklyInterval); state.weeklyInterval=null; state.weeklyFocus=null;
+  writeStudioRecord('weekly',null);
+  state.focusMode=false; document.body.classList.remove('focus-mode');
   render(); document.querySelector('.week-budget [aria-pressed="true"]')?.focus();
 }
 function openWeeklyProof(id){
+  state.focusMode=false; document.body.classList.remove('focus-mode');
   state.reviewWeek=weeklyData().week; setTab('reflection');
   const details=document.getElementById('weekly-details-'+id);
   if(details){details.open=true; details.querySelector('input')?.focus();}
@@ -44,7 +58,7 @@ function fieldDesk(next, priority){
   const commitment=plan ? `<h2>${esc(plan.title)}</h2><p>${esc(plan.detail)}</p><div><button class="btn primary" data-id="${esc(plan.item.id)}" onclick="startWeeklyFocus(this.dataset.id,${plan.minutes})">Start ${plan.minutes}-minute block</button></div>` : fallback;
   const body=priority && next ? next + `<p>Use up to ${minutes} minutes on the first step.</p>${plan ? '<details class="quiet-details"><summary>Work on a weekly commitment</summary>'+commitment+'</details>' : ''}` : commitment;
   const running=state.weeklyFocus, current=running && weeklyItems().find(item=>item.id===running.id && item.status==='open');
-  const focus=current ? `<div class="week-active"><p>Focus block for ${esc(current.title)}</p><p id="week-focus-clock" role="timer" tabindex="-1">${running.ends<=Date.now() ? 'Block finished' : 'Focus block running'}</p><div class="chips">
+  const focus=current ? `<div class="week-active"><p>Focus block for ${esc(current.title)}</p><p><b>Done when:</b> ${esc(current.outcome)}</p><p id="week-focus-clock" role="timer" tabindex="-1">${running.ends<=Date.now() ? 'Block finished' : 'Focus block running'}</p><div class="chips">
     <button class="btn" data-id="${esc(current.id)}" onclick="openWeeklyProof(this.dataset.id)">Record proof</button>
     <button class="btn" onclick="stopWeeklyFocus()">Close block</button></div></div>` : '';
   return `<section class="week-focus" aria-label="Next action"><span class="week-label">Available time</span><div class="week-budget" role="group" aria-label="Available time">
@@ -53,10 +67,12 @@ function fieldDesk(next, priority){
 }
 function weeklySummary(){
   const rows=weeklyItems(), count=weeklyProgress(rows);
+  const proof=rows.filter(r=>r.status==='proved' && r.proof).slice(-2).reverse();
   const entries=rows.filter(r=>r.status!=='carried').map(r=>`<li><strong>${esc(r.title)}</strong><small>${r.status==='proved' ? 'Proved' : esc(r.outcome)}</small></li>`).join('');
   return `<section class="week-sheet" aria-labelledby="week-summary-heading"><h2 id="week-summary-heading">This week</h2>
     ${rows.length ? `<p>${count} of ${rows.length} commitments proved</p><progress value="${count}" max="${rows.length}" aria-label="Commitments proved"></progress>
       ${entries ? '<ul class="week-list">'+entries+'</ul>' : ''}` : '<p>Choose up to three outcomes and decide what will prove each one.</p>'}
+    ${proof.length ? `<details class="quiet-details"><summary>Recent proof</summary><ul class="week-list">${proof.map(r=>`<li><b>${esc(r.title)}</b><small>${esc(r.proof)}</small></li>`).join('')}</ul></details>` : ''}
     <div><button class="btn" onclick="state.reviewWeek='';setTab('reflection')">${rows.length ? 'Open Weekly Review' : 'Set weekly commitments'}</button></div></section>`;
 }
 function weekDate(iso){
@@ -73,6 +89,12 @@ function weekRow(item, week){
         <label>What did you produce or verify?<input class="input" id="proof-${esc(item.id)}" name="proof" maxlength="300" required autocomplete="off" placeholder="One result, artifact or link…" value="${esc(state.drafts?.['proof-'+item.id] ?? item.proof)}"></label>
         <button type="submit" class="btn primary">Save proof</button></form></details>` : ''}
     ${active && item.status==='open' ? `<button type="button" class="chip" data-id="${esc(item.id)}" data-week="${esc(week)}" onclick="carryWeekly(this)">Carry forward</button>` : ''}</li>`;
+}
+function telegramWeeklyNote(week){
+  const tally=DATA.telegram_week;
+  if(!tally || !week || tally.from!==week) return '';
+  const count=Number(tally.answered)||0, right=Math.min(count,Number(tally.right)||0);
+  return '<p class="mono" aria-label="Telegram practice summary">Telegram practice · '+(count>0 ? count+' answered, '+right+' correct' : 'No recorded answers this week')+'. Separate from commitments proved.</p>';
 }
 function weeklyReview(){
   const data=weeklyData();
@@ -94,7 +116,7 @@ function weeklyReview(){
     <h2>${rows.length ? count+' of '+rows.length+' commitments proved' : 'What will you finish?'}</h2>
     <p>${rows.length ? 'Review the evidence you kept and decide what to carry forward.' : 'Pick an outcome, name the proof, and plan a small first step.'}</p>
     ${rows.length ? `<progress value="${count}" max="${rows.length}" aria-label="Commitments proved"></progress>` : ''}</section>
-    <section class="week-sheet" aria-label="Commitments"><h2>Commitments</h2>
+    <section class="week-sheet" aria-label="Commitments"><h2>Commitments</h2>${telegramWeeklyNote(week)}
     ${rows.length ? `<ul class="week-list">${rows.map(item=>weekRow(item,week)).join('')}</ul>` : '<p>No commitments recorded for this week.</p>'}</section></div>${form}`;
 }
 async function postWeekly(payload, control, fields=[]){
@@ -105,7 +127,7 @@ async function postWeekly(payload, control, fields=[]){
     if(!await apiPost('/api/weekly',payload)) return;
     for(const [field,value] of values) acknowledgeDraft(field,value);
     if(payload.action==='prove' && state.weeklyFocus?.id===payload.id){
-      clearInterval(state.weeklyInterval); state.weeklyFocus=null;
+      clearInterval(state.weeklyInterval); state.weeklyFocus=null; writeStudioRecord('weekly',null);
     }
     toast({add:'Commitment saved',prove:'Proof saved',carry:'Commitment carried forward'}[payload.action]);
     await refreshState();

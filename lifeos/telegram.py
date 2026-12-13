@@ -93,9 +93,10 @@ def _pending(events):
     return pending
 
 
-def _due_lesson(home, count, today, topic):
+def _due_lesson(home, count, today, topic, exclude=()):
     """A lesson question whose turn has come (1, 3, 7, 21 days after its lesson); oldest lesson first."""
-    due = [q for q in daily.questions(home) if topic in (None, q["topic"]) and count.get(q["qid"], 0) < len(daily.INTERVALS)
+    due = [q for q in daily.questions(home) if topic in (None, q["topic"]) and q["qid"] not in exclude
+           and count.get(q["qid"], 0) < len(daily.INTERVALS)
            and (today - q["date"]).days >= daily.INTERVALS[count.get(q["qid"], 0)]]
     return min(due, key=lambda q: (q["date"], q["qid"]), default=None)
 
@@ -103,24 +104,29 @@ def _due_lesson(home, count, today, topic):
 COOLDOWN = 3  # a missed question waits for this many other asks before it comes back
 
 
-def _next_question(home, events, topic=None, today=None, mc=False):
-    bank = [q for q in load_bank(home) if topic in (None, q["topic"])]
+def _next_question(home, events, topic=None, today=None, mc=False, exclude=()):
+    bank = [q for q in load_bank(home) if topic in (None, q["topic"]) and q["qid"] not in exclude]
     if mc:
         bank = [q for q in bank if choices.options(q)] or bank
-    last, count = {}, {}
+    last, count, attempts = {}, {}, {}
     for e in events:
         if e["t"] == "answered":
             last[e["qid"]] = e["ok"]
+            attempts[e["qid"]] = attempts.get(e["qid"], 0) + 1
         if e["t"] == "asked":
             count[e["qid"]] = count.get(e["qid"], 0) + 1
-    due = _due_lesson(home, count, today or dt.date.today(), topic)
+    # A first delivery earns breathing room before the next reminder, not mastery.
+    # Repeated unanswered deliveries never move a question to a longer interval.
+    review_steps = {qid: max(attempts.get(qid, 0), 1) for qid in count}
+    review_steps.update({qid: n for qid, n in attempts.items() if n > 0})
+    due = _due_lesson(home, review_steps, today or dt.date.today(), topic, exclude)
     if due and (not mc or choices.options(due)):
         return {k: v for k, v in due.items() if k != "date"}
     recent = {e["qid"] for e in [e for e in events if e["t"] == "asked"][-COOLDOWN:]}
     wrong = [q for q in bank if last.get(q["qid"]) is False and q["qid"] not in recent]
     if wrong:
         return wrong[0]
-    return min(bank, key=lambda q: (count.get(q["qid"], 0), bank.index(q)))
+    return min(bank, key=lambda q: count.get(q["qid"], 0), default=None)
 
 
 def _focus_topic(home, today):
@@ -240,7 +246,10 @@ def _round(events):
     after = events[idx + 1:]
     r = events[idx]
     return {"kind": r["kind"], "size": r["size"], "asked": sum(1 for e in after if e["t"] == "asked"),
-            "right": sum(1 for e in after if e["t"] == "answered" and e["ok"]), "at": r["at"]}
+            "right": sum(1 for e in after if e["t"] == "answered" and e["ok"]),
+            "attempted": sum(1 for e in after if e["t"] == "answered"),
+            "skipped": sum(1 for e in after if e["t"] == "skipped"),
+            "seen": {e["qid"] for e in after if e["t"] == "asked"}, "at": r["at"]}
 
 
 def _streak(events):
@@ -274,7 +283,15 @@ def _start_round(home, api, now, lead=""):
 def _ask_in_round(home, api, now, lead=""):
     events = read_events(home)
     rnd = _round(events)
-    question = hourlesson.round_question(home, events) or _next_question(home, events, _focus_topic(home, now.date()), now.date(), mc=True)
+    topic = _focus_topic(home, now.date())
+    exclude = rnd["seen"] if rnd else ()
+    def pick(t):
+        return _next_question(home, events, t, now.date(), mc=True, exclude=exclude)
+    current = pick(topic) if topic and rnd and rnd["asked"] < 2 else None
+    question = current or hourlesson.round_question(home, events) or pick(topic) or pick(None)
+    if question is None:
+        _finish_round(home, api, now, rnd, lead + "\nNo more distinct questions are available in this bank.")
+        return
     _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
     _send_question(api, question, rnd["asked"] + 1 if rnd else None, rnd["size"] if rnd else None, lead, now.isoformat(timespec="minutes"))
 
@@ -289,10 +306,22 @@ def _advance(home, api, now, feedback):
     if rnd["asked"] < rnd["size"]:
         _ask_in_round(home, api, now, feedback)
         return
+    _finish_round(home, api, now, rnd, feedback)
+
+
+def _finish_round(home, api, now, rnd, feedback):
+    events = read_events(home)
     iso = now.date().isoformat()
     today_n = sum(1 for e in events if e["t"] == "answered" and e["at"].startswith(iso))
-    _add(home, {"t": "roundend", "at": now.isoformat(timespec="minutes"), "right": rnd["right"], "size": rnd["size"]})
-    api.send(feedback + "\n\n" + tgstyle.recap(rnd["right"], rnd["size"], today_n, _day_streak(events, now.date())))
+    _add(home, {"t": "roundend", "at": now.isoformat(timespec="minutes"), "right": rnd["right"],
+                "size": rnd["asked"], "attempted": rnd["attempted"], "skipped": rnd["skipped"]})
+    if rnd["skipped"] or rnd["asked"] != rnd["size"]:
+        n, skipped = rnd["attempted"], rnd["skipped"]
+        result = f"{rnd['right']}/{n} attempted answers correct" if n else "no answers scored"
+        recap = f"🏁 Round closed: {result} · {skipped} skipped."
+    else:
+        recap = tgstyle.recap(rnd["right"], rnd["size"], today_n, _day_streak(events, now.date()))
+    api.send(feedback + "\n\n" + recap)
 
 
 CAUSES = ("/slip", "/concept", "/misread", "/guess")
@@ -349,7 +378,6 @@ def _skip(home, api, now):
         api.send("Nothing is open. Send next or /round.")
         return
     _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
-    _add(home, {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": "(skipped)", "ok": False, "skipped": True})
     q = find_question(home, pending["qid"])
     _advance(home, api, now, "⏭ Skipped" + (f". It was: {_shown(q)}." if q else "."))
 
@@ -484,9 +512,13 @@ def _evening_text(home, now):
     g = daily_grade(home, iso)
     ev = read_events(home)
     rounds = [e for e in ev if e["t"] == "roundend" and e["at"].startswith(iso)]
-    lines = [f"🌙 Day summary {iso}: {g['right']}/{g['asked']} right ({g['percent']}%)."]
+    score = f"{g['right']}/{g['asked']} right ({g['percent']}%)." if g["asked"] else "no answers scored."
+    lines = [f"🌙 Day summary {iso}: {score}"]
     if rounds:
-        lines.append(f"🏁 Rounds finished: {len(rounds)} · best {max(r['right'] for r in rounds)}/{rounds[0]['size']} · 📅 {_day_streak(ev, now.date())} day(s) in a row")
+        scored = [r for r in rounds if r.get("attempted", r["size"]) > 0]
+        best = max(scored, key=lambda r: (r["right"] / r.get("attempted", r["size"]), r["right"]), default=None)
+        best_text = f" · best {best['right']}/{best.get('attempted', best['size'])} attempted" if best else ""
+        lines.append(f"🏁 Rounds closed: {len(rounds)}{best_text} · 📅 {_day_streak(ev, now.date())} day(s) in a row")
     for e in g["wrong"]:
         q = find_question(home, e["qid"])
         if q:
@@ -676,8 +708,16 @@ def _reply_body(home, api, text, now):
             question = find_question(home, pending["qid"])
         else:
             question = _next_question(home, events, topic, now.date())
+            if not question:
+                api.send("No question is available for that topic.")
+                return
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
-        _send_question(api, question, salt=pending["at"] if pending else now.isoformat(timespec="minutes"))
+        if not question:
+            api.send("The open question is no longer in the bank. Send /skip to close it.")
+            return
+        rnd = _round(events) if pending else None
+        _send_question(api, question, rnd["asked"] if rnd else None, rnd["size"] if rnd else None,
+                       salt=pending["at"] if pending else now.isoformat(timespec="minutes"))
     elif word in ("/sql", "/write"):
         _ask_drill(home, api, word[1:], now)
     elif word in ("/hint", "/skip"):

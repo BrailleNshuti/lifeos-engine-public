@@ -45,6 +45,15 @@ def test_asked_once_then_wait_until_day_3(tmp_path):
     assert telegram._next_question(home, asked, today=DAY0 + dt.timedelta(days=3))["qid"].startswith("l:")
 
 
+def test_unanswered_repeated_deliveries_do_not_extend_the_review_interval(tmp_path):
+    home = _home(tmp_path)
+    asked = [{"t": "asked", "qid": f"l:german-001-greetings:{n}", "topic": "german"}
+             for _ in range(3) for n in (1, 2)]
+    assert telegram._next_question(home, asked, today=DAY0 + dt.timedelta(days=3))["qid"].startswith("l:")
+    answered = [{"t": "answered", "qid": event["qid"], "ok": True} for event in asked]
+    assert not telegram._next_question(home, asked + answered, today=DAY0 + dt.timedelta(days=3))["qid"].startswith("l:")
+
+
 def test_a_lesson_answer_is_graded_with_alternatives(tmp_path):
     home = _home(tmp_path)
     q = telegram.find_question(home, "l:german-001-greetings:1")

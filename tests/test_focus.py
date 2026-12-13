@@ -86,8 +86,37 @@ def test_focus_command_in_telegram_shows_the_ranking(tmp_path):
 def test_exam_eve_sprint_takes_over_the_last_three_days(tmp_path):
     import datetime as dt
     (tmp_path / "life").mkdir()
-    (tmp_path / "life" / "exams.md").write_text("- 2026-12-15 | networks | exam | 1\n- 2026-12-20 | database | exam | 3\n- 2027-01 | robotics | exam | 3\n", encoding="utf-8")
+    (tmp_path / "life" / "exams.md").write_text("- 2026-12-15 | networks | written-exam | 1 | booked\n- 2026-12-20 | database | exam | 3\n- 2027-01 | robotics | exam | 3\n", encoding="utf-8")
     today = dt.date(2026, 12, 13)
     assert focus.sprint(tmp_path, today) == {"topic": "networks", "days_left": 2, "date": "2026-12-15"}
     assert all(focus.pick_topic(tmp_path, today, extra_topics=["database"], seed=s) == "networks" for s in range(10))
     assert focus.sprint(tmp_path, dt.date(2026, 12, 1)) is None
+
+
+def test_only_confirmed_written_sittings_override_not_targets_or_cases(tmp_path):
+    today = dt.date(2026, 12, 12)
+    home = _home(tmp_path, [
+        "- 2026-12-12 | old-style | exam | 3",
+        "- 2026-12-12 | case | case | 3 | confirmed",
+        "- 2026-12-13 | placeholder | written-exam | 3 | target",
+        "- 2026-12-14 | verified | written-exam | scheduled-on-demand",
+        "- 2026-12 | month | written-exam | 2 | booked",
+    ])
+    rows = {r["topic"]: r for r in focus.ranked(home, today)}
+    assert rows["old-style"]["status"] == "unverified"
+    assert rows["placeholder"]["status"] == "target"
+    assert rows["case"]["status"] == "confirmed"
+    assert rows["month"]["approx"]
+    assert focus.sprint(home, today, only={"case", "placeholder", "old-style", "month"}) is None
+    assert focus.sprint(home, today, only={"verified"}) == {
+        "topic": "verified", "days_left": 2, "date": "2026-12-14",
+    }
+
+
+def test_target_does_not_hide_later_confirmed_sitting_for_same_topic(tmp_path):
+    home = _home(tmp_path, [
+        "- 2026-12-12 | sql | written-exam | 3 | planned",
+        "- 2026-12-14 | sql | written-exam | 1 | confirmed",
+    ])
+    assert focus.read_exams(home, DAY)[0]["status"] == "planned"
+    assert focus.sprint(home, DAY, only={"sql"})["date"] == "2026-12-14"

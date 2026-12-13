@@ -39,3 +39,7 @@ Custom questions from the hourly bank are labelled **Course evidence unverified*
 
 ## Rounds, Hint and Skip
 Each hour from 07:00 to 21:00 starts a round of five multiple-choice questions: tap an answer and the next question arrives in the same message with the feedback, a progress bar and your streak. The 07:00 round is one SQL task and the 21:00 round one written task when `plan/rubrics/*.md` exists; otherwise they are normal rounds. Buttons: A to D, Hint (rules out one wrong option) and Skip. Commands: /round (start now), /streak, /hint, /skip. Redeploy `integrations/telegram-worker.js` once so the Hint and Skip buttons are forwarded (a plain redeploy, no new webhook).
+
+A round uses up to five distinct questions and starts with the current focus topic when eligible questions exist. `next` can resume the open question. Skips are shown separately; they are not graded wrong. Weekly Review reports attempted Telegram answers separately from completed commitments. The Cockpit can read a locally fetched continuation of the log without merging it; if the histories diverge, it keeps the local log instead of guessing.
+
+For exam-eve mode, use an explicit written-sitting entry in the private calendar: `- YYYY-MM-DD | topic | written-exam | 2 | booked`. `confirmed` also works; use `scheduled-on-demand` only for an eligible written sitting you chose and verified. An unconfirmed target or date-only entry remains visible but cannot take over the quiz, and the exam topic must have eligible questions.

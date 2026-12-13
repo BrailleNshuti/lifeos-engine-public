@@ -18,16 +18,24 @@ def _rows(home, name, iso):
     return [r for r in read_csv_rows(Path(home) / "logs" / name) if (r.get("date") or "").strip() == iso]
 
 
-def _answers(home, iso):
-    out = []
-    for raw in eventlog.lines(home):
+def _telegram_answers(home):
+    for raw in eventlog.display_lines(home):
         try:
             event = json.loads(raw)
         except ValueError:
             continue
-        if event.get("t") == "answered" and str(event.get("at", "")).startswith(iso):
-            out.append(event)
-    return out
+        if isinstance(event, dict) and event.get("t") == "answered" and type(event.get("ok")) is bool:
+            yield event
+
+
+def _answers(home, iso):
+    return [event for event in _telegram_answers(home) if str(event.get("at", ""))[:10] == iso]
+
+
+def telegram_week(home, start, end):
+    """The same attempted Telegram items as Today, restricted to an inclusive date range."""
+    items = [event for event in _telegram_answers(home) if start <= str(event.get("at", ""))[:10] <= end]
+    return {"from": start, "to": end, "answered": len(items), "right": sum(event["ok"] for event in items)}
 
 
 def _attempts(home, iso):
