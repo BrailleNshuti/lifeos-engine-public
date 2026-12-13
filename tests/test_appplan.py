@@ -32,3 +32,11 @@ def test_plan_marks_late_steps(tmp_path):
 
 def test_plan_empty_without_file(tmp_path):
     assert appplan.plan(tmp_path, TODAY) == []
+
+
+def test_days_word_and_hidden_contact_step(tmp_path):
+    assert appplan.needs("needs: letters 30 days") == [("letters", 30)]
+    home = _home(tmp_path, ["- 2027-01-15 | masters | Example MSc | todo | call +49 170 1234567"])
+    from lifeos import applications
+    row = applications.rows(home, TODAY)[0]
+    assert row["item"] == "Example MSc" and "1234567" not in row["next"]

@@ -2,7 +2,7 @@
 
 Line format: `- 2027-01-15 | kind | item | status | next step` (kind: masters, job, document, exam).
 Open rows (status not done, rejected, offer, withdrawn) that fall due within 14 days, or are overdue, are listed first.
-A row that looks private (password, ID number, token) is dropped, never shown."""
+A row that holds a secret (password, ID number, token) is dropped, never shown; a row whose next step looks like contact details keeps its date and item and hides the step."""
 import datetime as dt
 import re
 from pathlib import Path
@@ -21,15 +21,18 @@ def _rows(home, today):
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
         m = LINE.match(line)
-        if not m or scan_text(line, allow_mark=False):
+        if not m:
             continue
+        found = scan_text(line, allow_mark=False)
+        if any(f[1] == "BLOCK" for f in found):
+            continue  # a secret or ID number: never shown
         try:
             date = dt.date.fromisoformat(m.group(1))
         except ValueError:
             continue
         kind, item, status, nxt = (" ".join((g or "").split()) for g in m.groups()[1:])
         out.append({"date": date.isoformat(), "kind": kind.lower(), "item": item, "status": status.lower() or "todo",
-                    "next": nxt, "days_left": (date - today).days})
+                    "next": "(hidden: looks like contact details)" if found else nxt, "days_left": (date - today).days})
     return sorted(out, key=lambda r: (r["date"], r["item"]))
 
 

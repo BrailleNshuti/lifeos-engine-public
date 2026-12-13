@@ -10,6 +10,8 @@ import random
 import re
 import sqlite3
 
+from . import answercheck
+
 
 def _n(x, d=2):
     """A number as short text: rounded, no trailing zeros, no negative zero."""
@@ -39,7 +41,7 @@ def _build(topic, question, answer, why, wrong, rng):
     cands = [w if isinstance(w, tuple) else (w, "near-miss") for w in wrong]
 
     def take(w, tag):
-        if w not in seen and not _same(w, answer) and len(picked) < 3:
+        if w not in seen and not _same(w, answer) and not answercheck.same_answer(w, answer) and len(picked) < 3:
             seen.add(w)
             picked.append(w)
             tags[w] = tag

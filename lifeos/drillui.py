@@ -46,6 +46,7 @@ function renderDrill(){
 function pickChoice(i, j){ const d = state.drill; d.picks[d.choice.questions[i].qid] = d.choice.questions[i].options[j]; render(); }
 function renderChoice(live){
   const d = state.drill, c = d.choice, r = d.cresult;
+  if(r && r.error) return `<p class="empty">${esc(r.error)}</p><button class="btn primary" onclick="state.drill.cresult=null;state.drill.choice=null;state.drill.picks={};render()">New quiz</button>`;
   if(r) return `<div class="score-badge">${r.score}/${r.total} · ${r.percent}%</div>` + r.items.map(it => `<div class="card soft"><span class="pill ${it.ok ? 'mint' : 'clay'}">${it.ok ? 'right' : 'wrong'} · ${esc(it.topic)}</span><p>${esc(it.prompt)}</p>${it.ok ? '' : `<p class="mono">Your answer</p><pre class="mono">${esc(it.your || '(none)')}</pre><p class="mono">Right answer</p><pre class="mono">${esc(it.correction)}</pre><p>${esc(it.why)}</p>`}</div>`).join('') +
     `<button class="btn primary" onclick="state.drill.cresult=null;state.drill.choice=null;state.drill.picks={};render()">New quiz</button>`;
   if(!c) return `<p class="empty">${live ? 'Pick a kind and a topic, then create. Each question has four options; tap one.' : 'This page is an export. Creating a quiz needs the live cockpit: run lifeos cockpit --serve and open it.'}</p>`;
