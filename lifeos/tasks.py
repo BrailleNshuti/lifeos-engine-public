@@ -3,7 +3,7 @@ import datetime as dt
 import re
 from pathlib import Path
 
-from .store import read_bytes_retry
+from .store import atomic_write_bytes, read_bytes_retry
 
 STOP_WORDS = {"the", "a", "an", "to", "of", "and", "for", "in", "on", "my", "with", "at", "by", "from", "into"}
 
@@ -58,6 +58,20 @@ def new_task(home, sentence, today=None, route="Claude Code -> Codex review", le
             break
         except FileExistsError:
             n += 1
+    return path
+
+
+def from_capture(home, row, opened):
+    """Caller holds the home lock. The fixed path lets a retry find an already saved task."""
+    date, goal, identity = dt.date.fromisoformat(row["date"]), row["text"], row["id"]
+    task_id = f"T-{date:%y%m%d}-capture-{identity}"
+    path = Path(home) / "tasks" / (task_id + ".md")
+    if not path.exists():
+        if not opened:
+            raise ValueError("This idea was already marked done.")
+        path.parent.mkdir(exist_ok=True)
+        content = TEMPLATE.format(id=task_id, goal=goal, route="Claude Code -> Codex review", level="L2", due="")
+        atomic_write_bytes(path, content.encode("utf-8"))
     return path
 
 

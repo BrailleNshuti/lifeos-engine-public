@@ -25,7 +25,7 @@ def test_a_win_goes_to_its_own_log(tmp_path):
 def test_clearing_a_capture_keeps_the_history_and_hides_it(tmp_path):
     captures.add(tmp_path, "idea", "one", now=NOW)
     captures.add(tmp_path, "idea", "two", now=NOW)
-    captures.apply(tmp_path, {"action": "clear", "index": 0})
+    captures.apply(tmp_path, {"action": "clear", "id": captures.load(tmp_path)["inbox"][0]["id"]})
     assert [c["text"] for c in captures.load(tmp_path)["inbox"]] == ["one"]
     assert "- [x] 2026-12-13 14:40 two" in (tmp_path / "captures.md").read_text(encoding="utf-8")
 
@@ -65,7 +65,7 @@ def test_reminder_is_stored_with_a_date_and_listed_soonest_first(tmp_path):
 def test_a_reminder_can_be_ticked_off_and_stays_in_the_file(tmp_path):
     captures.add_reminder(tmp_path, "2026-12-15", "a")
     captures.add_reminder(tmp_path, "2026-12-14", "b")
-    captures.apply(tmp_path, {"action": "remind_done", "index": 0})
+    captures.apply(tmp_path, {"action": "remind_done", "id": captures.load(tmp_path)["reminders"][0]["id"]})
     assert [r["text"] for r in captures.load(tmp_path)["reminders"]] == ["a"]
     assert "- [x] 2026-12-14 b" in (tmp_path / "reminders.md").read_text(encoding="utf-8")
 

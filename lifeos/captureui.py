@@ -14,7 +14,7 @@ function whyStrip(day){
 }
 function captureCard(){
   const c = DATA.capture || {inbox: [], wins: []};
-  const inbox = c.inbox.map((x, i) => `<li><span>${esc(x.text)}<small>${esc(x.date)}</small></span><span class="cap-act"><button class="chip" onclick="capTask(${i})">Make task</button><button class="chip" onclick="capClear(${i})">Done</button></span></li>`).join('');
+  const inbox = c.inbox.map(x => `<li><span>${esc(x.text)}<small>${esc(x.date)}</small></span><span class="cap-act"><button class="chip" data-id="${esc(x.id)}" onclick="capTask(this.dataset.id)" aria-label="Make task: ${esc(x.text)}">Make task</button><button class="chip" data-id="${esc(x.id)}" onclick="capClear(this.dataset.id)" aria-label="Mark done: ${esc(x.text)}">Done</button></span></li>`).join('');
   const wins = c.wins.slice(0, 3).map(x => `<li><span>${esc(x.text)}<small>${esc(x.date)}</small></span></li>`).join('');
   return `<section class="card cap-card" aria-label="Capture"><form class="add-line" onsubmit="return capSubmit(event)"><input class="input" id="cap-input" name="t" maxlength="300" placeholder="Capture a thought, or log a win" aria-label="Capture"><button class="btn" type="submit" data-kind="idea">Save idea</button><button class="btn" type="button" onclick="capWin()">Log a win</button></form>${inbox ? `<ul class="cap-list">${inbox}</ul>` : ''}${wins ? `<h3 class="cap-h">Recent wins</h3><ul class="cap-list wins">${wins}</ul>` : ''}</section>`;
 }
@@ -48,7 +48,7 @@ function upcomingItems(today = isoLocal(new Date())){
     const when = d.approx ? new Date(d.date).toLocaleDateString(undefined, {month: 'short', year: 'numeric', timeZone: 'UTC'}) : '';
     out.push({text: d.text, days: days(d.date), kind: 'Weekly plan', hard: !d.approx, when});
   });
-  ((DATA.capture || {}).reminders || []).forEach((r, i) => out.push({text: r.text, days: days(r.date), date: r.date, remind: i}));
+  ((DATA.capture || {}).reminders || []).forEach(r => out.push({text: r.text, days: days(r.date), date: r.date, remind: r.id}));
   (DATA.goals || []).filter(g => g.status === 'active').forEach(g => (g.milestones || []).forEach(m => { if(!m.done && m.date) out.push({text: m.text, days: days(m.date), date: m.date, goal: g.title}); }));
   const byDays = {};
   (DATA.exam_radar || []).filter(r => r.days_left >= 0).forEach(r => (byDays[r.days_left] = byDays[r.days_left] || []).push(r.topic));
@@ -71,7 +71,7 @@ function openUpcoming(){
 }
 function upcomingRow(item){
   const action = item.task ? `<button class="chip" data-task="${esc(item.task)}" onclick="openTask(this.dataset.task)" aria-label="Open task: ${esc(item.text)}">Open</button>` :
-    item.remind !== undefined ? `<button class="chip" onclick="remindDone(${item.remind})" aria-label="Complete reminder: ${esc(item.text)}">Done</button>` : '';
+    item.remind ? `<button class="chip" data-id="${esc(item.remind)}" onclick="remindDone(this.dataset.id)" aria-label="Complete reminder: ${esc(item.text)}">Done</button>` : '';
   return `<li class="${item.days < 0 && !item.when ? 'late' : ''}"><span class="up-text">${esc(item.text)}${item.detail || item.kind ? '<small>' + esc([item.kind, item.detail].filter(Boolean).join(' · ')) + '</small>' : ''}</span><span class="cap-act"><b>${item.when ? esc(item.when) : deadlineLabel(item.days)}</b>${action}</span></li>`;
 }
 function upcomingCard(){
@@ -95,7 +95,7 @@ function remindSubmit(ev){
   });
   return false;
 }
-async function remindDone(index){ const r = await apiPost('/api/capture', {action: 'remind_done', index}); if(r) refreshState(); }
+function remindDone(id){ return actOnCapture('remind_done', id, 'Reminder completed'); }
 async function capSend(kind, text){
   const r = await apiPost('/api/capture', {action: 'add', kind, text});
   if(r) toast(kind === 'win' ? 'Win logged' : 'Idea saved');
@@ -127,13 +127,17 @@ function capWin(){
   if(input.value.trim()) saveDraft(input, text => capSend('win', text));
   else input.focus();
 }
-async function capClear(index){ const r = await apiPost('/api/capture', {action: 'clear', index}); if(r) refreshState(); }
-async function capTask(index){
-  const item = ((DATA.capture || {}).inbox || [])[index];
-  if(!item) return;
-  const r = await apiPost('/api/task', {sentence: item.text, level: 'L2'});
-  if(r){ await capClear(index); toast('Task created'); }
+const pendingCaptureActions = new Set();
+async function actOnCapture(action, id, message){
+  if(pendingCaptureActions.has(id)) return;
+  pendingCaptureActions.add(id);
+  try{
+    const r = await apiPost('/api/capture', {action, id});
+    if(r){ toast(message); await refreshState(); }
+  }finally{ pendingCaptureActions.delete(id); }
 }
+function capClear(id){ return actOnCapture('clear', id, 'Idea marked done'); }
+function capTask(id){ return actOnCapture('convert', id, 'Task created'); }
 document.addEventListener('keydown', e => {
   const t = e.target, typing = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
   if(e.key === 'c' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey){ const i = document.getElementById('cap-input'); if(i){ e.preventDefault(); i.focus(); } }
@@ -156,5 +160,7 @@ CAPTURE_CSS = """/* capture */
 #upcoming{scroll-margin-block-start:64px}.cap-list li>span:first-child{min-width:0;overflow-wrap:anywhere}
 
 .why-strip{padding:0 var(--sp-1);display:grid;gap:2px}.why-strip blockquote{margin:0;font:italic 400 var(--fs-4)/1.4 var(--font-serif);color:var(--ink);max-width:64ch}.why-strip p{margin:0;font-size:var(--fs-1);color:var(--muted)}
+.cap-act{align-items:center}.cap-act .chip{min-height:44px}
+@media (max-width:440px){.cap-list li{align-items:start;flex-wrap:wrap;gap:4px 12px}.cap-list li>span:first-child{flex:1 1 155px}.cap-act{flex-wrap:wrap}}
 .cap-list{list-style:none;margin:0;padding:0;display:grid}.cap-list li{display:flex;justify-content:space-between;gap:var(--sp-3);align-items:center;padding:var(--sp-2) 0;border-top:1px solid var(--line);font-size:var(--fs-2)}.cap-list small{display:block;color:var(--muted)}.cap-list li.late b{color:var(--warn)}.cap-act b{font-size:var(--fs-2);font-weight:600;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}.cap-act{display:flex;gap:var(--sp-2);flex-shrink:0}.cap-h{margin:var(--sp-2) 0 0;font-size:var(--fs-2);color:var(--muted)}.wins li{border-top-color:var(--line)}.wins span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--win);margin-right:var(--sp-2)}
 """
