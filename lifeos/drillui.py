@@ -66,7 +66,7 @@ async function newChoice(){
 async function gradeChoice(){
   const d = state.drill;
   d.busy = true; render();
-  const res = await apiPost('/api/choice/grade', {answers: d.picks});
+  const res = await apiPost('/api/choice/grade', {answers: d.picks, proofs: Object.fromEntries(d.choice.questions.map(q => [q.qid, q.proof]))});
   d.busy = false; if(res) d.cresult = res; render();
 }
 async function newDrill(){
