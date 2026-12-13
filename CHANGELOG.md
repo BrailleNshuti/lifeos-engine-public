@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Public hygiene: expense categories use generic transport descriptions and the generator no longer carries an unused course-verification table. The bank CSV stays local and its output path restrictions still apply.
+
 - Cockpit: the mobile section navigation scrolls, radar source links have larger tap targets, and privacy-blocked pages display a readable message. HTML compression respects gzip opt-outs.
 
 ## [0.5.2] - 2026-12-13
