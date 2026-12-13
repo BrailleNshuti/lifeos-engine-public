@@ -360,13 +360,13 @@ function renderToday(){
       ${upcomingCard()}
       ${shape.gentle ? '' : dueCard() + (botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : '')}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
-      <div class="today-grid">
-        <section class="card"><h2>Other priorities</h2>${recs}</section>
-        <div class="grid">
-          <section class="card"><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn primary" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</section>
-          <section class="card"><span class="eyebrow">Today</span>${gymToday ? `<div class="gymday">${esc(gymToday)}</div>` : ''}${planHtml}</section>
+      <section class="card now-card"><h2 class="sub">Now</h2>
+        <div class="now-grid">
+          <div><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn primary" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</div>
+          <div><span class="eyebrow">Today</span>${gymToday ? `<div class="gymday">${esc(gymToday)}</div>` : ''}${planHtml}</div>
+          <div><span class="eyebrow">Other priorities</span>${recs}</div>
         </div>
-      </div>
+      </section>
       ${shape.score ? scoreCard() : ''}
       ${shape.extras ? itemCard() + sureCard() : ''}
       ${shape.extras && (pf.owner || pf.focus) ? `<details class="card quiet-details"><summary>Personal focus</summary><p>${pf.owner ? esc(pf.owner) + ' · ' : ''}${esc(pf.focus || 'No focus set.')}</p></details>` : ''}
