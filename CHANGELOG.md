@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Telegram practice now reaches focus, forge and the scorecard: readers use the log on `origin/telegram-logs` when the checkout has no `logs/hourly.jsonl` (new module `eventlog`, read-only, cached for a minute).
 - Security: the Cockpit no longer trusts the Host header alone. A request with proxy headers (Tailscale-User-*, X-Forwarded-*, Forwarded) or a non-loopback peer counts as remote, so a spoofed `Host: localhost` from the tailnet no longer reaches local-only endpoints.
 - Bot: a failed reply is logged, the sender is told to resend, and the update is marked seen only after it succeeded.
 - Generated options: the right answer now has a random size rank instead of the same one every time.

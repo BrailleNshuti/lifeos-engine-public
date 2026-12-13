@@ -11,6 +11,8 @@ import random
 import re
 from pathlib import Path
 
+from . import eventlog
+
 WINDOW = 30
 STALE_CAP = 14
 BASELINE = 0.05
@@ -43,16 +45,14 @@ def read_exams(home, today):
 
 
 def _answers(home):
-    path = Path(home) / "logs" / "hourly.jsonl"
     by_topic = {}
-    if path.is_file():
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            try:
-                e = json.loads(raw)
-            except ValueError:
-                continue
-            if e.get("t") == "answered" and e.get("topic") and e.get("at"):
-                by_topic.setdefault(str(e["topic"]).lower(), []).append((str(e["at"])[:10], bool(e.get("ok"))))
+    for raw in eventlog.lines(home):
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if e.get("t") == "answered" and e.get("topic") and e.get("at"):
+            by_topic.setdefault(str(e["topic"]).lower(), []).append((str(e["at"])[:10], bool(e.get("ok"))))
     return by_topic
 
 

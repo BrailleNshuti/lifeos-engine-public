@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, choices, daily, focus, forge, sqldrill, tgstyle, writing
+from . import answercheck, choices, daily, eventlog, focus, forge, sqldrill, tgstyle, writing
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -35,12 +35,11 @@ def _path(home):
 
 def read_events(home):
     out = []
-    if _path(home).is_file():
-        for raw in _path(home).read_text(encoding="utf-8").splitlines():
-            try:
-                out.append(json.loads(raw))
-            except ValueError:
-                continue
+    for raw in eventlog.lines(home):
+        try:
+            out.append(json.loads(raw))
+        except ValueError:
+            continue
     return out
 
 
