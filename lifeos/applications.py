@@ -33,6 +33,11 @@ def _rows(home, today):
     return sorted(out, key=lambda r: (r["date"], r["item"]))
 
 
+def rows(home, today):
+    """All dated rows, soonest first."""
+    return _rows(home, today)
+
+
 def summary(home, today):
     rows = _rows(home, today)
     counts = {}

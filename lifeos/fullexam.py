@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from . import examstyle, genq, sqldrill, writing
-from .store import store_lock
+from .store import atomic_write_bytes, store_lock
 
 SQL_POINTS = (6, 6, 8)
 WRITTEN_POINTS = (8, 10, 10)
@@ -70,7 +70,7 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     base = Path(home) / "reviews" / (name or f"exam-{topic}-{date_iso}")
     base.parent.mkdir(parents=True, exist_ok=True)
     base.with_suffix(".md").write_text("\n".join(body) + "\n", encoding="utf-8")
-    base.with_suffix(".key.json").write_text(json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": round(total * mpp)}, ensure_ascii=False), encoding="utf-8")
+    atomic_write_bytes(base.with_suffix(".key.json"), json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": round(total * mpp)}, ensure_ascii=False).encode("utf-8"))
     return base.with_suffix(".md"), total
 
 
@@ -221,6 +221,7 @@ def to_recall(home, key, wrong):
 
 def finish(home, sheet, answers, today, recall=True, meta=None):
     """Mark a sheet once, even when two requests arrive together: the key is read again under the store lock."""
+    (Path(home) / "logs").mkdir(parents=True, exist_ok=True)  # store_lock does nothing without a logs folder
     with store_lock(home):
         return _finish(home, sheet, answers, today, recall, meta)
 
@@ -260,5 +261,5 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
               "percent": int(pct), "grade": grade_for(pct), "to_recall": back,
               "overtime": overtime, "calibration": cal}
     key["result"] = result
-    keyp.write_text(json.dumps(key, ensure_ascii=False), encoding="utf-8")
+    atomic_write_bytes(keyp, json.dumps(key, ensure_ascii=False).encode("utf-8"))
     return result
