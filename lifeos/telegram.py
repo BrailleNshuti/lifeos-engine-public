@@ -266,6 +266,45 @@ def _advance(home, api, now, feedback):
     api.send(feedback + "\n\n" + tgstyle.recap(rnd["right"], rnd["size"], today_n, _day_streak(events, now.date())))
 
 
+CAUSES = ("/slip", "/concept", "/misread", "/guess")
+
+
+def _cause(home, api, cause, now):
+    """Tag the last wrong answer with why it went wrong (once): slip, concept, misread or guess."""
+    events = read_events(home)
+    wrong = next((e for e in reversed(events) if e["t"] == "answered" and not e["ok"] and not e.get("skipped")), None)
+    if not wrong or any(e["t"] == "cause" and e["qid"] == wrong["qid"] and e["at"] >= wrong["at"] for e in events):
+        api.send("Nothing to tag. Causes apply to your latest wrong answer.")
+        return
+    _add(home, {"t": "cause", "at": now.isoformat(timespec="minutes"), "qid": wrong["qid"], "topic": wrong["topic"], "cause": cause})
+    api.send(f"Noted: {cause}. The weak list will separate concept gaps from slips.")
+
+
+def _paused(events, now):
+    state = None
+    for e in events:
+        if e["t"] == "pause":
+            state = e
+    if not state or not state.get("until"):
+        return False
+    return now < dt.datetime.fromisoformat(state["until"])
+
+
+def _pause(home, api, text, now):
+    """/pause 2h (1 to 24 hours) silences the hourly rounds; /pause off ends it."""
+    arg = text.split(" ")[1] if " " in text else ""
+    m = re.fullmatch(r"(\d{1,2})h", arg)
+    if arg == "off":
+        _add(home, {"t": "pause", "at": now.isoformat(timespec="minutes"), "until": ""})
+        api.send("Rounds are back on from the next hour.")
+    elif m and 1 <= int(m.group(1)) <= 24:
+        until = now + dt.timedelta(hours=int(m.group(1)))
+        _add(home, {"t": "pause", "at": now.isoformat(timespec="minutes"), "until": until.isoformat(timespec="minutes")})
+        api.send(f"Paused until {until.strftime('%H:%M')}. Send /pause off to end it earlier.")
+    else:
+        api.send("Send /pause 2h (1 to 24 hours) or /pause off.")
+
+
 def _hint(home, api):
     pending = _pending(read_events(home))
     question = find_question(home, pending["qid"]) if pending else None
@@ -319,6 +358,12 @@ def _handle_reply(home, api, text, now):
     if text == "/hint":
         _hint(home, api)
         return
+    if text in CAUSES:
+        _cause(home, api, text[1:], now)
+        return
+    if text.split(" ")[0] == "/pause":
+        _pause(home, api, text, now)
+        return
     if text == "/skip":
         _skip(home, api, now)
         return
@@ -353,7 +398,7 @@ def _handle_reply(home, api, text, now):
     if ok:
         feedback = tgstyle.right_line(n, _streak(after)) + (" " + question["why"] if question and question["why"] else "")
     else:
-        feedback = tgstyle.wrong_line(_shown(question), question["why"], n) if question else "❌ Not quite."
+        feedback = (tgstyle.wrong_line(_shown(question), question["why"], n) if question else "❌ Not quite.") + "\nWhy? /slip · /concept · /misread · /guess"
     _advance(home, api, now, feedback)
 
 
@@ -365,6 +410,10 @@ def _plan_text(home, now):
         lines.append("Classes: " + "; ".join(day["classes"]))
     if day["tasks"]:
         lines.append("Due today: " + "; ".join(t["goal"] or t["id"] for t in day["tasks"][:5]))
+    exams = sorted(focus.read_exams(home, now.date()), key=lambda r: r["date"])
+    if exams:
+        nxt = exams[0]
+        lines.append(f"📅 Nearest exam: {nxt['topic']} in {(nxt['date'] - now.date()).days} days" + (f" ({len(exams) - 1} more after it)." if len(exams) > 1 else "."))
     lines.append("🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
 
@@ -440,7 +489,7 @@ def tick(home, api, chat_id, now):
         _once(home, events, now, "top3", _top3_text, api)
     elif now.hour == EVENING_HOUR:
         _once(home, events, now, "evening", _evening_text, api)
-    if FIRST_HOUR <= now.hour <= LAST_HOUR:
+    if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now):
         hour_key = f"{iso}T{now.hour:02d}"
         if not any(e["t"] in ("asked", "round") and e["at"].startswith(hour_key) for e in events):
             kind = _detail_kind(home, now) if now.hour in (FIRST_HOUR, LAST_HOUR) else None
@@ -465,7 +514,7 @@ def _detail_kind(home, now):
 
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
-        "/notes (saved today), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
+        "/notes (saved today), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
         "Voice notes are not read yet: please type.")
 
 
@@ -476,7 +525,7 @@ def _answers(home):
 def _exams_text(home, today):
     rows = focus.read_exams(home, today)
     if not rows:
-        return "No dated exams. Add lines like `- 2027-03-02 | topic | exam` to life/exams.md."
+        return "No dated exams. Add lines like: - 2027-03-02 | topic | exam, to life/exams.md."
     return "Days left:\n" + "\n".join(
         f"- {r['topic']}: {(r['date'] - today).days} days ({r['date']}{', about' if r['approx'] else ''}, {r['kind']})" for r in rows)
 
