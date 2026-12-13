@@ -7,10 +7,11 @@ PKG = Path(__file__).resolve().parent.parent / "lifeos"
 
 # A module may import only from a lower layer (a smaller number). Same layer = no import.
 LAYER = {
+    "weeklyhub": 1, "weeklyui": 0,
     "skillproof": 2,
     "diag": -2, "store": -1,
     "home": 0, "hooks": 0, "verify": 0, "guard": 0, "check": 0, "tasks": 0, "week": 0, "labcard": 0, "labscore": 0, "policy": 0,
-    "context": 1, "history": 1, "calibrate": 1, "savings": 1, "vocab": 1, "radar": 1, "daily": 1, "scorecard": 1, "radarui": 0, "lifeui": 0, "polishui": 0, "tokens": -1, "goals": -1, "captures": -1, "captureui": 0, "privatewrite": 1, "goalsui": 0, "laws": -1, "buildui": 0, "navui": 0, "clock": -1, "eventlog": -1, "liveui": 0, "livever": 0, "minipdf": 0, "choices": 0, "pulse": 1, "life": 0, "dayview": 1, "appicon": 0, "lab": 1, "log": 1, "runs": 1, "kaizen": 1, "bakeoff": 1, "seats": 1,
+    "context": 1, "history": 1, "calibrate": 1, "savings": 1, "vocab": 1, "radar": 1, "daily": 1, "scorecard": 1, "radarui": 0, "lifeui": 0, "polishui": 0, "tokens": -1, "goals": -1, "captures": -1, "captureui": 0, "privatewrite": 2, "goalsui": 0, "laws": -1, "buildui": 0, "navui": 0, "clock": -1, "eventlog": -1, "liveui": 0, "livever": 0, "minipdf": 0, "choices": 0, "pulse": 1, "life": 0, "dayview": 1, "appicon": 0, "lab": 1, "log": 1, "runs": 1, "kaizen": 1, "bakeoff": 1, "seats": 1,
     "ask": 2, "learn": 2, "experiment": 3, "mistakes": 3, "exam": 2, "showcase": 2, "studyevidence": 0, "study": 2,
     "delegate": 3, "panel": 3, "governor": 2, "canary": 3, "replay": 3, "sortcsv": 3, "router": 3, "cockpit": 3,
     "numbers": 4, "debate": 4, "debatestats": 3, "digest": 4, "demo": 4, "selftest": 4, "pipeline": 1, "applications": 1, "appplan": 2, "itemstats": 0, "surecal": 0, "bothealth": 0, "yieldplan": 1, "decision": 2, "backup": 1, "redact": 1, "release": 0, "earn": 0, "today": 4, "lint": 1, "stale": 3, "completion": 0, "console": 0, "schema": 4, "timeline": 0, "export": 2, "arch": 0, "prove": 5, "mcp": 4,

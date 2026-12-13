@@ -119,7 +119,7 @@ async function apiPost(path, payload){
     const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-LifeOS-Nonce':WRITE_NONCE}, body:JSON.stringify(payload)});
     const d = await r.json();
     if(!r.ok) throw new Error(d.error || 'Request failed');
-    if(path !== '/api/capture' && typeof draftsSent === 'function') draftsSent(payload);
+    if(!['/api/capture','/api/weekly'].includes(path) && typeof draftsSent === 'function') draftsSent(payload);
     return d;
   } catch(e) {
     toast(location.protocol === 'file:' ? 'This is a saved copy and cannot write. Open the live Cockpit to save: ' + e.message : 'Not saved: ' + e.message);
@@ -337,6 +337,7 @@ function renderToday(){
   const assessmentFirst = sprint && (!commitment || sprint.days_left <= commitment.days);
   const next = (!shape.gentle && assessmentFirst ? sprintCard() : '') ||
     commitmentCard(commitment, shape.gentle) || (shape.gentle ? '' : nextCard());
+  const priority = (assessmentFirst && sprint.days_left <= 1) || (commitment && commitment.days <= 1);
   const botAlert = (DATA.bot || {}).state === 'stale';
   const recommendations = [];
   if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
@@ -356,13 +357,9 @@ function renderToday(){
   return `
     <div class="compass">
       <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
+      <div class="week-desk">${fieldDesk(next || rescueCard(hour),priority)}${weeklySummary()}</div>
       <div class="today-cols">
         <div class="col-main">
-      <div class="t-o3">
-      <section class="card today-primary"><span class="eyebrow">Next action</span>${next || rescueCard(hour)}
-        ${shape.score ? scoreLine() : ''}
-      </section>
-      </div>
       <div class="t-o1">${whyStrip()}</div>
       <div class="t-o4">${captureCard()}</div>
       <div class="t-o6">
@@ -388,6 +385,7 @@ function renderToday(){
       <div class="t-o7">${learningCard()}</div>
       <div class="t-o8">
       ${!shape.gentle && botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : ''}
+      ${shape.score ? scoreLine() : ''}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       </div>
         </aside>
@@ -701,8 +699,9 @@ function renderLoops(){
   const k = DATA.kaizen;
   const wk = k.weakest_area || {};
   return `
-    <header class="page-heading"><h1>Weekly review</h1></header>
-    ${weeklyDecisions()}
+    <header class="page-heading"><h1>Weekly Review</h1></header>
+    ${weeklyReview()}
+    <details class="week-sheet"><summary>Weekly priorities and recent wins</summary>${weeklyDecisions()}</details>
     <div class="grid c2">
       <details class="card quiet-details">
         <summary>Monthly system diagnostic · ${esc(k.month)}</summary>

@@ -55,6 +55,8 @@ def test_daily_and_study_actions_precede_secondary_content():
     page = (LIFEOS / "cockpit_page.py").read_text(encoding="utf-8")
     today = page.split("function renderToday()", 1)[1].split("function renderTasks()", 1)[0]
     learn = page.split("function renderLearning()", 1)[1].split("function renderPractice()", 1)[0]
-    assert today.index('class="card today-primary"') < today.index("Your week")
+    assert today.index("${fieldDesk(") < today.index("${weeklySummary()}") < today.index("Your week")
+    weekly = (LIFEOS / "weeklyui.py").read_text(encoding="utf-8")
+    assert 'aria-label="Next action"' in weekly
     assert 'botCard()' not in today
     assert learn.index('id="timer-toggle"') < learn.index('aria-label="Queue and sources"')

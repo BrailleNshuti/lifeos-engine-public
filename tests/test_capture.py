@@ -48,10 +48,11 @@ def test_the_list_is_limited(tmp_path):
 
 
 def test_private_writes_are_routed_by_path_and_state_carries_goals_and_capture(tmp_path):
-    assert set(privatewrite.WRITES) == {"/api/goals/edit", "/api/life/add", "/api/capture"}
+    assert set(privatewrite.WRITES) == {"/api/goals/edit", "/api/life/add", "/api/capture", "/api/weekly"}
     privatewrite.WRITES["/api/capture"](tmp_path, {"action": "add", "kind": "win", "text": "Shipped it"})
     st = privatewrite.private_state(tmp_path, dt.date(2026, 12, 13))
     assert st["capture"]["wins"][0]["text"] == "Shipped it" and st["goals"] == []
+    assert st["weekly_hub"]["weeks"][st["weekly_hub"]["week"]] == []
 
 
 def test_reminder_is_stored_with_a_date_and_listed_soonest_first(tmp_path):
