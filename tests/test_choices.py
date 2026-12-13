@@ -106,7 +106,7 @@ def _ask(tmp_path, monkeypatch):
     home = bank_home(tmp_path, "- sql | Which clause sorts? | order by | ORDER BY sorts. | group by; having; limit")
     api = Fake()
     telegram.tick(home, api, 42, at(10))
-    return home, api, choices.options(telegram.load_bank(home)[0])
+    return home, api, choices.options(telegram.load_bank(home)[0], telegram._pending(telegram.read_events(home))["at"])
 
 
 def test_tapping_the_right_option_is_graded_right(tmp_path, monkeypatch):
@@ -163,3 +163,9 @@ def test_polling_reads_button_taps_from_the_right_chat_only(tmp_path, monkeypatc
     ]
     telegram.tick(home, api, 42, at(10, 40))
     assert sum(e["t"] == "answered" for e in events(home)) == 1
+
+
+def test_the_right_letter_moves_between_asks():
+    letters = {choices.options(Q, f"2026-12-13T{h:02d}:00").index(Q["answers"][0]) for h in range(7, 22)}
+    assert len(letters) >= 3
+    assert choices.options(Q, "2026-12-13T07:00") == choices.options(Q, "2026-12-13T07:00")

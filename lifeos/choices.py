@@ -1,8 +1,8 @@
 """Multiple choice for questions: one right answer plus three written wrong ones, in an order that never changes.
 
 A question carries `answers` (accepted answers; the first is shown) and optionally `wrong` (wrong options you wrote).
-`options` returns the four texts in a fixed shuffled order, so the same question shows the same letters every time
-and a tap on letter B always means the same option. Without three distinct wrong options it returns [] and the
+`options` returns the four texts in a fixed shuffled order. With a `salt` (the time a question was asked) the order changes from ask to ask, so you
+learn the answer, not its letter; a tap on letter B always means the option shown in that ask. Without three distinct wrong options it returns [] and the
 question stays a typed one."""
 import hashlib
 
@@ -13,7 +13,7 @@ def _key(text):
     return " ".join(str(text).lower().strip(" .!?").split())
 
 
-def options(question):
+def options(question, salt=""):
     answers = question.get("answers") or []
     if not answers:
         return []
@@ -26,7 +26,7 @@ def options(question):
     if len(wrong) < 3:
         return []
     qid = str(question.get("qid", ""))
-    return sorted([right] + wrong[:3], key=lambda o: hashlib.sha256(f"{qid}|{o}".encode()).hexdigest())
+    return sorted([right] + wrong[:3], key=lambda o: hashlib.sha256(f"{qid}|{o}|{salt}".encode()).hexdigest())
 
 
 def split_wrong(text):

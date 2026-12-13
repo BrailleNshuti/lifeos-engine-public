@@ -60,3 +60,10 @@ def test_overtime_uses_the_minutes_stored_in_the_key(tmp_path):
     assert key["minutes"] == round(total * 0.5)
     res = fullexam.finish(tmp_path, sheet, {1: "A"}, dt.date(2026, 12, 1), meta={"elapsed": (key["minutes"] + 1) * 60})
     assert res["overtime"] is True
+
+
+def test_mock_screen_labels_and_safe_topic_buttons():
+    from lifeos import mockui
+    js = mockui.MOCK_JS
+    assert 'aria-label="Answer to question ${it.n}"' in js and "aria-pressed" in js
+    assert "mockPick('${esc(t)}')" not in js
