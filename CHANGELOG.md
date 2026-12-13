@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Telegram: your own dated reminders are sent to your own chat only (daytime 06:00-22:00, at most 4 a day, once each); off switch is a file named reminders-off, dry run with LIFEOS_REMIND_DRY=1.
 - Cockpit: an Upcoming card on Today merges dated reminders, open goal milestones and exams, soonest first; reminders are added and ticked off in the app (stored in reminders.md in your private data).
 - Cockpit: a strip on Today that quotes your own why (never generated, only numbers from your data, a lighter line on low sleep or energy), a quick capture box with `c` to focus it, an inbox you can turn into tasks, and a wins log. Private writes now go through `privatewrite.py`.
 - Cockpit: goals. Reads `goals.md` from your private home: a horizon line from today to your furthest target on Today, a card per goal with your own "why", milestones you can tick or add in the page, hours this week from your hours log, and suggested goals you can keep. Nothing is estimated. The public engine holds no goals.
