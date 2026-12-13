@@ -69,7 +69,6 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
   <a class="skip" href="#view" onclick="event.preventDefault();var m=document.getElementById('view');m.setAttribute('tabindex','-1');m.focus()">Skip to content</a>
   <aside class="rail" aria-label="LifeOS sidebar"><div class="rail-in">
     <div class="brand">
-      <span class="eyebrow">LifeOS · one place</span>
       <b>LifeOS</b>
       <span class="mono" id="week-badge"></span>
       <div class="rail-tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>

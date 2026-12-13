@@ -6,6 +6,6 @@ Today asks how much time is available and offers an open commitment that fits, a
 
 Give each control and empty state a specific job. Put the schedule and diagnostics after the primary work. Check changed routes on desktop, at phone width, with keyboard focus, and using a failed request and long user text.
 
-Learn uses the spruce panel for an answer from memory and for the feedback that follows it. Keep the question, reference answer, exact citation and recorded retry date together. The side ledger separates questions due now from later retries. The timer, verification and exam tools remain accessible through their own controls.
+Learn uses a neutral writing surface with a narrow accent rule. Keep the question, reference answer, exact citation and retry date together. The side ledger separates questions due now from later retries. The timer, verification and exam tools remain accessible through their own controls.
 
 Direction leads with the next portfolio deliverable and places career evidence beside it. The master’s pathway labels target intakes separately from the application deadline register and programme research. Turning a goal or evidence requirement into a task opens a draft for review.
