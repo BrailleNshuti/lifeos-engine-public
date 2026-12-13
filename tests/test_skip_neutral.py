@@ -94,3 +94,51 @@ def test_a_missed_question_waits_three_asks_before_it_returns(tmp_path, monkeypa
     assert nxt["qid"] != qids[0]
     ev.append({"t": "asked", "at": "2026-12-13T09:10", "qid": qids[3], "topic": "sql"})
     assert telegram._next_question(tmp_path, ev, today=dt.date(2026, 12, 13))["qid"] == qids[0]
+
+
+def test_topic_quiz_never_holds_questions_without_options_and_flags_a_fallback(tmp_path, monkeypatch):
+    from lifeos import quizbank
+    monkeypatch.setattr(quizbank, "BANK", ())
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "hourly.md").write_text("- sql | With options? | A1 | why | w1; w2; w3\n- sql | Typed only? | a2 | why\n- python | Other? | a3 | why | x; y; z\n", encoding="utf-8")
+    q = quizbank.make_quiz(tmp_path, "quiz", topic="sql", seed=1)
+    assert q["fallback"] is False and all(len(x["options"]) == 4 for x in q["questions"]) and len(q["questions"]) == 1
+    assert quizbank.make_quiz(tmp_path, "quiz", topic="nndl", seed=1)["fallback"] is True
+
+
+def test_wrong_options_keep_their_case_so_capitals_do_not_give_the_answer_away(tmp_path, monkeypatch):
+    from lifeos import choices, quizbank
+    monkeypatch.setattr(quizbank, "BANK", ())
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "hourly.md").write_text("- physics | Unit of power? | Watt | why | Newton; Joule; Pascal\n", encoding="utf-8")
+    opts = choices.options(quizbank.load_bank(tmp_path)[0])
+    assert sorted(opts) == ["Joule", "Newton", "Pascal", "Watt"]
+
+
+def test_resending_an_open_question_keeps_the_option_order(tmp_path, monkeypatch):
+    import datetime as dt
+    from lifeos import quizbank, telegram
+
+    class Api:
+        def __init__(self):
+            self.sent = []
+
+        def send(self, text, buttons=None):
+            self.sent.append(text)
+
+    monkeypatch.setattr(quizbank, "BANK", ())
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "hourly.md").write_text("- sql | Which clause sorts? | order by | why | group by; having; limit\n", encoding="utf-8")
+    api = Api()
+    telegram.reply(tmp_path, api, "next", dt.datetime(2026, 12, 13, 10, 0))
+    telegram.reply(tmp_path, api, "next", dt.datetime(2026, 12, 13, 10, 3))
+    assert api.sent[0] == api.sent[1]
+
+
+def test_a_proof_works_once(tmp_path):
+    from lifeos import quizbank
+    qs = quizbank.make_quiz(tmp_path, "quiz", seed=4)["questions"]
+    answers = {q["qid"]: q["options"][0] for q in qs}
+    proofs = {q["qid"]: q["proof"] for q in qs}
+    assert quizbank.grade_quiz(tmp_path, answers, proofs)["total"] == len(qs)
+    assert quizbank.grade_quiz(tmp_path, answers, proofs)["total"] == 0
