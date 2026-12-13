@@ -326,8 +326,9 @@ function botCard(){
   return `<div class="due-card"><span class="eyebrow">Bot health</span><p>${esc(msg)}</p></div>`;
 }
 function dueCard(){
-  const due = ((DATA.applications || {}).due || []).slice(0, 4); if(!due.length) return '';
-  return `<div class="due-card"><span class="eyebrow">Due soon</span><ul class="list">${due.map(r => `<li><b>${esc(r.item)}</b> <span class="mono">${r.days_left < 0 ? -r.days_left + ' days overdue' : r.days_left === 0 ? 'today' : 'in ' + r.days_left + ' days'} · ${esc(r.kind)} · ${esc(r.status)}</span>${r.next ? ' — ' + esc(r.next) : ''}</li>`).join('')}</ul></div>`;
+  const due = ((DATA.applications || {}).due || []).slice(0, 4), steps = (DATA.app_plan || []).filter(s => s.days_to_start <= 14).slice(0, 3); if(!due.length && !steps.length) return '';
+  const startBy = steps.length ? `<p class="mono">Start by: ${steps.map(s => esc(s.what) + ' for ' + esc(s.item) + (s.late ? ' (late by ' + (-s.days_to_start) + ' d)' : ' in ' + s.days_to_start + ' d')).join(' · ')}</p>` : '';
+  return `<div class="due-card"><span class="eyebrow">Due soon</span>${startBy}<ul class="list">${due.map(r => `<li><b>${esc(r.item)}</b> <span class="mono">${r.days_left < 0 ? -r.days_left + ' days overdue' : r.days_left === 0 ? 'today' : 'in ' + r.days_left + ' days'} · ${esc(r.kind)} · ${esc(r.status)}</span>${r.next ? ' — ' + esc(r.next) : ''}</li>`).join('')}</ul></div>`;
 }
 function renderToday(){
   const shape = todayShape(state.checkin);
