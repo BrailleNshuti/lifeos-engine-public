@@ -35,3 +35,12 @@ def test_morning_plan_names_the_best_hour(tmp_path):
     from lifeos import telegram
     home = _home(tmp_path, [{"date": "2026-12-10", "topic": "database", "n": 90, "right": 60, "full": True, "parts": {"C": [4, 28]}}])
     assert "Best next hour: database, part C (about 24 points to win" in telegram._plan_text(home, dt.datetime(2026, 12, 13, 6, 0))
+
+
+def test_topic_case_does_not_matter_and_fresh_mocks_count_more(tmp_path):
+    home = _home(tmp_path, [{"date": "2026-10-01", "topic": "Database", "n": 90, "right": 40, "full": True, "parts": {"C": [0, 28]}},
+                            {"date": "2026-12-12", "topic": "networks", "n": 90, "right": 40, "full": True, "parts": {"C": [10, 28]}}])
+    best = yieldplan.best_hour(home, TODAY)
+    assert best["topic"] == "networks"  # the 2.5-month-old mock of Database is discounted
+    only = _home(tmp_path / "b", [{"date": "2026-12-12", "topic": "Database", "n": 90, "right": 40, "full": True, "parts": {"C": [0, 28]}}]) if (tmp_path / "b").mkdir() is None else None
+    assert yieldplan.best_hour(only, TODAY)["topic"] == "database"

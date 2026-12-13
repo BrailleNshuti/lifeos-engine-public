@@ -631,7 +631,7 @@ def _reply_body(home, api, text, now):
         else:
             question = _next_question(home, events, topic, now.date())
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
-        _send_question(api, question, salt=now.isoformat(timespec="minutes"))
+        _send_question(api, question, salt=pending["at"] if pending else now.isoformat(timespec="minutes"))
     elif word in ("/sql", "/write"):
         _ask_drill(home, api, word[1:], now)
     elif word in ("/hint", "/skip"):
