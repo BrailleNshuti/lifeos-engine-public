@@ -67,3 +67,14 @@ def test_mock_screen_labels_and_safe_topic_buttons():
     js = mockui.MOCK_JS
     assert 'aria-label="Answer to question ${it.n}"' in js and "aria-pressed" in js
     assert "mockPick('${esc(t)}')" not in js
+
+
+def test_only_served_questions_are_graded(tmp_path):
+    from lifeos import quizbank
+    quiz = quizbank.make_quiz(tmp_path, "quiz", seed=2)
+    qs = quiz["questions"]
+    answers = {q["qid"]: q["options"][0] for q in qs}
+    proofs = {q["qid"]: q["proof"] for q in qs}
+    assert quizbank.grade_quiz(tmp_path, answers, proofs)["total"] == len(qs)
+    assert quizbank.grade_quiz(tmp_path, answers, {})["total"] == 0
+    assert quizbank.grade_quiz(tmp_path, answers, {k: "0" * 20 for k in proofs})["total"] == 0
