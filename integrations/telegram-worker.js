@@ -37,7 +37,7 @@ export function tick(env, doFetch = fetch) {
 // A tap under a question: only `pick:1` to `pick:9`, `hint` or `skip` from your own chat, forwarded as "/pick N", "/hint" or "/skip".
 async function handleTap(update, tap, env, doFetch) {
   const chat = String(((tap.message || {}).chat || {}).id);
-  const m = /^(?:pick:(?:([A-Za-z0-9_-]{1,40}):)?([1-9])|(hint|skip))$/.exec(String(tap.data));
+  const m = /^(?:pick:(?:([A-Za-z0-9_.:-]{1,60}):)?([1-9])|(hint|skip))$/.exec(String(tap.data));
   if (chat !== String(env.TELEGRAM_CHAT_ID) || !m) return new Response("ok");
   const text = m[2] ? (m[1] ? `/pick ${m[1]} ${m[2]}` : `/pick ${m[2]}`) : `/${m[3]}`;
   const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
