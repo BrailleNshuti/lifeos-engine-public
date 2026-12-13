@@ -9,7 +9,7 @@ COCKPIT_HTML_TEMPLATE = """<!doctype html>
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LifeOS"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
-<title>Braille × LifeOS · cockpit</title>
+<title>LifeOS · cockpit</title>
 <style>
 html,body{max-width:100%;overflow-x:clip;-webkit-text-size-adjust:100%}body{padding-top:env(safe-area-inset-top)}.dot{cursor:pointer;background:none;font:inherit;padding:0}.dayp{margin-top:14px;padding-top:12px;border-top:1px solid var(--hair);font-size:.9rem}.dayp h3{margin:0 0 6px;font-size:1rem}.dayp p{margin:4px 0}
 :root{
@@ -80,7 +80,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
   <aside class="rail" aria-label="LifeOS sidebar"><div class="rail-in">
     <div class="brand">
       <span class="eyebrow">LifeOS · one place</span>
-      <b>Braille · LifeOS</b>
+      <b>LifeOS</b>
       <span class="mono" id="week-badge"></span>
       <div class="rail-tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     </div>
