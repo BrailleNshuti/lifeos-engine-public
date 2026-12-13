@@ -317,12 +317,12 @@ async function submitCheckin(){
 }
 function nextCard(){
   const b = DATA.best_hour, r = (DATA.exam_radar || [])[0]; if(!r || typeof startNext !== 'function') return '';
-  if(b) return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(b.topic).replace(/[^\\w .-]/g,''))}')">Best next hour: ${esc(b.topic)} · part ${esc(b.part)}</button><span class="mono">about ${b.gain} points to win${b.concepts.length ? ' · missing: ' + esc(b.concepts.join(', ')) : ''}</span></div>`;
+  if(b) return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(b.topic).replace(/[^\\w .-]/g,''))}','${esc(String(b.part).replace(/[^\\w]/g,'').slice(0,2))}')">Best next hour: ${esc(b.topic)} · part ${esc(b.part)}</button><span class="mono">about ${b.gain} points to win${b.concepts.length ? ' · missing: ' + esc(b.concepts.join(', ')) : ''}</span></div>`;
   return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(r.topic).replace(/[^\\w .-]/g,''))}')">Next: ${esc(r.topic)} · quick quiz</button><span class="mono">${r.days_left} days to ${esc(r.kind || 'exam')}</span></div>`;
 }
 function botCard(){
   const b = DATA.bot || {}; if(!b.state || b.state === 'ok') return '';
-  const msg = b.state === 'unknown' ? 'No Telegram log here yet. Run git fetch in the data repo to see the bot.' : `Telegram bot: last question ${b.hours_since_ask === null ? 'never' : b.hours_since_ask + ' h ago'}${b.errors_7d ? ' · ' + b.errors_7d + ' error(s) this week' : ''}. Check the Actions tab of the data repo.`;
+  const msg = b.state === 'unknown' ? 'No Telegram log here yet. Run git fetch in the data repo to see the bot.' : `No Telegram question in the log for ${b.hours_since_ask === null ? 'a long time' : b.hours_since_ask + ' h'} (the bot or the log fetch is stale)${b.errors_7d ? ' · ' + b.errors_7d + ' error(s) this week' : ''}. Check the Actions tab of the data repo.`;
   return `<div class="due-card"><span class="eyebrow">Bot health</span><p>${esc(msg)}</p></div>`;
 }
 function dueCard(){

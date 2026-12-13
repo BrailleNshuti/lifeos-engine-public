@@ -52,7 +52,9 @@ function renderChoice(live){
   return `<p class="mono">${c.fallback ? 'No tap questions for that topic yet, so this is a mixed quiz. ' : ''}${c.questions.length} questions · tap one option each</p>` + c.questions.map((q, i) => `<div class="card dr-q"><span class="pill steel">${esc(q.id)} · ${esc(q.topic)}</span><p>${esc(q.prompt)}</p><div class="dr-row" role="radiogroup" aria-label="${esc(q.id)}">${q.options.map((o, j) => `<button class="dr-chip ${d.picks[q.qid] === o ? 'on' : ''}" role="radio" aria-checked="${d.picks[q.qid] === o}" onclick="pickChoice(${i},${j})">${'ABCD'[j]}) ${esc(o)}</button>`).join('')}</div></div>`).join('') +
     `<button class="btn primary" onclick="gradeChoice()">${d.busy ? 'Grading…' : 'Hand in'}</button>`;
 }
-function startNext(topic){
+function startNext(topic, part){
+  if(part === 'B'){ const d0 = state.drill; d0.kind = 'quiz'; d0.format = 'type'; d0.subject = 'sql'; d0.topic = ''; setTab('drill'); return; }
+  if(part === 'C'){ setTab('mock'); return; }
   const d = state.drill; d.kind = 'quiz'; d.format = 'choose'; d.cresult = null;
   d.subject = ['sql','python','neural','vision','robotics','cloud'].includes(topic) ? topic : 'mixed';
   d.topic = String(topic || '').slice(0, 20); setTab('drill'); newChoice();
