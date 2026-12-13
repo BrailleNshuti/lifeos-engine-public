@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse, urlsplit
 
 from .guard import private_patterns, scan_text
 from . import clock
-from . import hourlesson, skillproof
+from . import deadlines, hourlesson, skillproof
 from .appicon import icon_png, manifest_json
 from .dayview import day_view
 from .kaizen import system_health
@@ -390,6 +390,7 @@ def build_cockpit_data(home, week=None, month=None):
     profile = _load_profile(home)
     return {
         "now": _parse_now_sections(home),
+        "plan_deadlines": deadlines.read(home, clock.today()),
         "laws": _parse_laws(home),
         "profile": profile,
         "week": week_data,

@@ -119,7 +119,7 @@ async function apiPost(path, payload){
     const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-LifeOS-Nonce':WRITE_NONCE}, body:JSON.stringify(payload)});
     const d = await r.json();
     if(!r.ok) throw new Error(d.error || 'Request failed');
-    if(typeof draftsSent === 'function') draftsSent(payload);
+    if(path !== '/api/capture' && typeof draftsSent === 'function') draftsSent(payload);
     return d;
   } catch(e) {
     toast(location.protocol === 'file:' ? 'This is a saved copy and cannot write. Open the live Cockpit to save: ' + e.message : 'Not saved: ' + e.message);
@@ -327,18 +327,16 @@ function itemCard(){
   const f = DATA.item_flags || {}, c = (f.check || []).slice(0, 3); if(!c.length) return '';
   return `<div class="due-card"><span class="eyebrow">Check the answer key</span><p>${c.length} question${c.length > 1 ? 's keep' : ' keeps'} getting the same wrong answer. Compare with your notes: ${c.map(x => esc(x.topic) + ' ' + esc(x.qid)).join(' · ')}</p></div>`;
 }
-function dueCard(){
-  const due = ((DATA.applications || {}).due || []).slice(0, 4), steps = (DATA.app_plan || []).filter(s => s.days_to_start <= 14).slice(0, 3); if(!due.length && !steps.length) return '';
-  const startBy = steps.length ? `<p class="mono">Start by: ${steps.map(s => esc(s.what) + ' for ' + esc(s.item) + (s.late ? ' (late by ' + (-s.days_to_start) + ' d)' : ' in ' + s.days_to_start + ' d')).join(' · ')}</p>` : '';
-  return `<div class="due-card"><span class="eyebrow">Due soon</span>${startBy}<ul class="list">${due.map(r => `<li><b>${esc(r.item)}</b> <span class="mono">${r.days_left < 0 ? -r.days_left + ' days overdue' : r.days_left === 0 ? 'today' : 'in ' + r.days_left + ' days'} · ${esc(r.kind)} · ${esc(r.status)}</span>${r.next ? ' — ' + esc(r.next) : ''}</li>`).join('')}</ul></div>`;
-}
 function renderToday(){
   const shape = todayShape(state.checkin);
   const w = DATA.week, pf = DATA.profile || {}, h = w.health || {}, life = DATA.life || {};
   const active = (DATA.tasks || []).filter(t => !['done','archived'].includes(t.status));
   const hour = new Date().getHours();
-  const nearest = (DATA.exam_radar || []).filter(r => r.days_left >= 0).slice().sort((a,b) => a.days_left - b.days_left)[0];
-  const next = shape.gentle ? '' : sprintCard() || nextCard();
+  const commitment = urgentCommitment();
+  const sprint = DATA.sprint;
+  const assessmentFirst = sprint && (!commitment || sprint.days_left <= commitment.days);
+  const next = (!shape.gentle && assessmentFirst ? sprintCard() : '') ||
+    commitmentCard(commitment, shape.gentle) || (shape.gentle ? '' : nextCard());
   const botAlert = (DATA.bot || {}).state === 'stale';
   const recommendations = [];
   if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
@@ -360,13 +358,12 @@ function renderToday(){
       <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
       <div class="today-cols">
         <div class="col-main">
-      <div class="t-o1">${whyStrip()}</div>
       <div class="t-o3">
       <section class="card today-primary"><span class="eyebrow">Next action</span>${next || rescueCard(hour)}
         ${shape.score ? scoreLine() : ''}
-        ${nearest ? `<p class="mono">Next assessment · ${esc(nearest.topic)} · ${nearest.days_left === 0 ? 'today' : 'in ' + nearest.days_left + (nearest.days_left === 1 ? ' day' : ' days')}</p>` : ''}
       </section>
       </div>
+      <div class="t-o1">${whyStrip()}</div>
       <div class="t-o4">${captureCard()}</div>
       <div class="t-o6">
       <section class="card now-card"><h2 class="sub">Now</h2>
@@ -390,7 +387,7 @@ function renderToday(){
       <div class="t-o5">${upcomingCard()}</div>
       <div class="t-o7">${learningCard()}</div>
       <div class="t-o8">
-      ${shape.gentle ? '' : dueCard() + (botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : '')}
+      ${!shape.gentle && botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : ''}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       </div>
         </aside>
@@ -417,16 +414,16 @@ function renderTasks(){
         </div>
         <h3>${esc(t.goal)}</h3>
         ${t.done_when ? `<div class="notice"><b>Done when:</b> ${esc(t.done_when)}</div>` : ''}
-        <div class="mono">Route: ${esc(t.route || 'Claude -> Codex')} ${t.due ? ' · Due: '+esc(t.due) : ''} · Results: ${Number(t.results_count)||0}</div>
+        ${t.due ? `<p class="commitment-meta">Due <time datetime="${esc(t.due)}">${esc(t.due)}</time></p>` : ''}
+        <details class="quiet-details"><summary>Task details</summary><p class="mono">${t.route ? esc(t.route) + ' · ' : ''}${Number(t.results_count)||0} saved results</p></details>
         ${checks ? `<ul class="list">${checks}</ul>` : ''}
       </div>
     `;
   }).join('');
   return `
     <section class="hero">
-      <div class="eyebrow">Hand-offs between models</div>
-      <h1>Study & Project Plan (${filtered.length})</h1>
-      <p class="mono">Filter by lane or status.</p>
+      <h1>Plan</h1>
+      <p>${filtered.length} ${filtered.length === 1 ? 'task' : 'tasks'}</p>
       <div class="chips">
         ${lanes.map(l => `<button class="chip ${state.lane===l?'on':''}" onclick="state.lane='${l}';render()">Lane: ${l}</button>`).join('')}
       </div>
@@ -489,6 +486,16 @@ function renderStudy(){
   `;
 }
 
+function quickExamReport(results){
+  const graded = results.filter(x => x.evaluation?.graded && Number.isFinite(x.evaluation.score));
+  const waiting = results.length - graded.length;
+  const review = graded.filter(x => x.evaluation.score < .7).length;
+  const score = graded.length ? Math.round(100 * graded.reduce((sum, x) => sum + x.evaluation.score, 0) / graded.length) : null;
+  return `<section class="hero"><h1>${score === null ? 'No graded answers yet' : score + '% rubric coverage'}</h1><p>${graded.length} scored · ${waiting} awaiting review</p></section>
+    <section class="card"><h2>Review your answers</h2><p>${review} scored ${review === 1 ? 'answer needs' : 'answers need'} review.</p>
+    ${waiting ? '<p>Compare the ungraded answers with your course rubric before using this attempt to judge readiness.</p>' : ''}
+    <button class="btn primary" onclick="state.examSession=null;state.examResults=[];setTab('practice')">Open Recall</button></section>`;
+}
 function renderExam(){
   const s = DATA.study_engine;
   const verified = (s.trust_counts.verified||0) + (s.trust_counts.trusted||0);
@@ -496,10 +503,7 @@ function renderExam(){
   const exams = (s.exams||[]).map(e=>`<li><span><b>${esc(e.title)}</b><br><span class="mono">${esc(e.path)}</span></span><button class="chip" onclick="copyText(${esc(JSON.stringify(e.path))})">Copy path</button></li>`).join('');
   if(state.examSession){
     const session=state.examSession, q=session.questions[session.index];
-    if(!q){
-      const graded=state.examResults.filter(x=>x.evaluation?.graded), score=graded.length?Math.round(100*graded.reduce((sum,x)=>sum+(x.evaluation.score||0),0)/graded.length):0;
-      return `<section class="hero"><div class="eyebrow">Quick test complete</div><h1>${score}% rubric coverage</h1><p>${graded.length} answers scored and added to your gap model. Weak concepts now return to Recall Studio and the source journey.</p></section><div class="grid c2"><section class="card"><h2>Result</h2><div class="streak-number">${score}%</div><p>${state.examResults.filter(x=>(x.evaluation?.score||0)<.7).length} answer(s) need repair.</p></section><section class="card gap-card"><h2>Next move</h2><p>Open Recall Studio for spaced repair, or revisit the cited lesson before trying a new test.</p><button class="btn primary" onclick="state.examSession=null;state.examResults=[];setTab('practice')">Open gap clinic</button></section></div>`;
-    }
+    if(!q) return quickExamReport(state.examResults);
     return `<section class="hero"><div class="eyebrow">Interactive test · ${session.index+1} of ${session.questions.length}</div><h1>Commit before feedback.</h1><p>The answer stays sealed until submission. Each rubric-scored answer updates your gap and streak evidence.</p></section><section class="desk-paper" style="max-width:900px;margin:auto"><div class="bar"><b style="width:${Math.round(100*session.index/session.questions.length)}%"></b></div><div class="review-prompt" style="margin:30px 0">${esc(q.prompt)}</div><textarea id="exam-answer" class="input" rows="10" placeholder="Write the complete answer from memory..."></textarea><button class="btn primary" onclick="submitExamAnswer()">Lock answer and grade</button></section>`;
   }
   return `
