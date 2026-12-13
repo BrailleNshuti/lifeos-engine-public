@@ -2,6 +2,7 @@
 
 The hourly job writes `logs/hourly.jsonl` on the `telegram-logs` branch, so a checkout of `main` has no such file. Readers use this
 module: the local file when it exists, otherwise the file on `origin/telegram-logs` (read with git, cached for a minute). Read-only."""
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -10,7 +11,22 @@ _CACHE = {}
 TTL = 60
 
 
+def _live(raw):
+    """False for the `answered` row a /skip leaves behind: a skip is neither right nor wrong."""
+    if "skipped" not in raw:
+        return True
+    try:
+        e = json.loads(raw)
+    except ValueError:
+        return True
+    return not (e.get("t") == "answered" and e.get("skipped"))
+
+
 def lines(home):
+    return [raw for raw in _lines(home) if _live(raw)]
+
+
+def _lines(home):
     local = Path(home) / "logs" / "hourly.jsonl"
     if local.is_file():
         return local.read_text(encoding="utf-8").splitlines()

@@ -62,7 +62,7 @@ def make_quiz(home, kind, topic=None, seed=None):
     if kind not in KINDS:
         raise ValueError(f"kind must be one of: {', '.join(KINDS)}")
     seed = int(seed) if seed is not None else random.SystemRandom().randrange(1, 10**6)
-    pool = [q for q in load_bank(home) if choices.options(q) and topic in (None, "", q["topic"])]
+    pool = [q for q in load_bank(home) if choices.options(q) and topic in (None, "") or str(topic).lower() == str(q["topic"]).lower()]
     if not pool:
         pool = [q for q in load_bank(home) if choices.options(q)]
     picked = random.Random(seed).sample(pool, min(KINDS[kind], len(pool)))

@@ -13,7 +13,7 @@ function drillStyle(){
   st.textContent = `.dr-pick{display:grid;gap:14px;margin-top:6px}.dr-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.dr-row small{min-width:64px;color:var(--faint);font:.7rem var(--font-mono)}.dr-chip{border:1px solid var(--line);background:transparent;color:var(--mute);border-radius:999px;padding:9px 16px;font-size:.86rem;cursor:pointer}.dr-chip:hover{border-color:var(--blue);color:var(--text)}.dr-chip.on{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent);color:var(--text);font-weight:700}.dr-q{display:grid;gap:10px}`;
   document.head.appendChild(st);
 }
-function pickDrill(field, v){ state.drill[field] = v; render(); }
+function pickDrill(field, v){ state.drill[field] = v; if(field === 'subject') state.drill.topic = ''; render(); }
 function renderDrill(){
   drillStyle();
   const d = state.drill, chip = (field, v) => `<button class="dr-chip ${v === d[field] ? 'on' : ''}" onclick="pickDrill('${field}','${v}')">${v}</button>`;
@@ -55,12 +55,12 @@ function renderChoice(live){
 function startNext(topic){
   const d = state.drill; d.kind = 'quiz'; d.format = 'choose'; d.cresult = null;
   d.subject = ['sql','python','neural','vision','robotics','cloud'].includes(topic) ? topic : 'mixed';
-  setTab('practice'); newChoice();
+  d.topic = String(topic || '').slice(0, 20); setTab('drill'); newChoice();
 }
 async function newChoice(){
   const d = state.drill;
   d.busy = true; d.cresult = null; d.picks = {}; render();
-  const res = await apiPost('/api/choice/new', {kind: d.kind, topic: ['sql', 'python'].includes(d.subject) ? d.subject : ''});
+  const res = await apiPost('/api/choice/new', {kind: d.kind, topic: d.topic || (['sql', 'python'].includes(d.subject) ? d.subject : '')});
   d.busy = false; d.choice = res && res.questions ? res : null; render();
 }
 async function gradeChoice(){
