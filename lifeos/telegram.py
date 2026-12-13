@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, skillproof, sqldrill, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, remindsend, skillproof, sqldrill, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -536,6 +536,7 @@ def tick(home, api, chat_id, now):
         _once(home, events, now, "top3", _top3_text, api)
     elif now.hour == EVENING_HOUR:
         _once(home, events, now, "evening", _evening_text, api)
+    _send_reminders(home, api, events, now)
     if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now):
         hour_key = f"{iso}T{now.hour:02d}"
         if not any(e["t"] in ("asked", "round") and e["at"].startswith(hour_key) for e in events):
@@ -548,6 +549,17 @@ def tick(home, api, chat_id, now):
                 _ask_drill(home, api, kind, now, tgstyle.challenge_title(now.hour == FIRST_HOUR))
             else:
                 _start_round(home, api, now, "🚀 New hour, new round: 5 questions. Tap your answers.")
+
+
+def _send_reminders(home, api, events, now):
+    """The owner's own reminders, to the owner's chat only; see remindsend for the limits."""
+    done = {e["key"] for e in events if e["t"] in ("remindsent", "reminddry")}
+    today = [e for e in events if e["t"] == "remindsent" and e["day"] == now.date().isoformat()]
+    dry = os.environ.get("LIFEOS_REMIND_DRY") == "1"
+    for k, text in remindsend.due(home, now, done, len(today)):
+        if not dry:
+            api.send(text)
+        _add(home, {"t": "reminddry" if dry else "remindsent", "day": now.date().isoformat(), "key": k})
 
 
 def _detail_kind(home, now):
