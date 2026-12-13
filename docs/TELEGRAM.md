@@ -22,7 +22,7 @@ GitHub's own hourly schedule is unreliable (it can skip runs for hours). The sam
 4. **Four secrets.** Worker, Settings, Variables and Secrets, Add, Type: Secret, then Deploy:
    - `TELEGRAM_SECRET`: make up 30 or more random letters and digits (no spaces). Write it down; step 6 needs it.
    - `TELEGRAM_CHAT_ID`: your chat id (numbers only).
-   - `GH_REPO`: `BrailleNshuti/lifeos` (owner/name of your data repo).
+   - `GH_REPO`: `<owner>/<your-data-repo>` (owner/name of your data repo).
    - `GH_TOKEN`: the token from step 1.
 5. **Hourly timer.** Worker, Settings, Triggers, Cron Triggers, Add, enter `7 * * * *`, Add. (Times are UTC; every hour is every hour.)
 6. **Point Telegram at the Worker.** Open this once in your browser, filled in with no spaces: `https://api.telegram.org/bot<BOT_TOKEN>/setWebhook?url=<WORKER_ADDRESS>&secret_token=<TELEGRAM_SECRET>`. You should see `"ok":true`. To go back to hourly-only, open `.../deleteWebhook`.

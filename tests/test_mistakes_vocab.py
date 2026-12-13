@@ -57,7 +57,7 @@ def test_no_attempts_means_empty_quiz(home):
 
 
 def test_vocab_add_quiz_answer_cycle(home):
-    vocab.add(home, "die Wohnung", "the flat", "Meine Wohnung ist in Bonn.", today=D)
+    vocab.add(home, "die Wohnung", "the flat", "Meine Wohnung ist in Beispielstadt.", today=D)
     with pytest.raises(vocab.VocabError):
         vocab.add(home, "die Wohnung", "the flat", today=D)
     assert [w["word"] for w in vocab.due(home, today=D)] == ["die Wohnung"]

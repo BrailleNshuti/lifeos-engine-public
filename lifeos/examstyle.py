@@ -38,7 +38,7 @@ def _tasks(text):
 
 
 def _clean(body):
-    skip = re.compile(r"^(MASTERSOLUTION|Marked out of.*|DLBCSDMDS\w+.*|EXAMID.*|Select one:|\d{2}\.\d{2}\.\d{4}.*|\d+/\d+)$")
+    skip = re.compile(r"^(MASTERSOLUTION|Marked out of.*|[A-Z]{6,}\d\w*.*|EXAMID.*|Select one:|\d{2}\.\d{2}\.\d{4}.*|\d+/\d+)$")
     return [l.strip() for l in body.splitlines() if len(l.strip()) > 3 and not skip.match(l.strip())]
 
 
