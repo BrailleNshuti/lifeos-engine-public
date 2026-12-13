@@ -4,6 +4,7 @@ Supports both static single-file HTML export (`lifeos cockpit --export FILE`) an
 (`lifeos cockpit --serve [--port 8765]`) backed by store_lock and the privacy guard.
 """
 import datetime as dt
+import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import re
@@ -547,8 +548,13 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             return secrets.compare_digest(self.headers.get("X-LifeOS-Nonce") or "", write_nonce)
 
         def _send_html(self, body):
+            packed = "gzip" in (self.headers.get("Accept-Encoding") or "")
+            body = gzip.compress(body, 6) if packed else body
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            if packed:
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
