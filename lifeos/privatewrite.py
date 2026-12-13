@@ -1,5 +1,7 @@
 """What the Cockpit may write into the owner's private home, and the private data it reads back for the page."""
-from . import captures, goals, life
+import datetime as dt
+
+from . import captures, goals, hourlesson, life
 
 
 def _life_add(home, body):
@@ -10,4 +12,4 @@ WRITES = {"/api/goals/edit": goals.apply, "/api/life/add": _life_add, "/api/capt
 
 
 def private_state(home, today):
-    return {"goals": goals.load_goals(home, today), "capture": captures.load(home)}
+    return {"goals": goals.load_goals(home, today), "capture": captures.load(home), "learning": hourlesson.summary(home, today if isinstance(today, dt.date) else dt.date.today())}

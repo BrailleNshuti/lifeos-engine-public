@@ -90,6 +90,11 @@ def _append(home, new):
         writer.writerows(new)
 
 
+def log_served(home, rows):
+    """Record lessons as served (rows of date, track, lesson); the log only grows."""
+    _append(home, rows)
+
+
 def questions(home):
     """Quiz items of every lesson already served, as bot questions (qid `l:<track>-<lesson>:<n>`), with the day served."""
     out, seen = [], set()

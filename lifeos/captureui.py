@@ -18,6 +18,15 @@ function captureCard(){
   const wins = c.wins.slice(0, 3).map(x => `<li><span>${esc(x.text)}<small>${esc(x.date)}</small></span></li>`).join('');
   return `<section class="card cap-card" aria-label="Capture"><form class="add-line" onsubmit="return capSubmit(event)"><input class="input" id="cap-input" name="t" maxlength="300" placeholder="Capture a thought, or log a win" aria-label="Capture"><button class="btn" type="submit" data-kind="idea">Save idea</button><button class="btn primary" type="button" onclick="capWin()">Log a win</button></form>${inbox ? `<ul class="cap-list">${inbox}</ul>` : ''}${wins ? `<h3 class="cap-h">Recent wins</h3><ul class="cap-list wins">${wins}</ul>` : ''}</section>`;
 }
+function learningCard(){
+  const L = DATA.learning;
+  if(!L || (!L.today && !L.last)) return '';
+  const rated = (L.tracks || []).filter(t => t.answers >= 5).sort((a, b) => a.accuracy - b.accuracy);
+  const weakest = rated.length && rated[0].accuracy < 60 ? rated[0].track : '';
+  const rows = (L.tracks || []).map(t => `<li><span>${esc(t.track)}${t.track === weakest ? ' <small>Weakest</small>' : ''}</span><span class="cap-act"><b>${t.answers ? t.accuracy + '%' : 'new'}</b></span></li>`).join('');
+  const last = L.last ? `<p class="mono">Last lesson · ${esc(L.last.title)}</p>` : '';
+  return `<section class="card cap-card" aria-label="Learning"><h2 class="sub">Learning</h2><p><b>${L.today} lesson${L.today === 1 ? '' : 's'} today</b></p>${last}<ul class="cap-list">${rows}</ul></section>`;
+}
 function upcomingItems(){
   const out = [], today = isoLocal(new Date()), days = iso => Math.round((new Date(iso + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
   ((DATA.capture || {}).reminders || []).forEach((r, i) => out.push({text: r.text, days: days(r.date), date: r.date, remind: i}));

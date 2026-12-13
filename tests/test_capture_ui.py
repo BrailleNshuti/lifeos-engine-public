@@ -108,3 +108,27 @@ def test_adding_a_reminder_posts_date_and_text():
 @NODE
 def test_page_places_the_upcoming_card_on_today(tmp_path):
     assert "${upcomingCard()}" in cockpit.render_cockpit_html(tmp_path)
+
+
+def learn_data():
+    return data(learning={"today": 3, "last": {"title": "Process vs thread", "track": "class", "at": "2026-12-14T10:07"},
+                          "tracks": [{"track": "class", "accuracy": 82, "answers": 20}, {"track": "career", "accuracy": 41, "answers": 12}, {"track": "german", "accuracy": 50, "answers": 0}]})
+
+
+@NODE
+def test_learning_card_shows_today_count_last_lesson_and_flags_the_weakest_track():
+    out = run(learn_data(), "console.log(learningCard())")
+    assert "3 lessons today" in out and "Process vs thread" in out and "career" in out and "41%" in out and "Weakest" in out
+
+
+@NODE
+def test_learning_card_is_quiet_without_lessons_and_escapes_text():
+    d = learn_data()
+    d["learning"]["last"]["title"] = "<b>x</b>"
+    assert "&lt;b&gt;" in run(d, "console.log(learningCard())")
+    assert run(data(), "console.log(learningCard()==='')").strip() == "true"
+
+
+@NODE
+def test_page_places_the_learning_card_on_today(tmp_path):
+    assert "${learningCard()}" in cockpit.render_cockpit_html(tmp_path)

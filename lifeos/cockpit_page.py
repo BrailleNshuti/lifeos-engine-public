@@ -358,6 +358,7 @@ function renderToday(){
       </section>
       ${captureCard()}
       ${upcomingCard()}
+      ${learningCard()}
       ${shape.gentle ? '' : dueCard() + (botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : '')}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       <section class="card now-card"><h2 class="sub">Now</h2>

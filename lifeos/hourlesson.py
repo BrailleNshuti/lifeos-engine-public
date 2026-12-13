@@ -1,0 +1,108 @@
+"""The hourly lesson: one short thing to read each hour, and the five questions of the next hour come from it.
+
+Which track comes next depends on the time of day (class in the morning, German in the evening), on where you are
+weak (your last answers per track), and it never repeats one track three times in a row. No model is called: the
+lessons are your own files under `learning/lessons/<track>/` and their `## Quiz` lines."""
+import datetime as dt
+import json
+from pathlib import Path
+
+from . import daily, eventlog, focus, tgstyle
+
+TIME_WEIGHT = {  # (from hour, to hour) -> weight per track
+    (0, 12): {"class": 3.0, "german": 2.0, "career": 1.0},
+    (12, 18): {"class": 2.0, "career": 2.0, "german": 1.0},
+    (18, 24): {"german": 3.0, "career": 2.0, "class": 1.0},
+}
+ICON = {"class": "🎓", "career": "💼", "german": "🇩🇪"}
+WEAK_BELOW = 0.6
+
+
+def _weights(hour):
+    return next(w for (a, b), w in TIME_WEIGHT.items() if a <= hour < b)
+
+
+def _have(home):
+    return [t for t in daily.TRACKS if any((Path(home) / "learning" / "lessons" / t).glob("[0-9][0-9][0-9]-*.md"))]
+
+
+def accuracy(home):
+    """{track: (accuracy 0..1, answers)} from the answers log."""
+    by_topic = focus.accuracy_by_topic(home)
+    return {t: by_topic.get(t, (0.5, 0)) for t in daily.TRACKS}
+
+
+def choose_track(home, now, events):
+    """(track, reason): time-of-day weight times need, less for a track just served twice."""
+    tracks, acc, weights = _have(home), accuracy(home), _weights(now.hour)
+    if not tracks:
+        return None, ""
+    recent = [e.get("track") for e in events if e.get("t") == "lesson"][-2:]
+    best, why = None, ""
+    for t in tracks:
+        a, n = acc[t]
+        need = 0.5 + (1 - a)
+        weak = n >= 5 and a < WEAK_BELOW
+        score = weights[t] * need * (2.5 if weak else 1) * (0.4 if recent.count(t) == 2 else 1)
+        if best is None or score > best[0]:
+            reason = f"weak spot, {t} is {round(a * 100)}% right" if weak else "right for this time of day"
+            best, why = (score, t), reason
+    return best[1], why
+
+
+def next_lesson(home, track):
+    seen = [r["lesson"] for r in daily.load(home) if r["track"] == track]
+    return daily.pick(home, track, seen)
+
+
+def card(home, track, key, why, now):
+    stem = key.split("-", 1)[1] if key.startswith(track + "-") else key
+    lesson = daily.parse((Path(home) / "learning" / "lessons" / track / f"{stem}.md").read_text(encoding="utf-8"))
+    rule = "━━━━━━━━━━━━━━"
+    lines = [f"{ICON.get(track, '📖')} Lesson · {track} · {now:%H:%M}", rule, lesson["title"], "", lesson["body"], rule,
+             f"🧠 {tgstyle.ROUND_SIZE} questions on this come next hour. Read it once, slowly."]
+    if why:
+        lines.append(f"Why this one: {why}")
+    return "\n".join(lines)
+
+
+def serve(home, now, events):
+    """Pick and log the next lesson. Returns (message, event) or None when there are no lesson files."""
+    track, why = choose_track(home, now, events)
+    path = next_lesson(home, track) if track else None
+    if not path:
+        return None
+    daily.log_served(home, [{"date": now.date().isoformat(), "track": track, "lesson": path.stem}])
+    title = daily.parse(path.read_text(encoding="utf-8"))["title"]
+    key = f"{track}-{path.stem}"
+    return card(home, track, key, why, now), {"t": "lesson", "at": now.isoformat(timespec="minutes"), "track": track, "key": key, "title": title}
+
+
+def round_question(home, events):
+    """The next question about the lesson that came before the current round, or None."""
+    idx = max((i for i, e in enumerate(events) if e["t"] == "round"), default=None)
+    if idx is None:
+        return None
+    lesson = next((e for e in reversed(events[:idx]) if e["t"] == "lesson"), None)
+    if not lesson:
+        return None
+    asked = {e["qid"] for e in events[idx:] if e["t"] == "asked"}
+    for q in daily.questions(home):
+        if q["qid"].startswith(f"l:{lesson['key']}:") and q["qid"] not in asked:
+            return {k: v for k, v in q.items() if k != "date"}
+    return None
+
+
+def summary(home, today):
+    rows = []
+    for raw in eventlog.lines(home):
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if e.get("t") == "lesson":
+            rows.append(e)
+    todays = [e for e in rows if str(e.get("at", "")).startswith(today.isoformat())]
+    acc = accuracy(home)
+    return {"today": len(todays), "last": rows[-1] if rows else None,
+            "tracks": [{"track": t, "accuracy": round(acc[t][0] * 100), "answers": acc[t][1]} for t in daily.TRACKS]}
