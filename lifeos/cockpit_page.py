@@ -100,7 +100,7 @@ const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
 let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'all', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', soloSource: '', highlightTask: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, practiceMode: '', revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+isoLocal(new Date())) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
 const savedTheme = localStorage.getItem('lifeos_theme'), systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 if(savedTheme === 'night' || (!savedTheme && systemDark.matches)) document.body.classList.add('night');
-systemDark.addEventListener('change', e => { if(!localStorage.getItem('lifeos_theme')) document.body.classList.toggle('night', e.matches); });
+systemDark.addEventListener('change', e => { if(!localStorage.getItem('lifeos_theme')){ document.body.classList.toggle('night', e.matches); syncThemeButton(); } });
 
 function esc(value){
   return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -864,6 +864,7 @@ async function submitNewTask(){
 function render(){
   const el = document.getElementById('view');
   document.querySelectorAll('.nav').forEach(b => { const on = b.dataset.group ? b.dataset.group === groupOf(state.tab) : b.dataset.tab === state.tab; b.classList.toggle('on', on); if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if(!['today','life','projects','tasks','study','recall','practice','drill','goals','applications','radar','mock','exam','mastery','career','build','system','agents','reflection','loops','communications','reply','learning'].includes(state.tab)) state.tab = 'today';
   if(state.tab === 'today') el.innerHTML = renderToday();
   else if(state.tab === 'life') el.innerHTML = renderLife();
   else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();

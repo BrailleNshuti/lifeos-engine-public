@@ -57,9 +57,9 @@ function renderGoals(){ return '<header class="page-heading"><h1>Goals</h1></hea
 async function goalSend(payload){
   const r = await apiPost('/api/goals/edit', payload);
   if(r){ toast('Saved'); refreshState(); }
-  return false;
+  return !!r;
 }
-function goalCheck(goal, milestone, done){ goalSend({action: 'check', goal, milestone, done}); }
+function goalCheck(goal, milestone, done){ goalSend({action: 'check', goal, milestone, done}).then(ok => { if(!ok) render(); }); }
 function goalKeep(goal){ goalSend({action: 'keep', goal}); }
 function goalMilestone(ev, goal){
   ev.preventDefault();

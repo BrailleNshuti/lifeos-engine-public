@@ -6,7 +6,10 @@ Files in `<home>/life/` (all optional, all Markdown bullet lists you edit by han
   meals.md      - Sunday prep: rice, chicken, lentils
   groceries.md  - [ ] Eggs   (a checked item is [x])
   classes.md    - 2026-12-04 Fri: 13:15-18:15 Neural Nets (class days, from your calendar)"""
+import re
 from pathlib import Path
+
+from .store import atomic_write_bytes
 
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MAX_ITEMS = 120
@@ -65,8 +68,10 @@ def add_line(home, kind, text):
     text = " ".join(str(text).split())
     if not text or len(text) > 200:
         raise ValueError("Write one short line (up to 200 characters).")
+    if kind == "week" and not re.match(r"^\d\d:\d\d\s+\S", text):
+        raise ValueError("Start with a time, for example 07:30 Gym.")
     path = Path(home) / "life" / f"{kind}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     old = path.read_text(encoding="utf-8") if path.exists() else ""
-    path.write_text(old + ("" if not old or old.endswith("\n") else "\n") + _KINDS[kind].format(text) + "\n", encoding="utf-8")
+    atomic_write_bytes(path, (old + ("" if not old or old.endswith("\n") else "\n") + _KINDS[kind].format(text) + "\n").encode("utf-8"))
     return _KINDS[kind].format(text)

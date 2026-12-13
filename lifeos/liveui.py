@@ -8,6 +8,11 @@ It never throws away what you are writing:
 If the server stops answering, the badge says so and keeps trying."""
 
 LIVE_JS = r"""
+['submitPulse', 'submitNewTask', 'newDrill'].forEach(name => {
+  const fn = window[name]; if(typeof fn !== 'function') return;
+  let busy = false;
+  window[name] = async function(...args){ if(busy) return; busy = true; try{ return await fn.apply(this, args); } finally { busy = false; } };
+});
 (function liveRefresh(){
   if(typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return;
   let seenCode = null, seenData = null, bad = 0, last = Date.now();
@@ -41,6 +46,7 @@ LIVE_JS = r"""
       else note('Live · ' + new Date().toTimeString().slice(0, 5), false);
     }catch(e){ bad += 1; if(bad > 1) note('Offline · retrying', false); }
   }
+  window.liveAck = async () => { try{ const d = await (await fetch('/api/version', {cache:'no-store'})).json(); seenData = d.data; if(!d.stale && d.code === seenCode) note('Live · ' + new Date().toTimeString().slice(0, 5), false); }catch(e){} };
   tick(); setInterval(tick, 10000); document.addEventListener('visibilitychange', () => { if(!document.hidden) tick(); });
 })();
 """
