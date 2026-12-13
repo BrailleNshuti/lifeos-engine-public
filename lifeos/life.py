@@ -53,3 +53,20 @@ def load_life(home):
         if len(day) == 10 and day[4] == "-" and day[7] == "-" and ":" in what:
             classes.append({"date": day, "what": what.partition(":")[2].strip()})
     return {"gym": gym, "schedule": schedule, "meals": meals, "groceries": groceries, "classes": classes}
+
+
+_KINDS = {"week": "- {}", "groceries": "- [ ] {}", "meals": "- {}"}
+
+
+def add_line(home, kind, text):
+    """Append one entry to life/week.md, groceries.md or meals.md from the app, so nobody has to edit a file by hand."""
+    if kind not in _KINDS:
+        raise ValueError("Choose week, groceries or meals.")
+    text = " ".join(str(text).split())
+    if not text or len(text) > 200:
+        raise ValueError("Write one short line (up to 200 characters).")
+    path = Path(home) / "life" / f"{kind}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    path.write_text(old + ("" if not old or old.endswith("\n") else "\n") + _KINDS[kind].format(text) + "\n", encoding="utf-8")
+    return _KINDS[kind].format(text)

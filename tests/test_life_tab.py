@@ -73,7 +73,7 @@ def test_past_slots_are_dimmed_and_the_next_one_is_marked():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_empty_life_folder_shows_how_to_start_and_does_not_crash():
     out = run_life({"gym": {}, "schedule": [], "meals": [], "groceries": [], "classes": []})
-    assert "life/week.md" in out and "life/meals.md" in out and "life/groceries.md" in out
+    assert "No plan for today yet" in out and "No meals planned yet" in out and "Your shopping list is empty" in out
 
 
 def test_script_escapes_text():

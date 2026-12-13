@@ -44,6 +44,8 @@ TOKENS_CSS = (
 )
 
 BASE_CSS = """/* tokens: shared parts */
+.empty-state{display:grid;gap:var(--sp-3);padding:var(--sp-4);border:1px dashed var(--line-strong);border-radius:var(--r);background:var(--raised)}.empty-state p{margin:0;color:var(--muted)}
+.add-line{display:flex;gap:var(--sp-2);flex-wrap:wrap}.add-line .input{flex:1 1 200px;min-width:0}
 body{background:var(--bg)}
 .eyebrow{text-transform:none;font:600 var(--fs-2)/1.4 var(--font-sans);letter-spacing:0;color:var(--muted)}
 .card{background:var(--surface);border-radius:var(--r);padding:var(--sp-6);box-shadow:var(--shadow)}

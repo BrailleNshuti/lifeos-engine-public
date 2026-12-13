@@ -159,7 +159,7 @@ def test_the_fold_lists_repos_and_escapes_every_text():
 def test_the_fold_refuses_a_link_that_is_not_github_and_explains_an_empty_cache():
     row = {"skill": "SQL", "repos": [{"repo": "a/b", "url": "javascript:alert(1)", "fetched": "", "outline": []}]}
     html = run({"syllabus": [row]})
-    assert "javascript:" not in html and "lifeos syllabus sync" in html
+    assert "javascript:" not in html and "No outline yet" in html
 
 
 @node

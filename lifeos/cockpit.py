@@ -18,7 +18,8 @@ from . import skillproof
 from .appicon import icon_png, manifest_json
 from .dayview import day_view
 from .kaizen import system_health
-from .life import load_life
+from .laws import parse_laws as _parse_laws
+from .life import add_line, load_life
 from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
@@ -161,23 +162,6 @@ def _parse_now_sections(home):
         "top3": grab_list("## Top 3"),
         "deadlines": grab_list("## Deadlines"),
     }
-
-
-def _parse_laws(home):
-    """Numbered rules under '## The Code' in the owner's rules.md: title is the first sentence, detail the rest."""
-    try:
-        text = (Path(home) / "rules.md").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return []
-    m = re.search(r"^## The Code.*?\n(.*?)(?=^## |\Z)", text, flags=re.M | re.S)
-    laws = []
-    body = m.group(1) if m else ""
-    for num, text in re.findall(r"(?:^|\s)(\d{1,2})\.\s+(.*?)(?=\s\d{1,2}\.\s+\S|\Z)", body, flags=re.S):
-        text = " ".join(text.split())
-        split = re.match(r"(.*?[.!?:])(?=\s|$)(?:\s+(.*))?$", text, re.S)
-        title, detail = (split.group(1), split.group(2)) if split else (text, "")
-        laws.append({"n": int(num), "title": title.strip(), "detail": (detail or "").strip()})
-    return laws[:20]
 
 
 def _list_study_packs(home):
@@ -663,6 +647,9 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     else:
                         raise ValueError(f"Unknown log action '{act}'.")
                     self._send_json(200, {"ok": True, "line": line})
+                    return
+                if parsed.path == "/api/life/add":
+                    self._send_json(200, {"ok": True, "line": add_line(home, body.get("kind", ""), body.get("text", ""))})
                     return
                 if parsed.path == "/api/task":
                     path = new_task(home, body.get("sentence", ""), level=body.get("level", "L2"))

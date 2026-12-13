@@ -62,7 +62,7 @@ def test_one_radar_at_a_time_with_counts_in_the_chips(home):
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_default_radar_is_the_first_one_that_has_rows(home):
     assert "Example Corp: Werkstudent Data" in _run_radar(home)          # only jobs has a row
-    assert "lifeos radar add ideas" in _run_radar(home, state="{radarKind:'ideas'}")
+    assert "Nothing here yet." in _run_radar(home, state="{radarKind:'ideas'}")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")

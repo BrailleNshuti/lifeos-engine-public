@@ -122,7 +122,7 @@ async function apiPost(path, payload){
     if(typeof draftsSent === 'function') draftsSent(payload);
     return d;
   } catch(e) {
-    toast(location.protocol === 'file:' ? 'Static export mode (run `lifeos cockpit --serve` to write directly): ' + e.message : 'Not saved: ' + e.message);
+    toast(location.protocol === 'file:' ? 'This is a saved copy and cannot write. Open the live Cockpit to save: ' + e.message : 'Not saved: ' + e.message);
     return null;
   }
 }
@@ -343,7 +343,7 @@ function renderToday(){
   const wk = weekStrip(), slot = currentSlot(), ck = Object.assign({gym:null, energy:null}, state.ck||{});
   const dayName = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()], gymToday = (life.gym||{})[dayName];
   const todayIso = isoLocal(new Date()), classToday = (life.classes||[]).filter(c => c.date === todayIso).map(c => c.what), nextClass = (life.classes||[]).find(c => c.date > todayIso), nowHm = new Date().toTimeString().slice(0,5), plan = (life.schedule||[]).filter(x => x.time >= nowHm).slice(0,4);
-  const classHtml = classToday.length ? `<div class="slot next"><span class="t">Class</span><span>${esc(classToday.join(' · '))}</span></div>` : (nextClass ? `<p class="empty">No class today. Next: ${esc(nextClass.date)} ${esc(nextClass.what)}</p>` : ''), planHtml0 = plan.length ? plan.map((x,i) => `<div class="slot ${i===0?'next':''}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') : `<p class="empty">${(life.schedule||[]).length ? 'Nothing else planned today. Rest counts.' : 'Add your day to life/week.md, one line per time, e.g. “- 05:00 Wake, water, gym bag”.'}</p>`;
+  const classHtml = classToday.length ? `<div class="slot next"><span class="t">Class</span><span>${esc(classToday.join(' · '))}</span></div>` : (nextClass ? `<p class="empty">No class today. Next: ${esc(nextClass.date)} ${esc(nextClass.what)}</p>` : ''), planHtml0 = plan.length ? plan.map((x,i) => `<div class="slot ${i===0?'next':''}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') : `<p class="empty">${(life.schedule||[]).length ? 'Nothing else planned today. Rest counts.' : 'Nothing planned yet. Plan your day on the Life tab.'}</p>`;
   const planHtml = classHtml + planHtml0;
   const dls = (DATA.now.deadlines || []).map(x => `<li><span>${esc(x)}</span><span class="pill clay">Deadline</span></li>`).join('');
   const courses = (pf.courses || []).map(course => `<div class="course"><span class="mono">${esc(course.code)}</span><b>${esc(course.title)}</b>${course.focus ? `<span class="mono">Current focus · ${esc(course.focus)}</span>` : ''}</div>`).join('');
@@ -397,7 +397,7 @@ function renderTasks(){
   }).join('');
   return `
     <section class="hero">
-      <div class="eyebrow">Hand-off Bus · tasks/T-YYMMDD-name.md</div>
+      <div class="eyebrow">Hand-offs between models</div>
       <h1>Study & Project Plan (${filtered.length})</h1>
       <p class="mono">Filter by lane or status.</p>
       <div class="chips">
@@ -445,7 +445,7 @@ function renderStudy(){
         <button class="btn" onclick="refreshCurriculum(${esc(JSON.stringify(curriculum?.id||''))})">Generate missing questions</button>
       </aside>
       <section class="work-surface desk-paper">
-        ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><div class="note-body md">${mdSafe(selected.content || selected.excerpt)}</div>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture margin, or add Markdown under learning/sources.</p>'}
+        ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><div class="note-body md">${mdSafe(selected.content || selected.excerpt)}</div>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture box to start.</p>'}
       </section>
       <aside class="evidence-margin" aria-label="Evidence notes">
         <span class="eyebrow">Lesson evidence</span>
@@ -476,7 +476,7 @@ function renderExam(){
     return `<section class="hero"><div class="eyebrow">Interactive test · ${session.index+1} of ${session.questions.length}</div><h1>Commit before feedback.</h1><p>The answer stays sealed until submission. Each rubric-scored answer updates your gap and streak evidence.</p></section><section class="desk-paper" style="max-width:900px;margin:auto"><div class="bar"><b style="width:${Math.round(100*session.index/session.questions.length)}%"></b></div><div class="review-prompt" style="margin:30px 0">${esc(q.prompt)}</div><textarea id="exam-answer" class="input" rows="10" placeholder="Write the complete answer from memory..."></textarea><button class="btn primary" onclick="submitExamAnswer()">Lock answer and grade</button></section>`;
   }
   return `
-    <section class="hero"><div class="eyebrow">Exam Forge · blueprint before questions · separate sealed key</div><h1>Practise the exam you will actually face.</h1><p>Only human-verified, source-grounded questions can enter a mock. The printable paper contains no answers; its key is written separately under learning/exam-keys.</p></section>
+    <section class="hero"><div class="eyebrow">Exam Forge · blueprint before questions · separate sealed key</div><h1>Practise the exam you will actually face.</h1><p>Only human-verified, source-grounded questions can enter a mock. The printable paper contains no answers; its answer key is kept apart from the questions.</p></section>
     <div class="trust-pipeline"><div class="trust-step"><strong>Draft · ${s.trust_counts.draft||0}</strong>Not eligible</div><div class="trust-step"><strong>Grounded · ${s.trust_counts.grounded||0}</strong>Exact source span</div><div class="trust-step"><strong>Verified · ${s.trust_counts.verified||0}</strong>Human checked</div><div class="trust-step"><strong>Trusted · ${s.trust_counts.trusted||0}</strong>Clean practice history</div></div>
     <div class="atelier">
       <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Blueprint coverage</span>${subjects.map(subject=>`<div class="margin-note"><b>${esc(subject)}</b>${(s.sources||[]).filter(x=>x.subject===subject).length} source(s)</div>`).join('')||'<p class="mono">Capture sources first.</p>'}</aside>
@@ -676,20 +676,20 @@ function renderLoops(){
     </section>
     <div class="grid c2">
       <div class="card">
-        <span class="eyebrow">Monthly System Health (lifeos kaizen)</span>
+        <span class="eyebrow">Monthly system health</span>
         <h2 class="sub">5-Question Diagnostic (${k.from} to ${k.to})</h2>
         <ul class="list">
           <li><span><b>1. Routing waste:</b> ${k.routing_waste.total_runs} runs; ${Object.keys(k.routing_waste.non_ok_statuses||{}).length ? 'failed: ' + esc(Object.entries(k.routing_waste.non_ok_statuses).map(([s,n])=>n+' '+s).join(', ')) : 'no failed runs'}</span></li>
           <li><span><b>2. Move to Tier 0:</b> ${(k.tier0_candidates||[]).map(c=>esc(c.task+' ('+c.count+'x)')).join(', ') || 'none'}</span></li>
-          <li><span><b>3. Top leverage change:</b> ${esc(k.top_change)}</span></li>
-          <li><span><b>4. Weakest area (${esc(wk.area)}):</b> ${wk.proofs} proofs, ${wk.hours} h -> ${esc(wk.experiment)}</span></li>
-          <li><span><b>5. Active 4-week trials:</b> ${(k.pending_trials||[]).length} in system/changes.md</span></li>
+          <li><span><b>3. Top leverage change:</b> ${esc(plainCmd(k.top_change))}</span></li>
+          <li><span><b>4. Weakest area (${esc(wk.area)}):</b> ${wk.proofs} proofs, ${wk.hours} h -> ${esc(plainCmd(wk.experiment))}</span></li>
+          <li><span><b>5. Active 4-week trials:</b> ${(k.pending_trials||[]).length} in the change log</span></li>
         </ul>
       </div>
       <div class="paper">
-        <span class="eyebrow" style="color:var(--ochre)">The Code · from your rules.md</span>
+        <span class="eyebrow" style="color:var(--ochre)">Your rules</span>
         <h2>Your rules</h2>
-        ${(DATA.laws||[]).length ? `<ol style="padding-left:20px;margin:0;display:grid;gap:6px">${DATA.laws.map(l => `<li value="${l.n||0}"><b>${esc(l.title)}</b> ${esc(l.detail)}</li>`).join('')}</ol>` : '<p>No numbered rules found. Add a "## The Code" list to rules.md and they appear here.</p>'}
+        ${(DATA.laws||[]).length ? `<ol style="padding-left:20px;margin:0;display:grid;gap:6px">${DATA.laws.map(l => `<li value="${l.n||0}"><b>${esc(l.title)}</b> ${esc(l.detail)}</li>`).join('')}</ol>` : '<p>Your numbered rules appear here once you have written them down.</p>'}
       </div>
     </div>
   `;

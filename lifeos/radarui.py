@@ -24,7 +24,7 @@ function radarBody(){
   const stale = new Set((g.stale || []).map(r => r.item));
   const rows = (g.items || []).filter(r => !q || (r.item + ' ' + r.detail).toLowerCase().includes(q))
     .sort((a, b) => (stale.has(b.item) - stale.has(a.item)) || b.date.localeCompare(a.date));
-  if(!rows.length) return `<p class="empty">${(g.items || []).length ? 'No row matches that search.' : 'Nothing yet. Add one: lifeos radar add ' + esc(kind) + ' ITEM DETAIL LINK'}</p>`;
+  if(!rows.length) return `<p class="empty">${(g.items || []).length ? 'No row matches that search.' : 'Nothing here yet.'}</p>`;
   return `<div class="rd-list">${rows.map(r => `<details class="rd-row"><summary><span class="t">${esc(r.item)}</span><span class="m"><span class="rd-dot ${stale.has(r.item) ? 'stale' : ''}" title="${stale.has(r.item) ? 'stale: check it again' : 'fresh'}"></span>${esc(r.date)} ${link(r.link)}</span></summary><p>${esc(r.detail)}</p></details>`).join('')}</div>`;
 }
 function radarKind(){
