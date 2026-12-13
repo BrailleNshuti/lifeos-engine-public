@@ -19,11 +19,11 @@ DIRECTION = {"weakest_track": "ML Engineering", "tracks": [
 ]}
 
 
-def run(fn, shipped="[]"):
+def run(fn, shipped="[]", chamber=CHAMBER):
     code = ("const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\"/g,'&quot;');"
             f"const store={{lifeos_shipped_v1:{json.dumps(shipped)}}};const localStorage={{getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{{store[k]=v}}}};"
             "const state={projectTrack:'all',projectStage:'all',interviewProject:0,interviewQuestion:0,pOpen:''};function render(){}"
-            f"const DATA={{project_chamber:{json.dumps(CHAMBER)},skills:{json.dumps(SKILLS)},career_direction:{json.dumps(DIRECTION)},learning:{{mastery_pct:7}},profile:{{targets:[]}}}};"
+            f"const DATA={{project_chamber:{json.dumps(chamber)},skills:{json.dumps(SKILLS)},career_direction:{json.dumps(DIRECTION)},learning:{{mastery_pct:7}},profile:{{targets:[]}}}};"
             f"{buildui.BUILD_JS}console.log({fn}());")
     return subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
@@ -33,6 +33,13 @@ def test_projects_start_with_the_next_unshipped_project():
     assert "Start here · F01" in run("renderProjectChamber") and "0/2" in run("renderProjectChamber")
     out = run("renderProjectChamber", shipped='["F01"]')
     assert "Start here · F02" in out and "1/2" in out and "pj-row done" in out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_empty_projects_has_a_setup_action_without_empty_widgets():
+    out = run("renderProjectChamber", chamber={"projects": []})
+    assert "Plan a project" in out and "0/0" not in out
+    assert "Project catalogue" not in out and "Open Plan" in out
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")

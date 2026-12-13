@@ -157,8 +157,8 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert "LifeOS · one place" in html
     assert 'data-tab="today" data-group="today"' in html
     assert "location.hash.replace('#','') || 'today'" in html
-    assert "Daily Compass" in html
-    assert "Recommended next moves" in html
+    assert "<h1>Today</h1>" in html
+    assert "Next action" in html
     assert "Right now" in html and "Evening check-in" in html and "Your week" in html
     assert 'data-tab="life"' in html and "More tools" in html
     assert 'data-tab="learning"' in html and 'data-tab="study"' in html
@@ -168,7 +168,7 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert "explicit confirmation" in html and "lifeos_reply_draft_v1" in html
     assert "Learning Journey" in html and "Evidence streak" in html
     assert "/api/study/submit" in html and "/api/study/refresh" in html
-    assert "Capture → Learn → Recall → Exam → Reflect" in html
+    assert "How to study" in html and "Start study session" in html
     assert "fonts.googleapis.com" not in html and "fonts.gstatic.com" not in html
     assert "T-261116-demo-cli" in html
     assert "Example Cloud Practitioner (made up)" in html

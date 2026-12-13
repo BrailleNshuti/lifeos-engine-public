@@ -204,36 +204,26 @@ function renderLearning(){
   const streak = s.streak || {current:0,longest:0,active_days_7:0,nudge:'Complete one recall today.'};
   const weather = verified ? 'Verified questions available for practice' : 'No verified questions available';
   return `
-    <section class="hero">
-      <h1>Study desk</h1>
-      <p>Pick one proof, try it without help, then check what changed.</p>
-      <details class="quiet-details"><summary>How the study loop works: Capture → Learn → Recall → Exam → Reflect</summary>
-      <div class="learning-loop">
-        <div class="learning-step"><b>01 · CAPTURE</b>Keep the source and its origin</div>
-        <div class="learning-step"><b>02 · LEARN</b>Read for one clear outcome</div>
-        <div class="learning-step"><b>03 · RECALL</b>Commit before revealing</div>
-        <div class="learning-step"><b>04 · EXAM</b>Reproduce under constraints</div>
-        <div class="learning-step"><b>05 · REFLECT</b>Name the misconception</div>
-      </div></details>
-    </section>
-    <div class="atelier">
-      <aside class="syllabus" aria-label="Queue and sources">
-        <span class="eyebrow">Today’s choices</span>
-        <ul class="list">${focus}</ul>
-        <button class="book-spine" onclick="setTab('practice')"><b>Retrieve what is due</b><br><span class="mono">${s.due_count} question${s.due_count===1?'':'s'}</span></button>
-        <button class="book-spine" onclick="setTab('study')"><b>Open the library</b><br><span class="mono">${s.source_count} grounded sources</span></button>
-        <button class="book-spine" onclick="recoveryMode()"><b>Recovery mode</b><br><span class="mono">10 quiet minutes · no debt</span></button>
-      </aside>
+    <header class="page-heading"><h1>Learn</h1></header>
+    <div class="atelier study-first">
       <section class="work-surface desk-paper focus-card">
-        <span class="eyebrow">Focus contract · AI stays closed until the attempt ends</span>
+        <h2>Study session</h2>
         <div class="session-clock" id="session-clock">${mins}:${secs}</div>
-        <h2>What will exist when this block ends?</h2>
+        <div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" aria-pressed="${state.plannedMin===n}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div>
+        <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':'Start study session'}</button>${s.due_count ? `<button class="btn" onclick="setTab('practice')">Review ${s.due_count} due</button>` : `<button class="btn" onclick="setTab('study')">${s.source_count ? 'Browse sources' : 'Set up a source'}</button>`}</div>
+        <label for="session-topic">Study topic</label>
         <select id="session-topic" class="input">${(l.focus_tasks||[]).map(t=>`<option value="${esc(t.goal)}">${esc(clip(t.goal,70))}</option>`).join('')}<option value="Independent recall practice">Independent recall practice</option></select>
         <input id="session-proof" class="input" placeholder="One proof: query, code or explanation">
-        <div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div>
-        <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':'Begin the contract'}</button><button class="btn" onclick="finishStudySession()">Finish with proof</button><button class="btn" onclick="toggleFocus()">Quiet the room</button></div>
+        <div class="chips"><button class="btn" onclick="finishStudySession()">Log session</button><button class="btn" onclick="toggleFocus()">Focus mode</button></div>
         <div class="radar-box">${examRadar()}</div>
       </section>
+      <aside class="syllabus" aria-label="Queue and sources">
+        <span class="eyebrow">Study queue</span>
+        <ul class="list">${focus}</ul>
+        <details class="quiet-details"><summary>How to study</summary>
+          <div class="learning-loop">Pick one outcome. Try it without notes. Check your answer against the source, then retry the mistake later.</div>
+        </details>
+      </aside>
       <aside class="evidence-margin" aria-label="Evidence notes">
         <span class="eyebrow">Evidence margin</span>
         <div class="margin-note"><b>Exam weather</b>${esc(weather)}</div>
@@ -246,10 +236,9 @@ function renderLearning(){
         <p class="mono">Ctrl+K finds any page, source or task. Escape leaves focus mode.</p>
       </aside>
     </div>
-    <div class="grid c3" style="margin-top:22px">
+    <div class="grid c2" style="margin-top:22px">
       <section class="card streak-card"><span class="eyebrow">Evidence streak</span>${streak.current ? `<div class="streak-number">${streak.current}</div>` : ""}<h3>${streak.current ? "" : "No streak yet · "}${streak.active_days_7}/7 active days this week</h3><p>${esc(streak.nudge)}</p><button class="btn" onclick="setTab('practice')">Protect the chain</button></section>
       <section class="card soft"><span class="eyebrow">Quick evidence log</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.25" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What can you now reproduce without help?"><button class="btn primary" onclick="submitHours()">Place proof on the shelf</button></section>
-      <section class="card"><span class="eyebrow">A useful ending</span><ul class="list"><li><span>Retrieve before rereading</span><span class="pill mint">Memory</span></li><li><span>Check against an exact source</span><span class="pill steel">Truth</span></li><li><span>Name the error, not your mood</span><span class="pill clay">Reflect</span></li><li><span>Choose the next smallest proof</span><span class="pill copper">Return</span></li></ul></section>
     </div>
   `;
 }
@@ -301,7 +290,7 @@ function dayPanel(){
   return `<div class="dayp"><h3>${esc(d.weekday)} ${esc(d.date)}</h3>${d.gym_plan ? `<p><b>Gym plan</b> ${esc(d.gym_plan)}</p>` : ''}${li('Classes', d.classes)}${h ? `<p><b>Evening</b> sleep ${esc(h.sleep_h)} h · gym ${esc(h.gym)} · energy ${esc(h.energy)}${h.note ? ' · ' + esc(h.note) : ''}</p>` : '<p class="mono">No evening check-in for this day.</p>'}${li('Hours', d.hours.map(x => x.hours + ' h ' + x.area + (x.note ? ' (' + x.note + ')' : '')))}${li('Tasks due', d.tasks.map(x => x.id + ' ' + x.goal + ' [' + x.status + ']'))}${li('Answers', d.pulse.map(x => x.time + ' ' + x.answer))}</div>`;
 }
 function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); const pct = c.total ? Math.round(c.done * 100 / c.total) : 0; const tier = {none:'Not started. A minimum day is a check-in plus one answer.', minimum:'Minimum day done. That counts.', solid:'Solid day. Anything more is a bonus.', strong:'Strong day. Close the laptop proud.'}[c.tier || 'none']; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><div class="bar mint"><b style="width:${pct}%"></b></div><p class="q" style="margin:4px 0 0"><b>${tier}</b>${todo && c.tier !== 'strong' ? ' Next: ' + esc(todo.label) + '.' : ''}</p><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul><p class="empty">Misses never carry over. Tomorrow starts clean.</p></section>`; }
-function rescueCard(){ const due = (DATA.study_engine || {}).due_count || 0; const c = DATA.scorecard || {}; if(c.tier && c.tier !== 'none') return ''; const go = due ? "setTab('practice')" : "document.getElementById('h-sleep').focus()"; return `<section class="card rescue"><span class="eyebrow">10-minute rescue</span><h2>${due ? 'Answer the next due question without notes.' : 'Log tonight’s check-in.'}</h2><p>${due ? 'One question, then stop if you must. That already makes it a day that counts.' : 'Sleep and energy take ten seconds and keep today’s record honest.'}</p><div><button class="btn primary" onclick="${go}">Start the 10-minute rescue</button></div></section>`; }
+function rescueCard(hour = new Date().getHours()){ const due = (DATA.study_engine || {}).due_count || 0; const evening = !due && hour >= 18 && (DATA.scorecard || {}).tier === 'none'; const go = due ? "setTab('practice')" : evening ? "document.getElementById('h-sleep').focus()" : "setTab('learning')"; return `<h2>${due ? 'Answer the next due question without notes' : evening ? 'Evening check-in' : 'Start a focused study block'}</h2><div><button class="btn primary" onclick="${go}">${due ? 'Start recall' : evening ? 'Open check-in' : 'Open study desk'}</button></div>`; }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
 function setCk(key, val){ state.ck = Object.assign({gym:null, energy:null}, state.ck||{}, {[key]:val}); document.querySelectorAll('[data-ck="' + key + '"]').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
 async function submitPulse(){
@@ -350,15 +339,16 @@ function renderToday(){
   const w = DATA.week, pf = DATA.profile || {}, h = w.health || {}, life = DATA.life || {};
   const active = (DATA.tasks || []).filter(t => !['done','archived'].includes(t.status));
   const hour = new Date().getHours();
-  const greeting = hour < 5 ? 'Late night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const nearest = (DATA.exam_radar || []).filter(r => r.days_left >= 0).slice().sort((a,b) => a.days_left - b.days_left)[0];
+  const next = shape.gentle ? '' : sprintCard() || nextCard();
+  const botAlert = (DATA.bot || {}).state === 'stale';
   const recommendations = [];
   if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
   if((DATA.now.top3 || []).length) recommendations.push({title:'Move the first weekly priority', detail:DATA.now.top3[0], tab:'projects'});
   else if(active.length) recommendations.push({title:'Advance the next open outcome', detail:active[0].goal, tab:'projects'});
   if(h.sleep_avg && h.sleep_avg < 7) recommendations.push({title:'Protect tonight’s recovery', detail:`Sleep is averaging ${h.sleep_avg} h. Choose a finish time before adding more work.`, tab:'life'});
   else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg || 'not logged'}/5.`, tab:'life'});
-  if(recommendations.length < 3) recommendations.push({title:'Create one visible proof', detail:'Log the smallest result that makes today real.', tab:'today'});
-  const recs = recommendations.slice(0, shape.moves).map((r,i) => `<div class="recommendation"><span class="recommendation-mark">0${i+1}</span><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Start</button></div></div>`).join('');
+  const recs = recommendations.slice(0, shape.moves).map(r => `<div class="recommendation"><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Open ${{practice:'Recall',projects:'Plan',life:'Life'}[r.tab]}</button></div></div>`).join('');
   const wk = weekStrip(), slot = currentSlot(), ck = Object.assign({gym:null, energy:null}, state.ck||{});
   const dayName = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()], gymToday = (life.gym||{})[dayName];
   const todayIso = isoLocal(new Date()), classToday = (life.classes||[]).filter(c => c.date === todayIso).map(c => c.what), nextClass = (life.classes||[]).find(c => c.date > todayIso), nowHm = new Date().toTimeString().slice(0,5), plan = (life.schedule||[]).filter(x => x.time >= nowHm).slice(0,4);
@@ -369,17 +359,22 @@ function renderToday(){
   const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
   return `
     <div class="compass">
-      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div>${shape.gentle ? '<p class="mono">Gentle day · one move, one check-in. Tap “I’m ready” to bring the full day back.</p>' : ''}<div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div>${shape.gentle ? '' : sprintCard() + nextCard() + dueCard() + itemCard() + sureCard() + botCard()}</section>
-      ${rescueCard()}
+      <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
+      <section class="card today-primary"><span class="eyebrow">Next action</span>${next || rescueCard(hour)}
+        ${nearest ? `<p class="mono">Next assessment · ${esc(nearest.topic)} · ${nearest.days_left === 0 ? 'today' : 'in ' + nearest.days_left + (nearest.days_left === 1 ? ' day' : ' days')}</p>` : ''}
+      </section>
+      ${shape.gentle ? '' : dueCard() + (botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : '')}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       <div class="today-grid">
-        <section class="card"><span class="eyebrow">Recommended next moves</span><h2>${shape.gentle ? 'One move is enough today.' : 'Three useful moves. Not twenty obligations.'}</h2>${recs}</section>
+        <section class="card"><h2>Other priorities</h2>${recs}</section>
         <div class="grid">
           <section class="card"><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn primary" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</section>
           <section class="card"><span class="eyebrow">Today</span>${gymToday ? `<div class="gymday">${esc(gymToday)}</div>` : ''}${planHtml}</section>
         </div>
       </div>
       ${shape.score ? scoreCard() : ''}
+      ${shape.extras ? itemCard() + sureCard() : ''}
+      ${shape.extras && (pf.owner || pf.focus) ? `<details class="card quiet-details"><summary>Personal focus</summary><p>${pf.owner ? esc(pf.owner) + ' · ' : ''}${esc(pf.focus || 'No focus set.')}</p></details>` : ''}
       <section class="card"><span class="eyebrow">Evening check-in</span><h3>Ten seconds. This is the one that counts.</h3><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></section>
       ${shape.extras ? `<details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>` : ''}
     </div>
@@ -662,6 +657,7 @@ function renderAgents(){
       <div class="eyebrow">Secondary system view · Reliability supports learning</div>
       <h1>System Health, Agents & Audit Trail</h1>
     </section>
+    ${botCard()}
     <div class="grid c3">
       <div class="card stat"><span class="eyebrow">Total Logged Runs</span><div class="n">${r.total_matching}</div><div class="l">Status ok: ${(r.by_status||{}).ok || 0}</div></div>
       <div class="card stat"><span class="eyebrow">Avg Duration</span><div class="n">${r.avg_duration_s || '—'} s</div><div class="l">Across measured runs</div></div>
@@ -719,7 +715,7 @@ function toggleTimer(){
   state.timerRunning = !state.timerRunning;
   if(window._timerInt) clearInterval(window._timerInt);
   const button = document.getElementById('timer-toggle');
-  if(button) button.textContent = state.timerRunning ? 'Pause' : 'Start closed-book block';
+  if(button) button.textContent = state.timerRunning ? 'Pause' : 'Start study session';
   if(state.timerRunning){
     const endsAt = Date.now() + state.timerSec * 1000;
     window._timerInt = setInterval(()=>{
@@ -734,7 +730,7 @@ function toggleTimer(){
       } else {
         state.timerRunning = false;
         clearInterval(window._timerInt);
-        if(button) button.textContent = 'Start closed-book block';
+        if(button) button.textContent = 'Start study session';
         toast('Attempt-first block complete. Explain the answer before opening AI feedback.');
       }
     }, 1000);
