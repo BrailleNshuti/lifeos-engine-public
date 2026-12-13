@@ -111,7 +111,7 @@ def test_page_places_the_upcoming_card_on_today(tmp_path):
 
 
 def learn_data():
-    return data(learning={"today": 3, "last": {"title": "Process vs thread", "track": "class", "at": "2026-12-14T10:07"},
+    return data(hourly_learning={"today": 3, "last": {"title": "Process vs thread", "track": "class", "at": "2026-12-14T10:07"},
                           "tracks": [{"track": "class", "accuracy": 82, "answers": 20}, {"track": "career", "accuracy": 41, "answers": 12}, {"track": "german", "accuracy": 50, "answers": 0}]})
 
 
@@ -124,7 +124,7 @@ def test_learning_card_shows_today_count_last_lesson_and_flags_the_weakest_track
 @NODE
 def test_learning_card_is_quiet_without_lessons_and_escapes_text():
     d = learn_data()
-    d["learning"]["last"]["title"] = "<b>x</b>"
+    d["hourly_learning"]["last"]["title"] = "<b>x</b>"
     assert "&lt;b&gt;" in run(d, "console.log(learningCard())")
     assert run(data(), "console.log(learningCard()==='')").strip() == "true"
 

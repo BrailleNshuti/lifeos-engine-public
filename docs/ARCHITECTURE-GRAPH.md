@@ -65,6 +65,7 @@ graph BT
     history[history]
     itemstats[itemstats]
     pipeline[pipeline]
+    privatewrite[privatewrite]
     radar[radar]
     redact[redact]
     selftest[selftest]
@@ -111,7 +112,6 @@ graph BT
     export[export]
     lint[lint]
     mistakes[mistakes]
-    privatewrite[privatewrite]
     quizbank[quizbank]
     router[router]
     showcase[showcase]
@@ -284,6 +284,7 @@ graph BT
   cockpit --> goalsui
   cockpit --> guard
   cockpit --> heat
+  cockpit --> hourlesson
   cockpit --> itemstats
   cockpit --> kaizen
   cockpit --> laws
@@ -436,7 +437,6 @@ graph BT
   pipeline --> guard
   privatewrite --> captures
   privatewrite --> goals
-  privatewrite --> hourlesson
   privatewrite --> life
   prove --> canary
   prove --> numbers

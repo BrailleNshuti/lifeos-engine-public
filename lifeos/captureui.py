@@ -19,7 +19,7 @@ function captureCard(){
   return `<section class="card cap-card" aria-label="Capture"><form class="add-line" onsubmit="return capSubmit(event)"><input class="input" id="cap-input" name="t" maxlength="300" placeholder="Capture a thought, or log a win" aria-label="Capture"><button class="btn" type="submit" data-kind="idea">Save idea</button><button class="btn primary" type="button" onclick="capWin()">Log a win</button></form>${inbox ? `<ul class="cap-list">${inbox}</ul>` : ''}${wins ? `<h3 class="cap-h">Recent wins</h3><ul class="cap-list wins">${wins}</ul>` : ''}</section>`;
 }
 function learningCard(){
-  const L = DATA.learning;
+  const L = DATA.hourly_learning;
   if(!L || (!L.today && !L.last)) return '';
   const rated = (L.tracks || []).filter(t => t.answers >= 5).sort((a, b) => a.accuracy - b.accuracy);
   const weakest = rated.length && rated[0].accuracy < 60 ? rated[0].track : '';
