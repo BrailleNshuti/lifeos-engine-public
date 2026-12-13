@@ -317,7 +317,11 @@ async function submitCheckin(){
 }
 function nextCard(){
   const r = (DATA.exam_radar || [])[0]; if(!r || typeof startNext !== 'function') return '';
-  return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(r.topic).replace(/[^\w .-]/g,''))}')">Next: ${esc(r.topic)} · quick quiz</button><span class="mono">${r.days_left} days to ${esc(r.kind || 'exam')}</span></div>`;
+  return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(r.topic).replace(/[^\\w .-]/g,''))}')">Next: ${esc(r.topic)} · quick quiz</button><span class="mono">${r.days_left} days to ${esc(r.kind || 'exam')}</span></div>`;
+}
+function dueCard(){
+  const due = ((DATA.applications || {}).due || []).slice(0, 4); if(!due.length) return '';
+  return `<div class="due-card"><span class="eyebrow">Due soon</span><ul class="list">${due.map(r => `<li><b>${esc(r.item)}</b> <span class="mono">${r.days_left < 0 ? -r.days_left + ' days overdue' : r.days_left === 0 ? 'today' : 'in ' + r.days_left + ' days'} · ${esc(r.kind)} · ${esc(r.status)}</span>${r.next ? ' — ' + esc(r.next) : ''}</li>`).join('')}</ul></div>`;
 }
 function renderToday(){
   const shape = todayShape(state.checkin);
@@ -343,7 +347,7 @@ function renderToday(){
   const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
   return `
     <div class="compass">
-      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div>${shape.gentle ? '<p class="mono">Gentle day · one move, one check-in. Tap “I’m ready” to bring the full day back.</p>' : ''}<div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div>${nextCard()}</section>
+      <section class="compass-hero"><div class="eyebrow">Daily Compass · ${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>${greeting}${pf.owner ? ', ' + esc(pf.owner) : ''}.</h1><div class="lead">${esc(pf.focus || 'Write your why in one sentence: set "focus" in cockpit.json.')}</div>${shape.gentle ? '<p class="mono">Gentle day · one move, one check-in. Tap “I’m ready” to bring the full day back.</p>' : ''}<div class="today-actions"><button class="btn ${state.checkin==='100%'?'primary':''}" onclick="saveCheckin('100%')">I’m ready</button><button class="btn ${state.checkin==='low-energy'?'primary':''}" onclick="saveCheckin('low-energy')">Keep today gentle</button><button class="btn" onclick="setTab('learning')">Start a focus block</button></div>${nextCard()}${dueCard()}</section>
       ${rescueCard()}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       <div class="today-grid">

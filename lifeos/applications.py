@@ -1,0 +1,42 @@
+"""Applications and deadlines: one dated row per application, job or document in `life/applications.md`.
+
+Line format: `- 2027-01-15 | kind | item | status | next step` (kind: masters, job, document, exam).
+Open rows (status not done, rejected, offer, withdrawn) that fall due within 14 days, or are overdue, are listed first.
+A row that looks private (password, ID number, token) is dropped, never shown."""
+import datetime as dt
+import re
+from pathlib import Path
+
+from .guard import scan_text
+
+CLOSED = {"done", "rejected", "offer", "withdrawn"}
+SOON_DAYS = 14
+LINE = re.compile(r"^\s*[-*]\s*(\d{4}-\d{2}-\d{2})\s*\|([^|]*)\|([^|]*)\|([^|]*)(?:\|(.*))?$")
+
+
+def _rows(home, today):
+    path = Path(home) / "life" / "applications.md"
+    if not path.is_file():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = LINE.match(line)
+        if not m or scan_text(line, allow_mark=False):
+            continue
+        try:
+            date = dt.date.fromisoformat(m.group(1))
+        except ValueError:
+            continue
+        kind, item, status, nxt = (" ".join((g or "").split()) for g in m.groups()[1:])
+        out.append({"date": date.isoformat(), "kind": kind.lower(), "item": item, "status": status.lower() or "todo",
+                    "next": nxt, "days_left": (date - today).days})
+    return sorted(out, key=lambda r: (r["date"], r["item"]))
+
+
+def summary(home, today):
+    rows = _rows(home, today)
+    counts = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    due = [r for r in rows if r["status"] not in CLOSED and r["days_left"] <= SOON_DAYS]
+    return {"rows": rows, "counts": counts, "due": due}

@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Applications: `life/applications.md` (dated rows for master's, job and document deadlines) feeds a "Due soon" card on Today.
 - Today shows a "Next: <topic> · quick quiz" button that opens a quiz on the topic most in need in one click.
 
 - Public hygiene: removed the owner's first name from the Cockpit docstrings and tool text, a university module code, city names in tests, the private repo name in docs/TELEGRAM.md and a stray tracked scratch file; a new test fails if these appear again.
