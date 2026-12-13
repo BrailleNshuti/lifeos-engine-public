@@ -43,5 +43,10 @@ LAYOUT_CSS = """
 """
 LAYOUT_CSS += """
 #view .hz-card{margin-bottom:var(--sp-4)}
+#view .up-text,#view .up-text small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+#view .up-text small{-webkit-line-clamp:1}
+#view a.btn,#view a.chip{text-decoration:none}
+#view .gymday{color:var(--ink);font:600 var(--fs-4)/1.3 var(--font-sans)}
+#view .week-focus a.btn{text-decoration:none}
 #view .goals{align-items:stretch}
 """

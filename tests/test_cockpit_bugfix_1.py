@@ -59,7 +59,7 @@ def test_dates_in_the_page_use_the_local_day_not_utc(demo):
 
 
 def test_sidebar_follows_the_current_tab_from_the_first_paint(demo):
-    body = fn(page(demo), "render")
+    body = fn(page(demo), "renderView")
     assert "classList.toggle('on'" in body and "aria-current" in body
 
 

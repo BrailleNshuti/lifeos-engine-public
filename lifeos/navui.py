@@ -161,7 +161,8 @@ function draftsLoad(){ const s = draftStore(); if(!s) return; try{ Object.assign
 function draftSave(f){ if(!draftOk(f)) return; if(f.value) state.drafts[f.id] = f.value; else delete state.drafts[f.id]; draftPersist(); }
 function clearDraft(id){ delete state.drafts[id]; draftPersist(); }
 function draftsSent(payload){
-  const vals = Object.values(payload || {}).filter(x => typeof x === 'string');
+  const vals = [], walk = o => { if(typeof o === 'string') vals.push(o); else if(o && typeof o === 'object') Object.values(o).forEach(walk); };
+  walk(payload);
   Object.keys(state.drafts).forEach(id => { const v = state.drafts[id]; if(vals.some(x => x === v || (v.length >= 3 && x.includes(v)))) delete state.drafts[id]; });
   draftPersist();
 }

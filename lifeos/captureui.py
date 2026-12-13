@@ -72,7 +72,7 @@ function openUpcoming(){
 function upcomingRow(item){
   const action = item.task ? `<button class="chip" data-task="${esc(item.task)}" onclick="openTask(this.dataset.task)" aria-label="Open task: ${esc(item.text)}">Open</button>` :
     item.remind !== undefined ? `<button class="chip" onclick="remindDone(${item.remind})" aria-label="Complete reminder: ${esc(item.text)}">Done</button>` : '';
-  return `<li class="${item.days < 0 && !item.when ? 'late' : ''}"><span>${esc(item.text)}${item.detail || item.kind ? '<small>' + esc([item.kind, item.detail].filter(Boolean).join(' · ')) + '</small>' : ''}</span><span class="cap-act"><b>${item.when ? esc(item.when) : deadlineLabel(item.days)}</b>${action}</span></li>`;
+  return `<li class="${item.days < 0 && !item.when ? 'late' : ''}"><span class="up-text">${esc(item.text)}${item.detail || item.kind ? '<small>' + esc([item.kind, item.detail].filter(Boolean).join(' · ')) + '</small>' : ''}</span><span class="cap-act"><b>${item.when ? esc(item.when) : deadlineLabel(item.days)}</b>${action}</span></li>`;
 }
 function upcomingCard(){
   const items = upcomingItems();
@@ -109,7 +109,8 @@ function acknowledgeDraft(input, value){
 }
 async function saveDraft(input, post){
   const value = input.value, key = input.id || input;
-  if(!value.trim() || pendingDrafts.has(key)) return;
+  if(!value.trim()){ toast('Write something first.'); return; }
+  if(pendingDrafts.has(key)) return;
   pendingDrafts.add(key);
   try{
     const result = await post(value.trim());

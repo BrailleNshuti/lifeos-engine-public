@@ -32,7 +32,7 @@ What was done · evidence (links, tests, sources with dates) · open issues · n
 
 def slugify(text, max_words=4):
     words = [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in STOP_WORDS]
-    return "-".join(words[:max_words]) or "task"
+    return "-".join(w[:24] for w in words[:max_words])[:60].strip("-") or "task"
 
 
 def new_task(home, sentence, today=None, route="Claude Code -> Codex review", level="L2", due=""):

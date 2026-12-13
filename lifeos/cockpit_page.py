@@ -116,7 +116,7 @@ function toast(msg){
 async function apiPost(path, payload){
   try {
     const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-LifeOS-Nonce':WRITE_NONCE}, body:JSON.stringify(payload)});
-    const d = await r.json();
+    let d; try{ d = await r.json(); }catch(parseError){ throw new Error('The server did not answer properly (' + r.status + '). Try again.'); }
     if(!r.ok) throw new Error(d.error || 'Request failed');
     if(!['/api/capture','/api/weekly'].includes(path) && typeof draftsSent === 'function') draftsSent(payload);
     return d;
@@ -433,7 +433,7 @@ function renderTasks(){
       <h2 class="sub">New task</h2>
       <div class="grid c3">
         <input id="t-sentence" class="input" placeholder="What needs to be done?">
-        <select id="t-level" class="input"><option value="L2">L2 (branch / PR)</option><option value="L1">L1 (organize)</option><option value="L3">L3 (needs my explicit yes)</option></select>
+        <select id="t-level" class="input" aria-label="Level"><option value="L2">L2 (branch / PR)</option><option value="L1">L1 (organize)</option><option value="L3">L3 (needs my explicit yes)</option></select>
         <button class="btn primary" onclick="submitNewTask()">Add task</button>
       </div>
     </div>
@@ -509,7 +509,7 @@ function renderExam(){
     <div class="trust-pipeline"><div class="trust-step"><strong>Draft · ${s.trust_counts.draft||0}</strong>Not eligible</div><div class="trust-step"><strong>Grounded · ${s.trust_counts.grounded||0}</strong>Exact source span</div><div class="trust-step"><strong>Verified · ${s.trust_counts.verified||0}</strong>Human checked</div><div class="trust-step"><strong>Trusted · ${s.trust_counts.trusted||0}</strong>Clean practice history</div></div>
     <div class="atelier">
       <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Blueprint coverage</span>${subjects.map(subject=>`<div class="margin-note"><b>${esc(subject)}</b>${(s.sources||[]).filter(x=>x.subject===subject).length} source(s)</div>`).join('')||'<p class="mono">Capture sources first.</p>'}</aside>
-      <section class="desk-paper work-surface"><span class="eyebrow">Test now or freeze a paper</span><h2>Exam Blueprint</h2><label class="mono">Name</label><input id="exam-title" class="input" value="Practice Exam"><label class="mono">Subject or module</label><select id="exam-subject" class="input"><option value="">Mixed verified questions</option>${subjects.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select><div class="grid c2"><div><label class="mono">Questions</label><input id="exam-count" class="input" type="number" min="1" max="50" value="10"></div><div><label class="mono">Minutes</label><input id="exam-minutes" class="input" type="number" min="5" max="240" value="60"></div></div><div class="exam-seal">${verified} verified questions currently available. The engine refuses an exam larger than verified coverage.</div><div class="chips"><button class="btn primary" onclick="startQuickExam()"${verified ? '' : ' disabled'}>Start interactive test</button><button class="btn" onclick="forgeExam()">Create printable paper & key</button></div></section>
+      <section class="desk-paper work-surface"><span class="eyebrow">Test now or freeze a paper</span><h2>Exam Blueprint</h2><label class="mono">Name</label><input id="exam-title" class="input" value="Practice Exam"><label class="mono">Subject or module</label><select id="exam-subject" class="input"><option value="">Mixed verified questions</option>${subjects.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select><div class="grid c2"><div><label class="mono">Questions</label><input id="exam-count" class="input" type="number" min="1" max="50" value="10"></div><div><label class="mono">Minutes</label><input id="exam-minutes" class="input" type="number" min="5" max="240" value="60"></div></div><div class="exam-seal">${verified} verified questions currently available. The engine refuses an exam larger than verified coverage.</div><div class="chips"><button class="btn primary" onclick="startQuickExam()"${verified ? '' : ' disabled'}>Start interactive test</button><button class="btn" onclick="forgeExam()"${verified ? '' : ' disabled'}>Create printable paper & key</button></div></section>
       <aside class="evidence-margin" aria-label="Evidence notes"><span class="eyebrow">Exam weather</span><div class="margin-note"><b>${verified>=10?'Ready for a mixed mock':'Coverage still building'}</b>${verified>=10?'You have enough verified items for a ten-question paper.':'Verify grounded questions in Recall Studio first.'}</div><div class="margin-note"><b>Realism rule</b>Match the real exam format, points, allowed aids and time before treating a score as evidence.</div><button class="btn" onclick="setTab('practice')">Review question trust</button></aside>
     </div>
     <section class="card" style="margin-top:20px"><span class="eyebrow">Frozen exam papers</span><ul class="list">${exams||'<li>No frozen source-grounded exam yet.</li>'}</ul></section>`;
@@ -730,6 +730,7 @@ function saveCheckin(val){
 }
 
 function toggleTimer(){
+  if(!state.timerRunning && state.timerSec <= 0) state.timerSec = 10 * 60;
   state.timerRunning = !state.timerRunning;
   if(window._timerInt) clearInterval(window._timerInt);
   const button = document.getElementById('timer-toggle');
@@ -748,7 +749,8 @@ function toggleTimer(){
       } else {
         state.timerRunning = false;
         clearInterval(window._timerInt);
-        if(button) button.textContent = 'Start study session';
+        const endClock = document.getElementById('session-clock'); if(endClock) endClock.textContent = '00:00';
+        const endButton = document.getElementById('timer-toggle'); if(endButton) endButton.textContent = 'Start study session';
         toast('Attempt-first block complete. Explain the answer before opening AI feedback.');
       }
     }, 1000);
@@ -862,6 +864,16 @@ async function submitNewTask(){
 }
 
 function render(){
+  const FOCUSABLE = '#view button,#view input,#view select,#view textarea,#view summary';
+  const active = document.activeElement, before = active && active.matches && active.matches(FOCUSABLE) ? [...document.querySelectorAll(FOCUSABLE)] : null;
+  const index = before ? before.indexOf(active) : -1, tag = active && active.tagName, wasTab = state.tab;
+  renderView();
+  if(index >= 0 && state.tab === wasTab){
+    const after = [...document.querySelectorAll(FOCUSABLE)];
+    if(after.length === before.length && after[index] && after[index].tagName === tag && after[index] !== document.activeElement) after[index].focus({preventScroll: true});
+  }
+}
+function renderView(){
   const el = document.getElementById('view');
   document.querySelectorAll('.nav').forEach(b => { const on = b.dataset.group ? b.dataset.group === groupOf(state.tab) : b.dataset.tab === state.tab; b.classList.toggle('on', on); if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if(!['today','life','projects','tasks','study','recall','practice','drill','goals','applications','radar','mock','exam','mastery','career','build','system','agents','reflection','loops','communications','reply','learning'].includes(state.tab)) state.tab = 'today';
