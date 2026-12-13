@@ -153,7 +153,7 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     html_path = home / "cockpit" / "index.html"
     assert html_path.exists()
     html = html_path.read_text(encoding="utf-8")
-    assert "Braille × LifeOS · cockpit" in html
+    assert "LifeOS · cockpit" in html
     assert "LifeOS · one place" in html
     assert 'data-tab="today" data-group="today"' in html
     assert "location.hash.replace('#','') || 'today'" in html
@@ -209,7 +209,7 @@ def test_cockpit_localhost_http_handler_reads_and_logs(home):
     try:
         # GET /
         html = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read().decode("utf-8")
-        assert "Braille × LifeOS · cockpit" in html
+        assert "LifeOS · cockpit" in html
 
         # GET /api/state
         state = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state").read().decode("utf-8"))

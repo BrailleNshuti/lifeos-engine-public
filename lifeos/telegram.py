@@ -54,6 +54,11 @@ def _norm(text):
     return " ".join(str(text).lower().strip(" .!?").split())
 
 
+def _shown(question):
+    """The first right answer with its own capitals and units, for display."""
+    return (question.get("shown") or question["answers"])[0]
+
+
 def _ref(qid):
     """The id a button carries (Telegram allows 64 bytes): the id itself when short, otherwise a short hash."""
     qid = str(qid)
@@ -266,19 +271,19 @@ def _hint(home, api):
     question = find_question(home, pending["qid"]) if pending else None
     opts = choices.options(question) if question else []
     wrong = [l for l, o in zip(choices.LETTERS, opts) if not _is_right(question, o)]
-    api.send(f"💡 Hint: it is not {wrong[0]}." if wrong else "No hint for this one: it has no options.")
+    api.send(f"💡 Hint: it is not {wrong[0]}." if wrong else "No hint: nothing with options is open. Send next or /round.")
 
 
 def _skip(home, api, now):
     events = read_events(home)
     pending = _pending(events)
     if not pending:
-        api.send("Nothing is open. Send `next` or /round.")
+        api.send("Nothing is open. Send next or /round.")
         return
     _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
     _add(home, {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": "(skipped)", "ok": False, "skipped": True})
     q = find_question(home, pending["qid"])
-    _advance(home, api, now, "⏭ Skipped" + (f". It was: {q['answers'][0]}." if q else "."))
+    _advance(home, api, now, "⏭ Skipped" + (f". It was: {_shown(q)}." if q else "."))
 
 
 def _tap_text(data):
@@ -296,7 +301,7 @@ def _handle_reply(home, api, text, now):
     drill = _open_drill(events, pending, now)
     if drill and str(text or "").strip() == "/skip":
         _add(home, {"t": "sqlmark" if drill["t"] == "sqlask" else "writemark", "at": now.isoformat(timespec="minutes"), "skipped": True, "earned": 0, "points": 0})
-        api.send("⏭ Task skipped. Send `next` or /round.")
+        api.send("⏭ Task skipped. Send next or /round.")
         return
     if drill and str(text or "").strip() and not str(text).strip().startswith("/"):
         raw = str(text).strip()
@@ -319,10 +324,10 @@ def _handle_reply(home, api, text, now):
         return
     pick = re.fullmatch(r"/pick (?:(\S{1,80}) )?(\d)", text)
     if pick and pick.group(1) and (not pending or _ref(pending["qid"]) != pick.group(1)):
-        api.send("That question is already closed. Send `next` for a new one.")
+        api.send("That question is already closed. Send next for a new one.")
         return
     if pick and not pending:
-        api.send("That question is already closed. Send `next` for a new one.")
+        api.send("That question is already closed. Send next for a new one.")
         return
     if pick:
         question = find_question(home, pending["qid"])
@@ -332,7 +337,7 @@ def _handle_reply(home, api, text, now):
             return
         text = opts[int(pick.group(2)) - 1]
     if not pending and text.endswith("?"):
-        api.send("I am a quiz and log bot, not a chat. Send `next` for a question, /weak or /score for your results, "
+        api.send("I am a quiz and log bot, not a chat. Send next for a question, /weak or /score for your results, "
                  "/notes for what I saved today, or /help.")
         return
     if not pending:
@@ -348,7 +353,7 @@ def _handle_reply(home, api, text, now):
     if ok:
         feedback = tgstyle.right_line(n, _streak(after)) + (" " + question["why"] if question and question["why"] else "")
     else:
-        feedback = tgstyle.wrong_line(question["answers"][0], question["why"], n) if question else "❌ Not quite."
+        feedback = tgstyle.wrong_line(_shown(question), question["why"], n) if question else "❌ Not quite."
     _advance(home, api, now, feedback)
 
 
@@ -479,7 +484,7 @@ def _exams_text(home, today):
 def _score_text(home):
     answered = _answers(home)
     if not answered:
-        return "No answers yet. Send `next` to start."
+        return "No answers yet. Send next to start."
     by_topic = {}
     for e in answered:
         right, total = by_topic.get(e["topic"], (0, 0))
@@ -544,7 +549,7 @@ def reply(home, api, text, now, update_id=None):
         if pending:
             question = find_question(home, pending["qid"])
         else:
-            question = _next_question(home, events, topic)
+            question = _next_question(home, events, topic, now.date())
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
         _send_question(api, question)
     elif word in ("/sql", "/write"):
