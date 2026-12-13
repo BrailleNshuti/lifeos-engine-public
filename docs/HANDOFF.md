@@ -380,6 +380,30 @@ Run `git pull`, then `gh pr list` and `lifeos selfcheck` and `lifeos today` in t
 - Generated text with backslashes written through a shell here-document can be mangled; edit with the editor tool or build the characters with `chr(92)`.
 - A pull request whose base was merged under it needs `git merge origin/main` before its checks mean anything.
 - Seats: Codex had a usage limit on 2026-11-27 (it said to try again at 17:14), Grok returned 402 (no credits), local models are slow until the RAM arrives. `lifeos seats` and `lifeos doctor` show the state.
+## 15. Hand-off from Claude, 2026-12-13 (read this first; it is the newest)
+
+**Before anything else:** if your checkout of this repo holds unfinished work (an old branch such as `codex/cockpit-learning-update`, a modified `lifeos/cockpit_page.py`), commit it to its branch or drop it, then `git fetch` and start new work from `origin/main`. Do not pull over it. Never `git add -A` here: `reports/`, `research_notes/` and `tmp/` are not for Git.
+
+### Built and merged (engine main)
+- Evidence pipeline, generated questions (`genq`, `brain`), SQL and written drills, difficulty levels, retired error rules.
+- Full 90-point mock exam (`fullexam`): marks once per sheet (the result is stored in the key file; marking again returns it with `again: true`).
+- Cockpit tab Learn > Mock exam (`mockui`, endpoints `/api/exam/*`; marking is refused on the tailnet).
+- Telegram rounds: five multiple-choice questions an hour, a detailed first and last task, Hint and Skip, streaks. Buttons carry the question id (`pick:<qid>:<n>`); the update id is passed so a repeated delivery is handled once; one bad update is logged and cannot block the bot.
+- Review fixes (PR 225): tests in `tests/test_review_fixes.py` show each finding.
+
+### Open findings from the independent review (do these next, in order)
+1. Option positions are guessable: the second-smallest option is right far too often (`alg_bsearch`, `rob_dof`, `rob_power`); `db_key` is always "AD"; many whole-number answers have an obvious decimal near-miss. Randomise where wrong options sit and keep near-misses whole. Test: over many seeds, no position is right more than about 35 % of the time.
+2. Scheduling is shallow: `target_level` starts at 3 and skips 2; `skill_state` doubles the half-life on same-day repeats; wrong questions are re-asked straight away; a skip counts as wrong. Move to review scheduling based on time since the last review (FSRS-style), and treat a skip as neutral.
+3. Personal and university details in public code: `examstyle._clean` hard-codes a module-code prefix and exam markers; `genq.VERIFIED` cites course units; `docs/TELEGRAM.md` names the private repo; `sortcsv` and `selftest` contain location strings. Load them from private config and add these shapes to `tests/test_public_hygiene.py`.
+4. Smaller: `genq.RETIRED` is process-global; Brier calibration leaves out full exams and Telegram answers; the forecast band treats a 5-question mock like a 90-point sheet; concurrent workflow runs can lose lines in `hourly.jsonl` on the logs branch (the workflow is in the private repo).
+5. Mock exams: record `started_at` and flag overtime sheets.
+
+### Backlog after that
+Generators for torque, power, DOF and velocity (and other courses) are not yet checked against course material; do not claim them verified. Mobile-size Cockpit check. Cockpit and Telegram share question ids from `quizbank._hid`; keep it that way.
+
+### Workflow and traps (all earlier sections still apply)
+Tests first; `pytest -q` and `lifeos guard $(git ls-files)` before finishing; one branch per change; open the PR; merge only when all 14 checks are green. Module size limits (cli.py 1250 lines, others 800), `LAYER` entry for every new module, regenerate the arch graph and commands doc after import or command changes. No attribution lines in commits. No personal data in this repo, ever.
+
 ## Study workflow collaboration
 
 Keep each review tied to a branch and commit. Ask Claude to review the public diff with synthetic fixtures, reproduce actionable findings locally, and record the outcome in the pull request. Keep course notes and learner data out of review prompts. Review at implementation and before merge.
