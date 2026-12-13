@@ -52,7 +52,7 @@ TOOLS = [
      _schema({"month": STR, "draft": {"type": "boolean"}}, [])),
     ("lifeos_route", "Evaluate the 6-question routing decision (confidential-work-data check, Tier-0 check, 5-tier data policy, model pick, L0-L3 blind review, budget guard).",
      _schema({"target": STR, "tier": STR, "full": {"type": "boolean"}}, ["target"])),
-    ("lifeos_cockpit", "Export the self-contained visual Braille × LifeOS Cockpit HTML file (<home>/cockpit/index.html).",
+    ("lifeos_cockpit", "Export the self-contained visual LifeOS Cockpit HTML file (<home>/cockpit/index.html).",
      _schema({"export": STR}, [])),
     ("lifeos_exam", "Generate a 60-90 min Monthly No-AI Exam or record a graded exam score into logs/skills.md.",
      _schema({"month": STR, "module": STR, "draft": {"type": "boolean"}, "score_skill": STR, "score_pct": {"type": "integer"}}, [])),

@@ -1,4 +1,4 @@
-"""Braille × LifeOS Learning Studio: focus, recall, exams, mastery, projects, reflection, and system health.
+"""LifeOS Learning Studio: focus, recall, exams, mastery, projects, reflection, and system health.
 
 Supports both static single-file HTML export (`lifeos cockpit --export FILE`) and a live localhost web server
 (`lifeos cockpit --serve [--port 8765]`) backed by store_lock and the privacy guard.
@@ -427,7 +427,7 @@ def build_cockpit_data(home, week=None, month=None):
 
 
 def render_cockpit_html(home, week=None, month=None, write_nonce=""):
-    """Render the self-contained Braille × LifeOS cockpit HTML after scanning embedded data with the privacy guard."""
+    """Render the self-contained LifeOS cockpit HTML after scanning embedded data with the privacy guard."""
     data = build_cockpit_data(home, week=week, month=month)
     payload_json = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     findings = scan_text(payload_json, private_patterns(), allow_mark=False)
