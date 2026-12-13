@@ -39,7 +39,7 @@ LAYOUT_CSS = """
 #view .exam-seal{border:0;border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--surface));color:var(--ink);padding:var(--sp-3) var(--sp-4);border-radius:var(--r-s)}
 /* Today: one soft block instead of a hard-coded green hero */
 
-@media (max-width:759px){#view h1{font-size:var(--fs-5)}#view :is(.card,.goal){padding:var(--sp-4)}#view .energy,#view .energy-row{flex-wrap:nowrap}}
+@media (max-width:759px){#live-badge{max-width:calc(100vw - 280px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#view h1{font-size:var(--fs-5)}#view :is(.card,.goal){padding:var(--sp-4)}#view .energy,#view .energy-row{flex-wrap:nowrap}}
 """
 LAYOUT_CSS += """
 #view .hz-card{margin-bottom:var(--sp-4)}

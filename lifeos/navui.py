@@ -185,6 +185,7 @@ async function refreshState(){
     Object.keys(DATA).forEach(k => { delete DATA[k]; });
     Object.assign(DATA, next);
     render();
+    if(window.liveAck) window.liveAck();
     return true;
   }catch(e){ toast('Could not refresh. Your screen is unchanged.'); return false; }
 }

@@ -7,6 +7,8 @@ import datetime as dt
 import re
 from pathlib import Path
 
+from .store import atomic_write_bytes
+
 MAX_GOALS, MAX_MILESTONES, MAX_WHY = 12, 20, 300
 
 
@@ -93,7 +95,7 @@ def _read(home):
 
 
 def _write(home, lines):
-    _path(home).write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+    atomic_write_bytes(_path(home), ("\n".join(lines).rstrip("\n") + "\n").encode("utf-8"))
 
 
 def _index(lines):
@@ -121,6 +123,8 @@ def add_goal(home, title, why="", target="", area=""):
     if re.fullmatch(r"[a-z]{2,20}", _clean(area, 20).lower()):
         block.append(f"area: {_clean(area, 20).lower()}")
     lines = _read(home) or ["# Goals"]
+    if sum(1 for l in lines if l.startswith("## ")) >= MAX_GOALS:
+        raise ValueError(f"You can keep up to {MAX_GOALS} goals. Finish or remove one first.")
     _write(home, lines + block)
 
 
