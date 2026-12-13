@@ -41,7 +41,8 @@ def test_make_quiz_can_be_limited_to_one_topic(tmp_path, monkeypatch):
 def test_make_quiz_same_seed_same_order(tmp_path):
     a = quizbank.make_quiz(tmp_path, "test", seed=5)
     b = quizbank.make_quiz(tmp_path, "test", seed=5)
-    assert a == b and len(a["questions"]) == 8
+    strip = lambda q: [{k: v for k, v in x.items() if k != "proof"} for x in q["questions"]]  # proofs differ per serve
+    assert strip(a) == strip(b) and len(a["questions"]) == 8
 
 
 def test_grade_quiz_scores_taps_and_logs_it(tmp_path, monkeypatch):

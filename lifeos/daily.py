@@ -102,6 +102,6 @@ def questions(home):
         lesson = parse(path.read_text(encoding="utf-8"))
         for n, (question, answer, wrong) in enumerate(lesson["quiz"], 1):
             answers = [a.strip().lower() for a in answer.split(";") if a.strip()]
-            out.append({"qid": f"l:{key}:{n}", "topic": row["track"], "question": question[:200], "answers": answers, "wrong": wrong,
+            out.append({"qid": f"l:{key}:{n}", "topic": row["track"], "question": question[:200], "answers": answers, "shown": [a.strip() for a in answer.split(";") if a.strip()], "wrong": wrong,
                         "why": f"From the lesson: {lesson['title']}", "date": dt.date.fromisoformat(row["date"])})
     return out
