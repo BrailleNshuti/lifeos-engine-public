@@ -41,3 +41,11 @@ def test_topic_chips_say_which_one_is_pressed_and_headings_show_no_mouse_focus_b
     page = (LIFEOS / "cockpit_page.py").read_text(encoding="utf-8")
     assert 'class="dr-chip ${v === d[field] ? \'on\' : \'\'}" aria-pressed=' in drill
     assert "#view h1:focus:not(:focus-visible){outline:none}" in page
+
+
+def test_mobile_nav_and_radar_links_have_accessible_dimensions():
+    nav = (LIFEOS / "navui.py").read_text(encoding="utf-8")
+    radar = (LIFEOS / "radarui.py").read_text(encoding="utf-8")
+    assert "overflow-x:auto;flex-wrap:nowrap" in nav
+    assert "aria-current" in nav
+    assert ".rd-row .m a{display:inline-flex;align-items:center;min-height:44px" in radar

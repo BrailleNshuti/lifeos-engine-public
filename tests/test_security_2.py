@@ -81,7 +81,9 @@ def test_front_page_guard_hit_is_503_not_a_crash(server, monkeypatch):
     def boom(*a, **k):
         raise ValueError("Cockpit export refused by privacy guard (iban).")
     monkeypatch.setattr(cockpit, "render_cockpit_html", boom)
-    assert call(port, "/", headers=OWNER)[0] == 503
+    status, body, _ = call(port, "/", headers=OWNER)
+    assert status == 503 and b"<h1>Cockpit unavailable</h1>" in body
+    assert b"iban" not in body
 
 
 def test_python_grading_is_local_only(server):
