@@ -81,7 +81,7 @@ def test_page_places_the_strip_and_card_on_today(tmp_path):
 
 def upcoming_data():
     g = [dict(GOALS[0], milestones=[{"text": "Speak ten minutes", "done": False, "date": "2099-03-01"}, {"text": "Done thing", "done": True, "date": "2099-01-01"}])]
-    return data(goals=g, capture={"inbox": [], "wins": [], "reminders": [{"date": "2000-01-01", "text": "Old one"}, {"date": "2099-02-01", "text": "Future one"}]},
+    return data(goals=g, capture={"inbox": [], "wins": [], "reminders": [{"date": "2000-01-01", "text": "Old one", "id": "old"}, {"date": "2099-02-01", "text": "Future one", "id": "future"}]},
                 exam_radar=[{"topic": "Statistics", "days_left": 12, "kind": "exam"}, {"topic": "Past", "days_left": -3, "kind": "exam"}])
 
 
@@ -96,13 +96,35 @@ def test_overdue_reminder_is_marked_and_can_be_done_and_the_card_escapes_text():
     d = upcoming_data()
     d["capture"]["reminders"][0]["text"] = "<i>x</i>"
     out = run(d, "console.log(upcomingCard())")
-    assert "overdue" in out and "&lt;i&gt;" in out and "<i>x" not in out and "remindDone(0)" in out
+    assert "overdue" in out and "&lt;i&gt;" in out and "<i>x" not in out and 'data-id="old"' in out
 
 
 @NODE
 def test_adding_a_reminder_posts_date_and_text():
     out = run(data(), "remindSend('2026-12-18','Permit proof');setTimeout(()=>console.log(JSON.stringify(posts)),10)")
     assert json.loads(out) == [["/api/capture", {"action": "remind", "date": "2026-12-18", "text": "Permit proof"}]]
+
+
+@NODE
+def test_capture_controls_send_item_ids_and_conversion_uses_one_request():
+    d = data(capture={"inbox": [{"date": "2000-01-01", "text": "Test", "id": "idea-id"}], "wins": [],
+                      "reminders": [{"date": "2000-01-01", "text": "Reminder", "id": "reminder-id"}]})
+    out = run(d, """
+      (async () => {
+        console.log(captureCard());
+        console.log(upcomingCard());
+        await Promise.all([capTask('idea-id'), capTask('idea-id')]);
+        await capClear('idea-id');
+        await remindDone('reminder-id');
+        console.log(JSON.stringify(posts));
+      })();
+    """).splitlines()
+    assert 'data-id="idea-id"' in out[0] and 'data-id="reminder-id"' in out[1]
+    assert json.loads(out[-1]) == [
+        ["/api/capture", {"action": "convert", "id": "idea-id"}],
+        ["/api/capture", {"action": "clear", "id": "idea-id"}],
+        ["/api/capture", {"action": "remind_done", "id": "reminder-id"}],
+    ]
 
 
 @NODE
