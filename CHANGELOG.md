@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Cockpit: the mobile section navigation scrolls, radar source links have larger tap targets, and privacy-blocked pages display a readable message. HTML compression respects gzip opt-outs.
+
 ## [0.5.2] - 2026-12-13
 - Your "sure" taps are now measured (Today card: right when ticked against unticked; a wrong sure answer gets a remember-this line); bot health is pause-aware and ignores future-dated errors; an interrupted exam marking closes the sheet instead of counting twice.
 - Outside bot alarm in the Cloudflare Worker: when GitHub stops running the hourly job, the Worker (hourly cron) messages you after 3 hours without a logged question; quiet at night and while paused.

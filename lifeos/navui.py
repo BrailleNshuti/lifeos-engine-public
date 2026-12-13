@@ -21,6 +21,7 @@ NAV_CSS = """
 .subnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}.subnav .chip{min-height:44px}.subnav .chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}.subnav .chip .mono{margin-left:6px;opacity:.75}.subnav .chip.on .mono{color:inherit;opacity:.88}
 #live-badge{min-height:40px}#live-badge.hot{background:var(--blue)!important;color:#fff!important}
 body.night .subnav .chip.on,body.night .dot.done,body.night #live-badge.hot{color:#0A0C12!important}
+@media(max-width:759px){.subnav{overflow-x:auto;flex-wrap:nowrap;padding:3px 3px 8px}.subnav .chip{flex:none}}
 .phone-tools{display:none}
 .nav-ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.gnav{justify-content:flex-start!important;gap:10px}
 .hl{outline:3px solid var(--blue);outline-offset:3px;transition:outline-color .3s}
