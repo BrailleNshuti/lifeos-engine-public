@@ -20,8 +20,8 @@ def test_a_missing_file_gives_empty_groups_for_all_four_radars(tmp_path):
 
 
 def test_the_newest_row_per_item_counts_and_old_items_are_stale(tmp_path):
-    write(tmp_path, "2026-10-01,masters,Bonn,old,https://a.example\n"
-                    "2026-11-28,masters,Bonn,new,https://a.example\n"
+    write(tmp_path, "2026-10-01,masters,Beispielstadt,old,https://a.example\n"
+                    "2026-11-28,masters,Beispielstadt,new,https://a.example\n"
                     "2026-10-01,masters,Tuebingen,old,https://b.example\n")
     g = radar.summary(tmp_path, TODAY)["masters"]
     assert g["count"] == 2 and g["newest"] == "2026-11-28"
@@ -29,7 +29,7 @@ def test_the_newest_row_per_item_counts_and_old_items_are_stale(tmp_path):
 
 
 def test_add_appends_a_row_with_todays_date_and_creates_the_file(tmp_path):
-    row = radar.add(tmp_path, "jobs", "Werkstudent Data Engineer", "Python SQL dbt; Cologne", "https://j.example/1", TODAY)
+    row = radar.add(tmp_path, "jobs", "Werkstudent Data Engineer", "Python SQL dbt; Samplecity", "https://j.example/1", TODAY)
     assert row["date"] == "2026-12-01"
     assert radar.load(tmp_path)[0]["item"] == "Werkstudent Data Engineer"
     assert (tmp_path / "logs" / "radar.csv").read_text().startswith(HEADER)

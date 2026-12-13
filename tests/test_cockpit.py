@@ -1,4 +1,4 @@
-"""Tests for lifeos/cockpit.py (Braille × LifeOS visual command centre export and localhost API)."""
+"""Tests for lifeos/cockpit.py (LifeOS visual command centre export and localhost API)."""
 from http.server import HTTPServer
 import json
 import urllib.error

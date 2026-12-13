@@ -78,7 +78,7 @@ def test_staged_file_with_a_non_ascii_name_is_still_scanned(tmp_path, monkeypatc
 def test_text_file_in_a_legacy_encoding_is_still_scanned(tmp_path):
     """A bank export saved by Excel is cp1252, not UTF-8. It must be scanned, not skipped like a binary file."""
     export = tmp_path / "export.csv"
-    export.write_bytes(f"Empfänger;IBAN\nKöln GmbH;{IBAN}\n".encode("cp1252"))
+    export.write_bytes(f"Empfänger;IBAN\nMusterstadt GmbH;{IBAN}\n".encode("cp1252"))
     assert main(["guard", str(export)]) == 1
     binary = tmp_path / "scan.bin"
     binary.write_bytes(b"\x00\x01\xff\xfe" + IBAN.encode() + b"\x00")
