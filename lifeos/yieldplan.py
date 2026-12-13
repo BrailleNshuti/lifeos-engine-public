@@ -1,0 +1,49 @@
+"""Where does the next hour earn the most exam points? From the newest full mock of each dated topic: the part with the largest
+shortfall (points missing), weighted by how close the exam is, plus the concepts you missed most often on that topic.
+
+Counts only: part names, points, concept tags. A topic without a full mock with part scores is not ranked. Read only."""
+import json
+from pathlib import Path
+
+from . import focus
+
+
+def _rows(home, name):
+    path = Path(home) / "logs" / name
+    out = []
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+    return out
+
+
+def _concepts(home, topic, limit=2):
+    counts = {}
+    for r in _rows(home, "misses.jsonl"):
+        rule = str(r.get("rule", ""))
+        if r.get("topic") == topic and rule.startswith("missing:"):
+            counts[rule[8:]] = counts.get(rule[8:], 0) + 1
+    return [c for c, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]]
+
+
+def best_hour(home, today):
+    """{topic, part, gain, days_left, concepts} for the best next hour, or None."""
+    latest = {}
+    for r in _rows(home, "mocks.jsonl"):
+        if r.get("full") and r.get("parts"):
+            latest[r["topic"]] = r
+    best = None
+    for exam in focus.read_exams(home, today):
+        mock = latest.get(exam["topic"])
+        if not mock:
+            continue
+        part, (got, top) = max(mock["parts"].items(), key=lambda kv: kv[1][1] - kv[1][0])
+        gain = top - got
+        days = max((exam["date"] - today).days, 0)
+        score = gain * 30 / (30 + days)
+        if gain > 0 and (best is None or score > best[0]):
+            best = (score, {"topic": exam["topic"], "part": part, "gain": round(gain), "days_left": days, "concepts": _concepts(home, exam["topic"])})
+    return best[1] if best else None

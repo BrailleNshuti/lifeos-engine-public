@@ -316,7 +316,8 @@ async function submitCheckin(){
   if(res){ toast('Evening logged: ' + res.line); refreshState(); }
 }
 function nextCard(){
-  const r = (DATA.exam_radar || [])[0]; if(!r || typeof startNext !== 'function') return '';
+  const b = DATA.best_hour, r = (DATA.exam_radar || [])[0]; if(!r || typeof startNext !== 'function') return '';
+  if(b) return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(b.topic).replace(/[^\\w .-]/g,''))}')">Best next hour: ${esc(b.topic)} · part ${esc(b.part)}</button><span class="mono">about ${b.gain} points to win${b.concepts.length ? ' · missing: ' + esc(b.concepts.join(', ')) : ''}</span></div>`;
   return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(r.topic).replace(/[^\\w .-]/g,''))}')">Next: ${esc(r.topic)} · quick quiz</button><span class="mono">${r.days_left} days to ${esc(r.kind || 'exam')}</span></div>`;
 }
 function botCard(){

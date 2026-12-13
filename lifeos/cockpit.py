@@ -21,7 +21,7 @@ from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
 from .store import atomic_write_bytes
-from . import applications, bothealth, drill, examstyle, focus, fullexam, heat, quizbank, radar, scorecard, study, syllabus
+from . import applications, bothealth, drill, examstyle, focus, fullexam, heat, quizbank, radar, scorecard, study, syllabus, yieldplan
 from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
@@ -425,6 +425,7 @@ def build_cockpit_data(home, week=None, month=None):
         "exam_radar": exam_radar(home),
         "applications": applications.summary(home, clock.today()),
         "bot": bothealth.summary(home, dt.datetime.now()),
+        "best_hour": yieldplan.best_hour(home, clock.today()),
     }
 
 

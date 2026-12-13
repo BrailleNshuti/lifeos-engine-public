@@ -252,7 +252,8 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
         ok = _letter(given.get(i)) == k["answer"]
         cal[("sure" if sure.get(i) else "unsure") + ("_right" if ok else "_wrong")] += 1
     _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True,
-                                  "elapsed": meta.get("elapsed"), "overtime": overtime})
+                                  "elapsed": meta.get("elapsed"), "overtime": overtime,
+                                  "parts": {k: [v[0], v[1]] for k, v in parts.items()}})
     wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]
     back = to_recall(home, key, wrong) if recall else 0
     result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
