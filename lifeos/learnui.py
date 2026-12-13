@@ -64,7 +64,7 @@ function selectRecallSource(path){
 LEARN_CSS = """
 .field-desk{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-items:start;margin-block:0 16px}
 .field-work{min-width:0;display:grid;gap:14px;align-content:start;padding:clamp(18px,3vw,32px);border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:11px;background:var(--surface);overflow-wrap:anywhere}
-.field-work h2,.field-work p{margin:0}.field-work h2{line-height:1.13;font-size:clamp(1.55rem,3vw,2.1rem);letter-spacing:-.035em;text-wrap:balance;max-width:34ch}
+.field-work h2,.field-work p{margin:0}#view .field-work h2{line-height:1.13;font-size:clamp(1.55rem,3vw,2.1rem);letter-spacing:-.035em;text-wrap:balance;max-width:34ch}
 .field-work p{color:var(--muted);max-width:52ch}.field-work .field-context{font-weight:650;font-size:.81rem;color:var(--blue)}
 .field-work .btn{min-height:44px}.field-desk .week-sheet{padding:clamp(16px,2vw,24px)}
 .field-desk a.btn{text-decoration:none}

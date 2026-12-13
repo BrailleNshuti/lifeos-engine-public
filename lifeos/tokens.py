@@ -35,7 +35,7 @@ TOKENS_CSS = (
     ":root{color-scheme:light;" + _vars(LIGHT) +
     f"--font-sans:{FONT_SANS};--font-display:{FONT_SANS};--font-serif:{FONT_SERIF};--font-mono:{FONT_MONO};"
     "--fs-1:.75rem;--fs-2:.875rem;--fs-3:1rem;--fs-4:1.125rem;--fs-5:1.375rem;--fs-6:1.75rem;--fs-7:2.25rem;"
-    "--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-6:24px;--sp-8:32px;"
+    "--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;--sp-10:40px;--hair:var(--line);"
     "--r:10px;--r-s:6px;--r-lg:14px;--gutter:clamp(18px,3.2vw,48px);"
     "--shadow:0 1px 2px rgba(20,24,30,.06);--pop:0 12px 32px -12px rgba(20,24,30,.22);"
     "--ease-in:cubic-bezier(.2,0,0,1);--ease-out:cubic-bezier(.4,0,1,1)}\n"
@@ -83,6 +83,6 @@ body.night .btn.primary{color:var(--on-accent)}
 .card.quiet-details{display:block;padding:var(--sp-3) var(--sp-5)}.card.quiet-details[open]{padding:var(--sp-5)}
 .dots{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.dots .dot{width:auto;min-width:0;aspect-ratio:1}
 .now-grid>div{display:grid;gap:var(--sp-2);align-content:start}
-@media (pointer:coarse),(max-width:759px){.btn,.tap,.chip,.rail-tool{min-height:44px}.ring{display:none}.ms li{flex-direction:column;align-items:flex-start}}
+@media (pointer:coarse),(max-width:759px){.btn,.tap,.chip,.rail-tool{min-height:44px}.ring{display:none}.ms li{align-items:flex-start}}
 .rail-tool{white-space:nowrap;padding:0 var(--sp-3);min-height:36px}.chip{white-space:nowrap}
 """

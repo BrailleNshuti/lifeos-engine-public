@@ -68,7 +68,7 @@ def test_grade_scale_and_sheet_names():
 
 def test_mock_tab_is_in_the_page(home):
     html = cockpit.render_cockpit_html(home)
-    assert "renderMock" in html and "Build 90-point mock" in html and "'mock'" in html
+    assert "renderMock" in html and "Build a mock exam" in html and "'mock'" in html
 
 
 def test_mock_script_has_the_timer_and_the_three_parts():

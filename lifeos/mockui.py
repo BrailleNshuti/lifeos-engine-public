@@ -3,7 +3,7 @@
 Pick a topic, build a 90-point sheet (`/api/exam/new`), answer it against a countdown, mark it (`/api/exam/mark`). The key stays on
 the server. Typing never re-renders the page, so no answer is lost; only the clock and the answered counter update."""
 
-NAV_BUTTON = '<button class="nav" data-tab="mock"><span>Mock exam · 90 points</span><span class="mono">timed</span></button>'
+NAV_BUTTON = '<button class="nav" data-tab="mock"><span>Mock exam</span><span class="mono">timed</span></button>'
 
 MOCK_JS = r"""
 state.mock = state.mock || {history: {}, sure: {}, startedAt: 0, topics: null, topic: 'database', sheet: null, picks: {}, result: null, busy: false, endAt: 0, timer: null};
@@ -102,9 +102,9 @@ function renderMock(){
   }
   if(typeof drillStyle === 'function') drillStyle();
   const chips = (m.topics || []).map(t => `<button class="dr-chip ${t === m.topic ? 'on' : ''}" aria-pressed="${t === m.topic}" onclick='mockPick(${esc(JSON.stringify(t))})'>${esc(t)}</button>`).join('');
-  return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Sit the real shape: multiple choice, SQL, written.</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
+  return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Mock exam</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
     <section class="card"><div class="dr-row">${chips || '<span class="empty">' + (live ? 'Loading topics…' : 'Open the live Cockpit to load topics') + '</span>'}</div>
     ${mockTrend(m)}
-    <p><button class="btn primary" onclick="mockBuild()" ${live && m.topics ? '' : 'disabled'}>${m.busy ? 'Building…' : 'Build 90-point mock'}</button></p></section>`;
+    <p><button class="btn primary" onclick="mockBuild()" ${live && m.topics ? '' : 'disabled'}>${m.busy ? 'Building…' : 'Build a mock exam'}</button></p></section>`;
 }
 """

@@ -39,6 +39,7 @@ from .radarui import NAV_BUTTON as RADAR_NAV, RADAR_JS
 from .tasks import list_tasks, new_task
 from .week import week_numbers
 from .weeklyui import WEEKLY_CSS, WEEKLY_JS
+from .layoutui import LAYOUT_CSS
 from .learnui import LEARN_CSS, LEARN_JS
 from .cockpit_page import COCKPIT_HTML_TEMPLATE
 
@@ -76,13 +77,7 @@ def _load_profile(home):
             {k: str(t.get(k, ""))[:300] for k in ("title", "when", "detail")}
             for t in targets if isinstance(t, dict) and t.get("title")
         ][:12]
-    intakes = raw.get("masters_intakes")
-    if isinstance(intakes, list):
-        profile["masters_intakes"] = [
-            {key: str(row.get(key) or "").strip()[:240] for key in ("intake", "goal", "next")}
-            for row in intakes if isinstance(row, dict) and row.get("goal")
-            and re.fullmatch(r"[1-9]\d{3}-(?:0[1-9]|1[0-2])", str(row.get("intake", "")))
-        ][:6]
+    profile["masters_intakes"] = applications.intake_targets(raw.get("masters_intakes"))
     courses = raw.get("courses")
     if isinstance(courses, list):
         profile["courses"] = [
@@ -449,7 +444,7 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
             .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV + MOCK_NAV)
             .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + WEEKLY_JS + LEARN_JS)
             .replace("__LIFEOS_LIVE_JS__", LIVE_JS)
-            .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LEARN_CSS)
+            .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LAYOUT_CSS + LEARN_CSS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
             .replace("__LIFEOS_WRITE_NONCE__", write_nonce))
 

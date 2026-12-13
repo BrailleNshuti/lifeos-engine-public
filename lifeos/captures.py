@@ -3,6 +3,8 @@ import datetime as dt
 import re
 from pathlib import Path
 
+from .store import atomic_write_bytes
+
 LIMIT, MAX_LEN = 12, 300
 _FILES = {"idea": "captures.md", "win": "wins.md"}
 
@@ -21,7 +23,7 @@ def add(home, kind, text, now=None):
     line = f"- [ ] {now:%Y-%m-%d %H:%M} {text}" if kind == "idea" else f"- {now:%Y-%m-%d} {text}"
     path = Path(home) / _FILES[kind]
     old = path.read_text(encoding="utf-8") if path.exists() else ""
-    path.write_text(old + ("" if not old or old.endswith("\n") else "\n") + line + "\n", encoding="utf-8")
+    atomic_write_bytes(path, (old + ("" if not old or old.endswith("\n") else "\n") + line + "\n").encode("utf-8"))
     return line
 
 
@@ -54,7 +56,7 @@ def clear(home, index):
     if not 0 <= index < len(opened):
         raise ValueError("That item does not exist.")
     lines[opened[index]] = lines[opened[index]].replace("- [ ]", "- [x]", 1)
-    (Path(home) / "captures.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write_bytes(Path(home) / "captures.md", ("\n".join(lines) + "\n").encode("utf-8"))
 
 
 def _reminders(home):
@@ -73,7 +75,7 @@ def add_reminder(home, date, text):
         raise ValueError("Pick a date.") from e
     line, path = f"- [ ] {date} {_clean(text)}", Path(home) / "reminders.md"
     old = path.read_text(encoding="utf-8") if path.exists() else ""
-    path.write_text(old + ("" if not old or old.endswith("\n") else "\n") + line + "\n", encoding="utf-8")
+    atomic_write_bytes(path, (old + ("" if not old or old.endswith("\n") else "\n") + line + "\n").encode("utf-8"))
     return line
 
 
@@ -83,7 +85,7 @@ def remind_done(home, index):
         raise ValueError("That reminder does not exist.")
     n = items[index][1]
     lines[n] = lines[n].replace("- [ ]", "- [x]", 1)
-    (Path(home) / "reminders.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write_bytes(Path(home) / "reminders.md", ("\n".join(lines) + "\n").encode("utf-8"))
 
 
 def apply(home, body):

@@ -4,8 +4,7 @@ Today, Plan, Learn, Life, Direction, Review. The older tabs stay reachable as mo
 so nothing is lost but the rail stops showing how the engine is built. On a phone the rail becomes a bottom bar.
 The module also gives every field an accessible name and keeps unsent text when you switch tabs."""
 
-NAV_HTML = """<div class="grp">Every day</div>
-    <button class="nav on gnav" data-tab="today" data-group="today"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><span>Today</span></button>
+NAV_HTML = """    <button class="nav on gnav" data-tab="today" data-group="today"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><span>Today</span></button>
     <button class="nav gnav" data-tab="projects" data-group="plan"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.5 1.5L7 5M3.5 12l1.5 1.5L7 11M3.5 18l1.5 1.5L7 17"/></svg><span>Plan</span></button>
     <button class="nav gnav" data-tab="learning" data-group="learn"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C7 4.5 9.5 5 12 7c2.5-2 5-2.5 8-1.5v13c-3-1-5.5-.5-8 1.5-2.5-2-5-2.5-8-1.5z"/><path d="M12 7v13"/></svg><span>Learn</span></button>
     <button class="nav gnav" data-tab="life" data-group="life"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.4A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Life</span></button>
@@ -162,7 +161,8 @@ function draftsLoad(){ const s = draftStore(); if(!s) return; try{ Object.assign
 function draftSave(f){ if(!draftOk(f)) return; if(f.value) state.drafts[f.id] = f.value; else delete state.drafts[f.id]; draftPersist(); }
 function clearDraft(id){ delete state.drafts[id]; draftPersist(); }
 function draftsSent(payload){
-  const vals = Object.values(payload || {}).filter(x => typeof x === 'string');
+  const vals = [], walk = o => { if(typeof o === 'string') vals.push(o); else if(o && typeof o === 'object') Object.values(o).forEach(walk); };
+  walk(payload);
   Object.keys(state.drafts).forEach(id => { const v = state.drafts[id]; if(vals.some(x => x === v || (v.length >= 3 && x.includes(v)))) delete state.drafts[id]; });
   draftPersist();
 }
@@ -186,6 +186,7 @@ async function refreshState(){
     Object.keys(DATA).forEach(k => { delete DATA[k]; });
     Object.assign(DATA, next);
     render();
+    if(window.liveAck) window.liveAck();
     return true;
   }catch(e){ toast('Could not refresh. Your screen is unchanged.'); return false; }
 }
@@ -203,9 +204,9 @@ function setPracticeMode(m){ state.practiceMode = m === 'verify' ? 'verify' : 'r
 function verifyDesk(s, v){
   const grounded = [];
   (s.banks || []).forEach(b => (b.questions || []).forEach(q => { if(q.trust === 'grounded') grounded.push({...q, bank_path: b.path}); }));
-  if(!grounded.length) return '<section class="hero"><div class="eyebrow">Verify · check before you trust</div><h1>Nothing waits to be checked.</h1><p>Every grounded draft has been checked. Open a source and make a question bank to get more.</p>' + (v.due ? '<button class="btn primary" onclick="setPracticeMode(\'recall\')">Back to recall · ' + v.due + ' due</button>' : '') + '</section>';
+  if(!grounded.length) return '<section class="hero"><div class="eyebrow">Verify · check before you trust</div><h1>Verify</h1><p class="lead">Nothing waits to be checked.</p><p>Every grounded draft has been checked. Open a source and make a question bank to get more.</p>' + (v.due ? '<button class="btn primary" onclick="setPracticeMode(\'recall\')">Back to recall · ' + v.due + ' due</button>' : '') + '</section>';
   const list = grounded.slice(0, 20).map((x, i) => '<button class="book-spine" onclick="reviewGrounded(' + esc(JSON.stringify(x.bank_path)) + ',' + esc(JSON.stringify(x.id)) + ',' + i + ')">' + esc(x.prompt) + '</button>').join('');
-  return '<section class="hero"><div class="eyebrow">Verify · check before you trust</div><h1>Check each draft against its source.</h1><p>Only verified questions enter your recall schedule. Compare the prompt, the answer and the citation word by word.</p></section>'
+  return '<section class="hero"><div class="eyebrow">Verify · check before you trust</div><h1>Verify</h1><p class="lead">Check each draft against its source.</p><p>Only verified questions enter your recall schedule. Compare the prompt, the answer and the citation word by word.</p></section>'
     + '<div class="atelier"><aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">To check · ' + grounded.length + '</span>' + list + '</aside>'
     + '<section class="desk-paper work-surface" id="grounded-review"><h2>Pick a draft.</h2><p>Its answer and citation open here. Mark it verified only when all three agree.</p></section>'
     + '<aside class="evidence-margin" aria-label="Evidence notes"><div class="margin-note"><b>Draft</b>Unusable for scoring</div><div class="margin-note"><b>Grounded</b>Exact source span exists</div><div class="margin-note"><b>Verified</b>You checked prompt and answer</div><div class="margin-note"><b>Trusted</b>Clean practice history</div></aside></div>';

@@ -42,7 +42,7 @@ function goalCard(g, gi){
   const hrs = g.area && g.week_hours !== null ? `<p class="mono">This week: ${g.week_hours} h ${esc(g.area)}</p>` : '';
   const head = g.status === 'proposed' ? `<span class="chip-s">Suggested</span>` : (g.days_left !== null ? `<span class="chip-s">${g.days_left >= 0 ? esc(hzLabel(g.days_left)) + ' left' : 'target passed'}</span>` : '');
   return `<article class="goal${g.status === 'proposed' ? ' proposed' : ''}"><header><h3>${esc(g.title)}</h3>${head}</header>${g.why ? `<p class="why">${esc(g.why)}</p>` : ''}${g.total ? `<div class="lf-progress" role="img" aria-label="${g.done} of ${g.total} milestones done"><b style="width:${pct}%"></b></div><p class="lf-note">${g.done} of ${g.total} milestones</p>` : ''}${hrs}<ul class="ms">${ms}</ul>
-    <details class="quiet-details"><summary>Add a milestone</summary><form class="add-line" onsubmit="return goalMilestone(event,${gi})"><input class="input" name="t" maxlength="120" placeholder="Add a milestone" aria-label="Add a milestone to ${esc(g.title)}"><input class="input date" name="d" type="date" aria-label="Milestone date"><button class="btn" type="submit">Add</button></form></details>${g.status === 'proposed' ? `<button class="btn primary" onclick="goalKeep(${gi})">Keep this goal</button>` : ''}</article>`;
+    <details class="quiet-details"><summary>Add a milestone</summary><form class="add-line" onsubmit="return goalMilestone(event,${gi})"><input class="input" name="t" maxlength="120" placeholder="Add a milestone" aria-label="Add a milestone to ${esc(g.title)}"><input class="input date" name="d" type="date" aria-label="Milestone date"><button class="btn" type="submit">Add</button></form></details>${g.status === 'proposed' ? `<button class="btn" onclick="goalKeep(${gi})">Keep this goal</button>` : ''}</article>`;
 }
 function goalAddForm(){
   return `<form class="add-line goal-add" onsubmit="return goalAdd(event)"><input class="input" name="title" maxlength="80" placeholder="A goal, in a few words" aria-label="Goal"><input class="input" name="why" maxlength="300" placeholder="Why it matters to you" aria-label="Why it matters"><input class="input date" name="target" type="date" aria-label="Target date"><button class="btn primary" type="submit">Add goal</button></form>`;
@@ -51,15 +51,15 @@ function goalsHorizon(){ return horizon(DATA.goals || []); }
 function goalsWall(){
   const goals = DATA.goals || [];
   if(!goals.length) return `<section class="card">${emptyState('Your goals will live here, each with the reason you care.', goalAddForm())}</section>`;
-  return `<h2 class="sub">Your goals</h2><section class="goals" aria-label="Your goals">${goals.map(goalCard).join('')}</section><details class="quiet-details"><summary>Add a goal</summary>${goalAddForm()}</details>`;
+  return `<section class="goals" aria-label="Your goals">${goals.map(goalCard).join('')}</section><details class="quiet-details"><summary>Add a goal</summary>${goalAddForm()}</details>`;
 }
-function renderGoals(){ return goalsHorizon() + goalsWall(); }
+function renderGoals(){ return '<header class="page-heading"><h1>Goals</h1></header>' + goalsHorizon() + goalsWall(); }
 async function goalSend(payload){
   const r = await apiPost('/api/goals/edit', payload);
   if(r){ toast('Saved'); refreshState(); }
-  return false;
+  return !!r;
 }
-function goalCheck(goal, milestone, done){ goalSend({action: 'check', goal, milestone, done}); }
+function goalCheck(goal, milestone, done){ goalSend({action: 'check', goal, milestone, done}).then(ok => { if(!ok) render(); }); }
 function goalKeep(goal){ goalSend({action: 'keep', goal}); }
 function goalMilestone(ev, goal){
   ev.preventDefault();
