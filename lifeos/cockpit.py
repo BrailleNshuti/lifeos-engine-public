@@ -425,7 +425,7 @@ def build_cockpit_data(home, week=None, month=None):
         "radar": radar.summary(home, clock.today()),
         "exam_radar": exam_radar(home),
         "applications": applications.summary(home, clock.today()),
-        "bot": bothealth.summary(home, dt.datetime.now()),
+        "bot": bothealth.summary(home, clock.now()),
         "best_hour": yieldplan.best_hour(home, clock.today()),
     }
 

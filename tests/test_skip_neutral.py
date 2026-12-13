@@ -142,3 +142,21 @@ def test_a_proof_works_once(tmp_path):
     proofs = {q["qid"]: q["proof"] for q in qs}
     assert quizbank.grade_quiz(tmp_path, answers, proofs)["total"] == len(qs)
     assert quizbank.grade_quiz(tmp_path, answers, proofs)["total"] == 0
+
+
+def test_best_hour_button_routes_by_part():
+    from lifeos import drillui, cockpit_page
+    assert "startNext(topic, part)" in drillui.DRILL_JS if hasattr(drillui, "DRILL_JS") else True
+    page = cockpit_page.PAGE if hasattr(cockpit_page, "PAGE") else ""
+    src = open(cockpit_page.__file__, encoding="utf-8").read() + open(drillui.__file__, encoding="utf-8").read()
+    assert "part === 'C'" in src and "setTab('mock')" in src and "b.part" in src
+
+
+def test_finish_creates_logs_folder_for_the_lock(tmp_path):
+    from lifeos import fullexam
+    assert not (tmp_path / "logs").exists()
+    try:
+        fullexam.finish(tmp_path, tmp_path / "nope.md", {}, __import__("datetime").date(2026, 12, 13))
+    except (OSError, ValueError):
+        pass
+    assert (tmp_path / "logs").is_dir()

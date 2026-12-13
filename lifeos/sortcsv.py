@@ -18,7 +18,7 @@ RULES = [
     ("rent", r"miete|\brent\b"),
     ("groceries", r"rewe|aldi|lidl|edeka|penny|kaufland|rossmann|dm[- ]drogerie"),
     ("subscriptions", r"netflix|spotify|prime video|icloud|youtube|abo\b|subscription"),
-    ("transport", r"deutsche bahn|\bdb\b|flixbus|uber|bolt|tankstelle|aral|shell|swb|vrs|bonn.?ticket"),
+    ("transport", r"deutsche bahn|\bdb\b|flixbus|uber|bolt|tankstelle|aral|shell|swb|vrs|deutschland.?ticket|city.?ticket"),
     ("dining", r"restaurant|caf[eé]|pizza|burger|mcdonald|starbucks|lieferando|imbiss"),
     ("utilities", r"strom|stadtwerke|telekom|vodafone|internet|wasser|energie"),
     ("cash", r"geldautomat|bargeld|\batm\b"),

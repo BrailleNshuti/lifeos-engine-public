@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Best next hour opens the right practice by exam part (written parts: Mock tab, SQL part: SQL drill); bot-health wording says the log may be stale and uses the clock module; exam keys are written atomically and the lock folder is always created; location and course-unit details removed from public code.
 - Quiz proofs are single-use per serve; wrong options keep their case; a re-sent open question keeps its option order; Best next hour ignores topic case and discounts old mocks; Gentle mode hides the Due and Bot cards.
 - Cockpit: the page is gzipped for browsers that accept it; practice chips report aria-pressed; headings show no focus box after mouse tab changes.
 - Telegram: A✓ to D✓ buttons mean "I am sure" (logged as `sure`); a missed question waits for three other asks before it returns; focus accuracy keeps same-day answer order.
