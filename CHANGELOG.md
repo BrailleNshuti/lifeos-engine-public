@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 - Quiz proofs are single-use per serve; wrong options keep their case; a re-sent open question keeps its option order; Best next hour ignores topic case and discounts old mocks; Gentle mode hides the Due and Bot cards.
+- Cockpit: the page is gzipped for browsers that accept it; practice chips report aria-pressed; headings show no focus box after mouse tab changes.
 - Telegram: A✓ to D✓ buttons mean "I am sure" (logged as `sure`); a missed question waits for three other asks before it returns; focus accuracy keeps same-day answer order.
 - Best next hour: from your newest mock, the exam part with the most missing points and the concepts you miss most; shown on Today and in the morning plan. Mocks now log part scores.
 - Fix: the practice quiz only grades questions this server handed out (each carries a proof), so a logged score cannot be made up.
