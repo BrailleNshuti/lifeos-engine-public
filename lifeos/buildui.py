@@ -118,6 +118,7 @@ function renderCareer(){
   return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>${started} of ${total} skills started</h1>
       <p>Each bar has five steps: 0 fresh, 3 timed without AI, 4 shipped. Mastery ${esc(pct)}%. Pick the skill whose next proof takes under an hour.</p></section>
     ${sylReader()}
+    ${(DATA.skill_proof || []).length ? projectFold('Measured practice evidence', '<ul>' + DATA.skill_proof.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>') : ''}
     ${trackCards ? `<section class="card"><div class="eyebrow">Role evidence coverage · not an employability score</div><h2>Weakest track: ${esc(direction.weakest_track)}</h2><div class="km-tracks">${trackCards}</div></section>` : ''}
     <section class="card">${rows || '<div class="empty">No skills listed yet.</div>'}</section>
     ${projectFold('Exam and certification targets', `<ul class="list">${targets || '<li><span class="mono">No targets yet. Add them under "targets" in cockpit.json.</span></li>'}</ul>`)}`;
