@@ -517,14 +517,6 @@ LEVEL = {"rob_power": 1, "rob_dof": 1, "db_count": 1, "alg_loops": 1, "nn_neuron
          "rob_inverse": 3, "rob_branch": 3, "db_key": 3, "alg_bst": 3, "alg_heap": 3, "cv_field": 3, "cv_patch": 3, "se_finally": 3}  # steps and traps; the rest are 2
 
 
-# Rules a generator follows, checked against the learner's own course material (kept in their private vault, never here); the
-# rest are standard textbook rules not yet confirmed against the course's own convention.
-VERIFIED = {"rob_forward": "relative q2, heading q1+q2, lengths to three decimals",
-            "rob_inverse": "c2 = (x^2 + y^2 - L1^2 - L2^2)/(2 L1 L2), q2 = +/- arccos, angles to one decimal",
-            "rob_branch": "two branches, joint limits, accept the branch inside the limits",
-            "rob_tool": "tool offset l(cos phi, sin phi) added to the hand"}
-
-
 def level(name):
     return LEVEL.get(name, 2)
 

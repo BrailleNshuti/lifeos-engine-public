@@ -42,6 +42,14 @@ def test_same_text_is_asked_once(src, tmp_path):
     assert len(calls) == 1 and info["by_model"] == 2
 
 
+def test_generic_transport_descriptions_classify_without_model(src, tmp_path):
+    src.write_text("Date;Description\n2030-01-01;Rail ticket\n2030-01-02;Bus fare\n", encoding="utf-8")
+    out = tmp_path / "classified.csv"
+    info = sortcsv.sort_csv(src, out, ask_fn=never)
+    assert info["by_rule"] == 2
+    assert all(row.endswith(";transport;") for row in out.read_text(encoding="utf-8-sig").splitlines()[1:])
+
+
 def test_answers_outside_the_list_become_other_and_flagged(src, tmp_path):
     out = tmp_path / "o.csv"
     info = sortcsv.sort_csv(src, out, ask_fn=lambda p: "rm -rf everything")

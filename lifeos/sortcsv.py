@@ -18,7 +18,8 @@ RULES = [
     ("rent", r"miete|\brent\b"),
     ("groceries", r"rewe|aldi|lidl|edeka|penny|kaufland|rossmann|dm[- ]drogerie"),
     ("subscriptions", r"netflix|spotify|prime video|icloud|youtube|abo\b|subscription"),
-    ("transport", r"deutsche bahn|\bdb\b|flixbus|uber|bolt|tankstelle|aral|shell|deutschland.?ticket|city.?ticket"),
+    # Category hints only. Output-path checks and the loopback model restriction are independent.
+    ("transport", r"\b(?:rail|train|bus|tram|metro|transit|taxi|rideshare|fuel|parking|tankstelle|fahrkarte)\b"),
     ("dining", r"restaurant|caf[eé]|pizza|burger|mcdonald|starbucks|lieferando|imbiss"),
     ("utilities", r"strom|stadtwerke|telekom|vodafone|internet|wasser|energie"),
     ("cash", r"geldautomat|bargeld|\batm\b"),
