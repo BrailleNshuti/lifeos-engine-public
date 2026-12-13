@@ -52,6 +52,11 @@ function renderChoice(live){
   return `<p class="mono">${c.questions.length} questions · tap one option each</p>` + c.questions.map((q, i) => `<div class="card dr-q"><span class="pill steel">${esc(q.id)} · ${esc(q.topic)}</span><p>${esc(q.prompt)}</p><div class="dr-row" role="radiogroup" aria-label="${esc(q.id)}">${q.options.map((o, j) => `<button class="dr-chip ${d.picks[q.qid] === o ? 'on' : ''}" role="radio" aria-checked="${d.picks[q.qid] === o}" onclick="pickChoice(${i},${j})">${'ABCD'[j]}) ${esc(o)}</button>`).join('')}</div></div>`).join('') +
     `<button class="btn primary" onclick="gradeChoice()">${d.busy ? 'Grading…' : 'Hand in'}</button>`;
 }
+function startNext(topic){
+  const d = state.drill; d.kind = 'quiz'; d.format = 'choose'; d.cresult = null;
+  d.subject = ['sql','python','neural','vision','robotics','cloud'].includes(topic) ? topic : 'mixed';
+  setTab('practice'); newChoice();
+}
 async function newChoice(){
   const d = state.drill;
   d.busy = true; d.cresult = null; d.picks = {}; render();
