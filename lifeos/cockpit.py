@@ -425,6 +425,7 @@ def build_cockpit_data(home, week=None, month=None):
         "radar": radar.summary(home, clock.today()),
         "exam_radar": exam_radar(home),
         "applications": applications.summary(home, clock.today()),
+        "sprint": focus.sprint(home, clock.today()),
         "item_flags": itemstats.summary(home),
         "app_plan": appplan.plan(home, clock.today())[:6],
         "bot": bothealth.summary(home, clock.now()),

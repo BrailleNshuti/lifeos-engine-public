@@ -92,10 +92,27 @@ def ranked(home, today, extra_topics=()):
     return sorted(out, key=lambda r: (-r["score"], r["topic"]))
 
 
+SPRINT_DAYS = 3
+
+
+def sprint(home, today, only=None):
+    """The exam-eve sprint: the nearest exactly dated exam within 3 days (nothing for an approximate date), as {topic, days_left, date}."""
+    for r in read_exams(home, today):
+        days = (r["date"] - today).days
+        if days > SPRINT_DAYS:
+            break
+        if not r["approx"] and (only is None or r["topic"] in only):
+            return {"topic": r["topic"], "days_left": days, "date": r["date"].isoformat()}
+    return None
+
+
 def pick_topic(home, today, extra_topics=(), seed=None, only=None):
     """One topic chosen at random in proportion to its score; None when there is no exams.md. `only` limits it to topics that have questions."""
     if not (Path(home) / "life" / "exams.md").is_file():
         return None
+    eve = sprint(home, today, only)
+    if eve:
+        return eve["topic"]  # in the last 3 days every round is about the exam that is coming
     rows = [r for r in ranked(home, today, extra_topics) if only is None or r["topic"] in only]
     if not rows:
         return None
