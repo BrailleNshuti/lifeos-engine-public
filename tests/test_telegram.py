@@ -57,8 +57,8 @@ def test_a_wrong_answer_gets_the_correction_and_comes_back(tmp_path):
     telegram.tick(tmp_path, api, 42, at(10, 30))
     q = telegram.find_question(tmp_path, qid)
     assert "Not quite" in api.sent[-1] and q["answers"][0] in api.sent[-1]
-    telegram.tick(tmp_path, api, 42, at(11))
-    telegram.tick(tmp_path, api, 42, at(12))
+    for hour in range(11, 17):  # a missed question waits for three other asks (COOLDOWN) before it returns
+        telegram.tick(tmp_path, api, 42, at(hour))
     assert qid in [e["qid"] for e in events(tmp_path) if e["t"] == "asked"][1:]
 
 

@@ -78,3 +78,19 @@ def test_only_served_questions_are_graded(tmp_path):
     assert quizbank.grade_quiz(tmp_path, answers, proofs)["total"] == len(qs)
     assert quizbank.grade_quiz(tmp_path, answers, {})["total"] == 0
     assert quizbank.grade_quiz(tmp_path, answers, {k: "0" * 20 for k in proofs})["total"] == 0
+def test_a_missed_question_waits_three_asks_before_it_returns(tmp_path, monkeypatch):
+    import datetime as dt
+    from lifeos import quizbank, telegram
+    monkeypatch.setattr(quizbank, "BANK", ())
+    (tmp_path / "life").mkdir()
+    lines = [f"- sql | Question number {i}? | answer{i} | why | w1; w2; w3" for i in range(1, 6)]
+    (tmp_path / "life" / "hourly.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    qids = [q["qid"] for q in telegram.load_bank(tmp_path)]
+    ev = [{"t": "asked", "at": "2026-12-13T09:00", "qid": qids[0], "topic": "sql"},
+          {"t": "answered", "at": "2026-12-13T09:01", "qid": qids[0], "topic": "sql", "ok": False}]
+    for n, q in enumerate(qids[1:3]):
+        ev.append({"t": "asked", "at": f"2026-12-13T09:0{n + 2}", "qid": q, "topic": "sql"})
+    nxt = telegram._next_question(tmp_path, ev, today=dt.date(2026, 12, 13))
+    assert nxt["qid"] != qids[0]
+    ev.append({"t": "asked", "at": "2026-12-13T09:10", "qid": qids[3], "topic": "sql"})
+    assert telegram._next_question(tmp_path, ev, today=dt.date(2026, 12, 13))["qid"] == qids[0]
