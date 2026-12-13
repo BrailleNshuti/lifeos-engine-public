@@ -705,7 +705,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     self._send_json(200, {"ok": ok, "note": note})
                     return
                 if parsed.path == "/api/exam/topics":
-                    self._send_json(200, {"topics": fullexam.topics(home)})
+                    self._send_json(200, {"topics": fullexam.topics(home), "history": fullexam.history(home)})
                     return
                 if parsed.path == "/api/exam/new":
                     wanted = str(body.get("topic", "")).strip().lower()
@@ -733,7 +733,8 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                         return
                     answers = body.get("answers") or {}
                     given = {int(k): str(v)[:4000] for k, v in list(answers.items())[:60]}
-                    self._send_json(200, fullexam.finish(home, fullexam.sheet_path(home, str(body.get("id", ""))), given, clock.today()))
+                    meta = {"elapsed": int(body.get("elapsed") or 0), "sure": {str(k): bool(v) for k, v in list((body.get("sure") or {}).items())[:60]}}
+                    self._send_json(200, fullexam.finish(home, fullexam.sheet_path(home, str(body.get("id", ""))), given, clock.today(), meta=meta))
                     return
                 if parsed.path == "/api/study/exam":
                     result = study.compose_exam(

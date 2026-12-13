@@ -176,6 +176,21 @@ def public(home, sheet_id, style=None):
     return {"id": sheet_id, "topic": key["topic"], "total": key["total"], "minutes": round(key["total"] * mpp), "items": items}
 
 
+def history(home):
+    """{topic: [{date, percent}]} of full mock sheets, oldest first (counts only, no questions)."""
+    path = Path(home) / "logs" / "mocks.jsonl"
+    out = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("full") and r.get("n"):
+                out.setdefault(r["topic"], []).append({"date": r["date"], "percent": int(100 * r["right"] / r["n"])})
+    return {t: sorted(v, key=lambda x: x["date"]) for t, v in out.items()}
+
+
 def _append(home, name, row):
     p = Path(home) / "logs" / name
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -203,7 +218,7 @@ def to_recall(home, key, wrong):
     return len(new)
 
 
-def finish(home, sheet, answers, today, recall=True):
+def finish(home, sheet, answers, today, recall=True, meta=None):
     """Mark a sheet once and write what the brain learns from it. `answers` is a dict {number: text} or an answer-file text.
     A sheet counts once: marking it again returns the first result and changes nothing."""
     keyp = Path(sheet).with_suffix(".key.json")
@@ -221,11 +236,21 @@ def finish(home, sheet, answers, today, recall=True):
         _append(home, "misses.jsonl", {"date": today.isoformat(), "topic": t, "cause": "concept", "rule": f"missing:{concept}"})
     got, top = sum(v[0] for v in parts.values()), sum(v[1] for v in parts.values())
     pct = 100 * got / top if top else 0
-    _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True})
+    meta = meta or {}
+    minutes = key.get("minutes") or round(key["total"])
+    overtime = bool(meta.get("elapsed")) and meta["elapsed"] > minutes * 60
+    sure = {int(k): bool(v) for k, v in (meta.get("sure") or {}).items()}
+    cal = {"sure_right": 0, "sure_wrong": 0, "unsure_right": 0, "unsure_wrong": 0}
+    for i, k in enumerate(key["mc"], 1):
+        ok = _letter(given.get(i)) == k["answer"]
+        cal[("sure" if sure.get(i) else "unsure") + ("_right" if ok else "_wrong")] += 1
+    _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True,
+                                  "elapsed": meta.get("elapsed"), "overtime": overtime})
     wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]
     back = to_recall(home, key, wrong) if recall else 0
     result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
-              "percent": int(pct), "grade": grade_for(pct), "to_recall": back}
+              "percent": int(pct), "grade": grade_for(pct), "to_recall": back,
+              "overtime": overtime, "calibration": cal}
     key["result"] = result
     keyp.write_text(json.dumps(key, ensure_ascii=False), encoding="utf-8")
     return result
