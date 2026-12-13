@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Study desk tidy-up: shorter header, long task names clipped, exam radar moved under the focus card (top 5, days as a number, rest folded), smaller clock, no big zero streak.
 
 - Cockpit: the mobile section navigation scrolls, radar source links have larger tap targets, and privacy-blocked pages display a readable message. HTML compression respects gzip opt-outs.
 
