@@ -88,7 +88,7 @@ def test_question_message_lists_options_and_sends_buttons(tmp_path, monkeypatch)
     telegram.tick(home, api, 42, at(10))
     text = api.sent[-1]
     assert "A) " in text and "D) " in text
-    assert [b[1].rsplit(":", 1)[-1] for b in api.buttons[-1][0]] == ["1", "2", "3", "4"] and all(b[1].count(":") == 2 for b in api.buttons[-1][0])
+    assert [b[1].rsplit(":", 1)[-1] for b in api.buttons[-1][0]] == ["1", "2", "3", "4"] and all(b[1].count(":") == 3 and len(b[1].encode()) <= 64 for b in api.buttons[-1][0])
     assert [b[0] for b in api.buttons[-1][0]] == ["A", "B", "C", "D"]
     assert [b[0] for b in api.buttons[-1][1]] == ["A✓", "B✓", "C✓", "D✓"] and [b[1].rsplit(":", 1)[-1] for b in api.buttons[-1][1]] == ["5", "6", "7", "8"]
     assert [b[1] for b in api.buttons[-1][2]] == ["hint", "skip"]
@@ -177,3 +177,13 @@ def test_a_sure_tap_grades_the_same_option_and_logs_sure(tmp_path, monkeypatch):
     telegram.reply(home, api, f"/pick {opts.index('having') + 5}", at(10, 20))
     last = [e for e in events(home) if e["t"] == "answered"][-1]
     assert last["answer"] == "having" and last["ok"] is False and last["sure"] is True
+
+
+def test_button_from_an_older_ask_of_the_same_question_is_refused(tmp_path, monkeypatch):
+    home, api, opts = _ask(tmp_path, monkeypatch)
+    pending = [e for e in events(home) if e["t"] == "asked"][-1]
+    old = f"pick:{telegram._askref(pending['qid'], '2020-01-01T00:00')}:1"
+    api.updates = lambda offset: [{"update_id": 9, "callback_query": {"data": old, "message": {"chat": {"id": 42}}}}]
+    telegram.tick(home, api, 42, at(10, 40))
+    assert sum(e["t"] == "answered" for e in events(home)) == 0
+    assert "already closed" in api.sent[-1]
