@@ -18,10 +18,10 @@ from . import skillproof
 from .appicon import icon_png, manifest_json
 from .dayview import day_view
 from .kaizen import system_health
-from .goals import apply as apply_goals, load_goals
-from .goalsui import GOALS_CSS, GOALS_JS
+from .captureui import CAPTURE_CSS, CAPTURE_JS; from .goalsui import GOALS_CSS, GOALS_JS  # noqa: E702
 from .laws import parse_laws as _parse_laws
-from .life import add_line, load_life
+from .life import load_life
+from .privatewrite import WRITES, private_state
 from .log import VALID_HOURS_AREAS, log_health, log_hours, log_ledger, log_proof
 from .pulse import load_pulse, log_pulse
 from .runs import summarize_runs
@@ -406,7 +406,7 @@ def build_cockpit_data(home, week=None, month=None):
         "project_chamber": _load_project_chamber(home),
         "communications": _load_communications(home),
         "life": load_life(home),
-        "goals": load_goals(home, clock.today()),
+        **private_state(home, clock.today()),
         "heat": heat.heat(home, clock.today()),
         "syllabus": syllabus.for_cockpit(home),
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
@@ -437,9 +437,9 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
             .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
             .replace("__LIFEOS_RADAR_NAV__", RADAR_NAV)
             .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV + MOCK_NAV)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + GOALS_JS + BUILD_JS + NAV_JS)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS)
             .replace("__LIFEOS_LIVE_JS__", LIVE_JS)
-            .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS)
+            .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
             .replace("__LIFEOS_WRITE_NONCE__", write_nonce))
 
@@ -651,12 +651,8 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                         raise ValueError(f"Unknown log action '{act}'.")
                     self._send_json(200, {"ok": True, "line": line})
                     return
-                if parsed.path == "/api/goals/edit":
-                    apply_goals(home, body)
-                    self._send_json(200, {"ok": True})
-                    return
-                if parsed.path == "/api/life/add":
-                    self._send_json(200, {"ok": True, "line": add_line(home, body.get("kind", ""), body.get("text", ""))})
+                if parsed.path in WRITES:
+                    self._send_json(200, {"ok": True, "result": WRITES[parsed.path](home, body)})
                     return
                 if parsed.path == "/api/task":
                     path = new_task(home, body.get("sentence", ""), level=body.get("level", "L2"))
