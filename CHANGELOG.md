@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Study desk tidy-up: shorter header, long task names clipped, exam radar moved under the focus card (top 5, days as a number, rest folded), smaller clock, no big zero streak.
 
 ## [0.5.2] - 2026-12-13
 - Your "sure" taps are now measured (Today card: right when ticked against unticked; a wrong sure answer gets a remember-this line); bot health is pause-aware and ignores future-dated errors; an interrupted exam marking closes the sheet instead of counting twice.

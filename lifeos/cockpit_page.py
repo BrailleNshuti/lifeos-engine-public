@@ -60,6 +60,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
 .compass{display:grid;gap:18px}.compass-hero{position:relative;overflow:hidden;padding:clamp(26px,4vw,54px);border-radius:var(--r-lg);background:linear-gradient(145deg,#171E31,#202B49 62%,#443C84);color:#fff;box-shadow:0 24px 60px rgba(20,28,52,.22)}.compass-hero::after{content:'';position:absolute;width:340px;height:340px;border-radius:50%;right:-150px;top:-180px;border:70px solid rgba(255,255,255,.05)}.compass-hero .eyebrow,.compass-hero .mono{color:#C9C6FF}.compass-hero h1{max-width:16ch;margin:10px 0 14px}.compass-hero p{max-width:62ch;color:#D8DEEB}.compass-focus{font:650 clamp(1.05rem,2vw,1.35rem)/1.45 var(--font-display);padding-left:14px;border-left:3px solid #FFB067}.compass-grid{display:grid;gap:16px}.recommendation{display:grid;grid-template-columns:36px 1fr;gap:12px;padding:15px 0;border-top:1px solid var(--line)}.recommendation:first-of-type{border-top:0}.recommendation-mark{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--blue);font:700 .72rem var(--font-mono)}.recommendation p{margin:3px 0 0;color:var(--muted);font-size:.82rem}.course-grid{display:grid;gap:10px}.course{padding:16px;border-radius:12px;background:var(--paper-2);border-left:4px solid var(--blue)}.course b{display:block;margin:4px 0}.pulse{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}.pulse div{background:var(--paper);padding:15px}.pulse strong{display:block;font:650 1.7rem/1 var(--font-display);margin-top:5px}.quiet-details{margin-top:2px}.quiet-details summary{cursor:pointer;color:var(--muted);font-size:.82rem}.today-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}@media (min-width:1000px){.compass-grid{grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr)}}@media (max-width:700px){.pulse{grid-template-columns:repeat(2,1fr)}.compass-hero{border-radius:18px}.today-actions .btn{flex:1 1 100%}}
 .focus-mode .rail{display:none}.focus-mode .shell{display:block}.focus-mode .main{max-width:1100px;margin:auto}.focus-mode .evidence-margin,.focus-mode .syllabus{display:none}.focus-mode .atelier{display:block}.theme-toggle{margin-left:auto}
 .toast{position:fixed;right:22px;bottom:22px;background:var(--rail);color:var(--rail-text);border-left:4px solid var(--ochre);padding:11px 16px;font-size:.82rem;display:none;z-index:99;box-shadow:var(--shadow)}
+.session-clock{font-size:clamp(2.6rem,5vw,4rem)!important}.focus-card select.input{max-width:100%;text-overflow:ellipsis}.radar-box{margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}.radar-row{align-items:center}.radar-days{font:700 1.5rem/1 var(--font-display);color:var(--text);text-align:right}.radar-days small{display:block;font:400 .68rem/1.3 var(--font-mono);color:var(--mute)}.radar-days.soon{color:var(--ochre)}.syllabus .list b{display:block;font-weight:600;line-height:1.35}
 @media (min-width:1120px){.atelier{grid-template-columns:220px minmax(0,1fr) 290px}}@media (min-width:760px) and (max-width:1119px){.atelier{grid-template-columns:190px minmax(0,1fr)}.evidence-margin{grid-column:2;position:static;border-left:0;padding-left:0}}
 @media (max-width:759px){.rail-in{position:static;max-height:none;padding:0;overflow:visible}.shell{display:block;width:100%;max-width:100vw}.rail{position:relative;height:auto;width:100vw;max-width:100vw;padding:14px 12px 10px;white-space:nowrap;overflow-x:auto}.brand{white-space:normal;padding:0 2px 12px;margin-bottom:9px}.brand b{font-size:1.2rem}.grp{display:none}.nav{display:inline-flex;width:auto;min-width:max-content;padding:9px 10px;border-left:0;border-bottom:2px solid transparent}.nav.on{border-left:0;border-bottom-color:var(--blue)}.nav .mono{display:none}.main{padding:22px 16px;overflow:hidden;width:100vw;max-width:100vw}.hero,.atelier,.work-surface{width:100%;max-width:100%;min-width:0}.hero{padding-top:6px}.hero h1,.hero p{max-width:100%;overflow-wrap:anywhere}.atelier{display:block}.syllabus{border-right:0;padding:0;margin-bottom:14px;min-width:0}.book-spine{white-space:normal;overflow-wrap:anywhere}.evidence-margin{position:static;border-left:0;padding:0;margin-top:14px}.learning-loop,.trust-pipeline,.permission-ladder{grid-template-columns:1fr}.learning-step,.trust-step,.permission-ladder li{border-right:0;border-bottom:1px solid var(--line)}.channel{grid-template-columns:42px minmax(0,1fr)}.channel>.pill{grid-column:2;justify-self:start}h1{font-size:2.45rem;overflow-wrap:anywhere}.paper,.desk-paper{padding:24px 18px;max-width:100%}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}.btn:hover{transform:none}}
@@ -179,18 +180,20 @@ document.getElementById('nav-mastery').textContent = DATA.learning.mastery_pct +
 document.getElementById('nav-project-count').textContent = (DATA.project_chamber.projects || []).length;
 syncThemeButton();
 
+function clip(s,n){s=String(s||'');return s.length>n?s.slice(0,n-1).trimEnd()+'…':s}
+function nice(s){s=String(s||'').replace(/[-_]/g,' ');return s.length<=5?s.toUpperCase():s.charAt(0).toUpperCase()+s.slice(1)}
 function examRadar(){
   const rows = DATA.exam_radar || [];
   if(!rows.length) return '';
-  return `<span class="eyebrow">Exam radar · most in need first</span><ul class="list">` + rows.map(r =>
-    `<li><span><b>${esc(r.topic)}</b><br><span class="mono">${esc(r.kind)} · ${r.days_left} days${r.approx ? ' (about)' : ''} · ${r.answers ? r.right + ' of ' + r.answers + ' right' : 'not practised yet'}</span></span><span class="pill copper">${r.days_left <= 30 ? 'soon' : 'ahead'}</span></li>`).join('') + '</ul>';
+  const row = r => `<li class="radar-row"><span><b>${esc(nice(r.topic))}</b><br><span class="mono">${esc(r.kind)} · ${r.answers ? r.right + ' of ' + r.answers + ' right' : 'not practised yet'}</span></span><span class="radar-days${r.days_left <= 30 ? ' soon' : ''}">${r.days_left}<small>${r.approx ? '~' : ''} days</small></span></li>`;
+  return `<span class="eyebrow">Exams · most in need first</span><ul class="list">${rows.slice(0,5).map(row).join('')}</ul>` + (rows.length > 5 ? `<details class="quiet-details"><summary>${rows.length - 5} more</summary><ul class="list">${rows.slice(5).map(row).join('')}</ul></details>` : '');
 }
 
 function renderLearning(){
   const l = DATA.learning;
   const s = DATA.study_engine;
   const focus = (l.focus_tasks || []).map((t, i) => `
-    <li><span><b>${i+1}. ${esc(t.goal)}</b><br><span class="mono">${esc(t.id)}${t.due ? ' · due '+esc(t.due) : ''}</span></span><span class="pill copper">${esc(t.status)}</span></li>
+    <li><span><b title="${esc(t.goal)}">${i+1}. ${esc(clip(t.goal,90))}</b><br><span class="mono">${esc(t.id)}${t.due ? ' · due '+esc(t.due) : ''}</span></span><span class="pill copper">${esc(t.status)}</span></li>
   `).join('') || '<li><span>No open study task. Choose one source and define a proof.</span></li>';
   const mins = String(Math.floor(state.timerSec/60)).padStart(2,'0');
   const secs = String(state.timerSec%60).padStart(2,'0');
@@ -202,10 +205,9 @@ function renderLearning(){
   const weather = verified ? 'Verified questions available for practice' : 'No verified questions available';
   return `
     <section class="hero">
-      <div class="eyebrow">Study Atelier · Capture → Learn → Recall → Exam → Reflect</div>
-      <h1>Make one idea yours today.</h1>
-      <p>You do not need a perfect day. Choose one meaningful proof, attempt it without help, then leave the desk knowing exactly what changed.</p>
-      <details class="quiet-details"><summary>How the five-step study loop works</summary>
+      <h1>Study desk</h1>
+      <p>Pick one proof, try it without help, then check what changed.</p>
+      <details class="quiet-details"><summary>How the study loop works: Capture → Learn → Recall → Exam → Reflect</summary>
       <div class="learning-loop">
         <div class="learning-step"><b>01 · CAPTURE</b>Keep the source and its origin</div>
         <div class="learning-step"><b>02 · LEARN</b>Read for one clear outcome</div>
@@ -218,7 +220,6 @@ function renderLearning(){
       <aside class="syllabus" aria-label="Queue and sources">
         <span class="eyebrow">Today’s choices</span>
         <ul class="list">${focus}</ul>
-        ${examRadar()}
         <button class="book-spine" onclick="setTab('practice')"><b>Retrieve what is due</b><br><span class="mono">${s.due_count} question${s.due_count===1?'':'s'}</span></button>
         <button class="book-spine" onclick="setTab('study')"><b>Open the library</b><br><span class="mono">${s.source_count} grounded sources</span></button>
         <button class="book-spine" onclick="recoveryMode()"><b>Recovery mode</b><br><span class="mono">10 quiet minutes · no debt</span></button>
@@ -227,10 +228,11 @@ function renderLearning(){
         <span class="eyebrow">Focus contract · AI stays closed until the attempt ends</span>
         <div class="session-clock" id="session-clock">${mins}:${secs}</div>
         <h2>What will exist when this block ends?</h2>
-        <select id="session-topic" class="input">${(l.focus_tasks||[]).map(t=>`<option value="${esc(t.goal)}">${esc(t.goal)}</option>`).join('')}<option value="Independent recall practice">Independent recall practice</option></select>
+        <select id="session-topic" class="input">${(l.focus_tasks||[]).map(t=>`<option value="${esc(t.goal)}">${esc(clip(t.goal,70))}</option>`).join('')}<option value="Independent recall practice">Independent recall practice</option></select>
         <input id="session-proof" class="input" placeholder="One proof: query, code or explanation">
         <div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div>
         <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':'Begin the contract'}</button><button class="btn" onclick="finishStudySession()">Finish with proof</button><button class="btn" onclick="toggleFocus()">Quiet the room</button></div>
+        <div class="radar-box">${examRadar()}</div>
       </section>
       <aside class="evidence-margin" aria-label="Evidence notes">
         <span class="eyebrow">Evidence margin</span>
@@ -245,7 +247,7 @@ function renderLearning(){
       </aside>
     </div>
     <div class="grid c3" style="margin-top:22px">
-      <section class="card streak-card"><span class="eyebrow">Evidence streak</span><div class="streak-number">${streak.current}</div><h3>${streak.active_days_7}/7 active days this week</h3><p>${esc(streak.nudge)}</p><button class="btn" onclick="setTab('practice')">Protect the chain</button></section>
+      <section class="card streak-card"><span class="eyebrow">Evidence streak</span>${streak.current ? `<div class="streak-number">${streak.current}</div>` : ""}<h3>${streak.current ? "" : "No streak yet · "}${streak.active_days_7}/7 active days this week</h3><p>${esc(streak.nudge)}</p><button class="btn" onclick="setTab('practice')">Protect the chain</button></section>
       <section class="card soft"><span class="eyebrow">Quick evidence log</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.25" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What can you now reproduce without help?"><button class="btn primary" onclick="submitHours()">Place proof on the shelf</button></section>
       <section class="card"><span class="eyebrow">A useful ending</span><ul class="list"><li><span>Retrieve before rereading</span><span class="pill mint">Memory</span></li><li><span>Check against an exact source</span><span class="pill steel">Truth</span></li><li><span>Name the error, not your mood</span><span class="pill clay">Reflect</span></li><li><span>Choose the next smallest proof</span><span class="pill copper">Return</span></li></ul></section>
     </div>
