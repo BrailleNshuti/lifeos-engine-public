@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Telegram answer buttons carry a short hash of when the question was asked, so a button on an older message of a re-asked question is refused instead of graded against the new option order (older buttons without the hash still work).
 - New `appplan`: lead times in an application row (`needs: copies 21d; letters 30d`) become start-by dates; the Today due card lists what to start within 14 days.
 - Best next hour opens the right practice by exam part (written parts: Mock tab, SQL part: SQL drill); bot-health wording says the log may be stale and uses the clock module; exam keys are written atomically and the lock folder is always created; location and course-unit details removed from public code.
 - Quiz proofs are single-use per serve; wrong options keep their case; a re-sent open question keeps its option order; Best next hour ignores topic case and discounts old mocks; Gentle mode hides the Due and Bot cards.
