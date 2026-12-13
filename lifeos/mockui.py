@@ -71,7 +71,7 @@ function mockItem(it){
   const pts = `<span class="mk-pts">${it.points} pt</span>`;
   let body;
   if(it.kind === 'mc') body = `<div class="mk-opts">${Object.entries(it.options).map(([l, t]) => `<button class="mk-opt ${state.mock.picks[it.n] === l ? 'on' : ''}" data-l="${l}" onclick="mockSet(${it.n},'${l}',true)"><b>${l}</b><span>${esc(t)}</span></button>`).join('')}</div>`;
-  else body = `<pre>${esc(it.text.split('\n').slice(1).join('\n'))}</pre><textarea class="input mono" spellcheck="false" placeholder="${it.kind === 'sql' ? 'Write your SQL here' : 'Write your answer in your own words'}" oninput="mockSet(${it.n},this.value)">${esc(state.mock.picks[it.n] || '')}</textarea>`;
+  else body = `<pre>${esc(it.text.split('\n').slice(1).join('\n'))}</pre><textarea class="input mono" spellcheck="false" aria-label="Answer to question ${it.n}" placeholder="${it.kind === 'sql' ? 'Write your SQL here' : 'Write your answer in your own words'}" oninput="mockSet(${it.n},this.value)">${esc(state.mock.picks[it.n] || '')}</textarea>`;
   const head = it.kind === 'mc' ? it.text : it.text.split('\n')[0];
   const sure = it.kind === 'mc' ? `<label class="mk-pts"><input type="checkbox" ${state.mock.sure[it.n] ? 'checked' : ''} onchange="state.mock.sure[${it.n}]=this.checked;mockSave()"> I am sure</label>` : '';
   return `<div class="mk-q ${String(state.mock.picks[it.n] || '').trim() ? 'done' : ''}" id="mq-${it.n}"><h3>${it.n}. ${esc(head)}${pts}</h3>${body}${sure}</div>`;
@@ -100,7 +100,7 @@ function renderMock(){
     return `<div class="mk-bar"><span class="mk-clock" id="mk-clock">--:--</span><span id="mk-count">${mockAnswered()} of ${m.sheet.items.length} answered</span><button class="btn primary" onclick="mockMark()">${m.busy ? 'Marking…' : 'Mark it'}</button></div>
       <section class="hero"><span class="eyebrow">${esc(m.sheet.topic)} · ${m.sheet.total} points · ${m.sheet.minutes} minutes</span><h1>No notes, no AI, no feedback until you mark.</h1></section>${body}`;
   }
-  const chips = (m.topics || []).map(t => `<button class="dr-chip ${t === m.topic ? 'on' : ''}" onclick="mockPick('${esc(t)}')">${esc(t)}</button>`).join('');
+  const chips = (m.topics || []).map(t => `<button class="dr-chip ${t === m.topic ? 'on' : ''}" aria-pressed="${t === m.topic}" onclick='mockPick(${esc(JSON.stringify(t))})'>${esc(t)}</button>`).join('');
   return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Sit the real shape: multiple choice, SQL, written.</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
     <section class="card"><div class="dr-row">${chips || '<span class="empty">' + (live ? 'Loading topics…' : 'Open the live cockpit: lifeos cockpit --serve') + '</span>'}</div>
     ${mockTrend(m)}
