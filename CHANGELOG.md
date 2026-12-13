@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Direction shows career evidence next to the active project, turns a skill proof into a task draft, and gives application deadlines and submitted applications their own view. Weekly Review shows priorities and recent wins with an action to draft next week's work.
 - Cockpit Today leads with the nearest actionable deadline, brings dated tasks and applications into Upcoming, preserves unsaved captures after failed requests, and links directly to the relevant task. Find searches captures, goals and task details. Exam results distinguish graded answers from those awaiting review.
 - Cockpit Today is shorter and calmer: goals moved to Direction, one button system, clearer contrast on borders, merged scorecard line, two columns on desktop.
 - Telegram: every hour a short lesson card arrives (track chosen by time of day, weak spots and variety), and the next hour's five questions come from the lesson before. The Cockpit Today page shows lessons today, the last lesson and per-track accuracy.

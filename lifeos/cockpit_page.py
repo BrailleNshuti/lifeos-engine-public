@@ -432,11 +432,11 @@ function renderTasks(){
       </div>
     </section>
     <div class="card" style="margin-bottom:16px">
-      <span class="eyebrow">Create Standardized Hand-Off File</span>
+      <h2 class="sub">New task</h2>
       <div class="grid c3">
-        <input id="t-sentence" class="input" placeholder="One-sentence task goal...">
+        <input id="t-sentence" class="input" placeholder="What needs to be done?">
         <select id="t-level" class="input"><option value="L2">L2 (branch / PR)</option><option value="L1">L1 (organize)</option><option value="L3">L3 (needs my explicit yes)</option></select>
-        <button class="btn primary" onclick="submitNewTask()">+ Create Task File</button>
+        <button class="btn primary" onclick="submitNewTask()">Add task</button>
       </div>
     </div>
     <div class="grid c2">${cards || '<div class="card">No matching tasks.</div>'}</div>
@@ -701,13 +701,11 @@ function renderLoops(){
   const k = DATA.kaizen;
   const wk = k.weakest_area || {};
   return `
-    <section class="hero">
-      <div class="eyebrow">Learning reflection · Weekly inner loop & monthly Kaizen</div>
-      <h1>Reflect, Adjust, Repeat (${esc(k.month)})</h1>
-    </section>
+    <header class="page-heading"><h1>Weekly review</h1></header>
+    ${weeklyDecisions()}
     <div class="grid c2">
-      <div class="card">
-        <span class="eyebrow">Monthly system health</span>
+      <details class="card quiet-details">
+        <summary>Monthly system diagnostic · ${esc(k.month)}</summary>
         <h2 class="sub">5-Question Diagnostic (${k.from} to ${k.to})</h2>
         <ul class="list">
           <li><span><b>1. Routing waste:</b> ${k.routing_waste.total_runs} runs; ${Object.keys(k.routing_waste.non_ok_statuses||{}).length ? 'failed: ' + esc(Object.entries(k.routing_waste.non_ok_statuses).map(([s,n])=>n+' '+s).join(', ')) : 'no failed runs'}</span></li>
@@ -716,7 +714,7 @@ function renderLoops(){
           <li><span><b>4. Weakest area (${esc(wk.area)}):</b> ${wk.proofs} proofs, ${wk.hours} h -> ${esc(plainCmd(wk.experiment))}</span></li>
           <li><span><b>5. Active 4-week trials:</b> ${(k.pending_trials||[]).length} in the change log</span></li>
         </ul>
-      </div>
+      </details>
       <div class="paper">
         <span class="eyebrow" style="color:var(--ochre)">Your rules</span>
         <h2>Your rules</h2>
@@ -875,6 +873,7 @@ function render(){
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();
   else if(state.tab === 'drill') el.innerHTML = renderDrill();
   else if(state.tab === 'goals') el.innerHTML = renderGoals() + directionExtras();
+  else if(state.tab === 'applications') el.innerHTML = renderApplications();
   else if(state.tab === 'radar') el.innerHTML = renderRadar();
   else if(state.tab === 'mock') el.innerHTML = renderMock();
   else if(state.tab === 'exam') el.innerHTML = renderExam();

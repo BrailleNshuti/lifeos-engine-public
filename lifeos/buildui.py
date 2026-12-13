@@ -13,6 +13,7 @@ function buildStyle(){
   st.textContent = `.pj-hero{display:grid;gap:18px;align-items:center}@media(min-width:760px){.pj-hero{grid-template-columns:auto 1fr}}
 .pj-ring{--p:0;width:104px;height:104px;border-radius:50%;background:conic-gradient(var(--moss) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center}.pj-ring b{width:82px;height:82px;border-radius:50%;background:var(--paper);display:grid;place-items:center;font:700 1.35rem var(--font-display)}
 .pj-next{border-left:5px solid var(--blue);display:grid;gap:10px}.pj-next ol{margin:0;padding-left:20px;display:grid;gap:4px;font-size:.9rem}
+#career-evidence-title{margin-bottom:12px}.km-track h3{margin:0 0 5px}.km-track p{overflow-wrap:anywhere}
 .pj-filter{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.pj-row{padding:0;overflow:hidden}.pj-row>summary{list-style:none;cursor:pointer;padding:14px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center}.pj-row>summary::-webkit-details-marker{display:none}
 .pj-row .pj-id{font:700 .72rem var(--font-mono);color:var(--blue)}.pj-row h3{font-size:1rem}.pj-row .pj-meta{grid-column:2/4;display:flex;gap:6px;flex-wrap:wrap}.pj-body{padding:2px 18px 18px;display:grid;gap:10px;border-top:1px solid var(--hair)}.pj-row.done h3{text-decoration:line-through;color:var(--faint)}
 .pj-fold>summary{cursor:pointer;font-weight:650;padding:2px 0}.pj-fold{padding:14px 18px}
@@ -24,13 +25,42 @@ function buildStyle(){
 function shippedSet(){ try{ return new Set(JSON.parse(localStorage.getItem('lifeos_shipped_v1') || '[]')); }catch(e){ return new Set(); } }
 function toggleShipped(id){ const s = shippedSet(); if(s.has(id)) s.delete(id); else s.add(id); try{ localStorage.setItem('lifeos_shipped_v1', JSON.stringify([...s])); }catch(e){} render(); }
 function projectFold(title, body, open, key){ return `<details class="card pj-fold" ${open ? 'open' : ''} ${key ? `ontoggle="state.${key}=this.open"` : ''}><summary>${esc(title)}</summary>${body}</details>`; }
+function planEvidence(text){
+  setTab('projects');
+  const field = document.getElementById('t-sentence');
+  if(!field) return;
+  if(!field.value.trim()){ field.value = text; draftSave(field); }
+  else toast('Your current task draft is open in Plan.');
+  field.focus();
+}
+function weeklyDecisions(){
+  const priorities = ((DATA.now || {}).top3 || []).slice(0, 3);
+  const wins = ((DATA.capture || {}).wins || []).slice(0, 3);
+  return `<section class="card" aria-labelledby="review-decisions">
+    <h2 id="review-decisions">Decide what to carry forward</h2>
+    ${priorities.length ? `<ul class="cap-list">${priorities.map(p => `<li><span>${esc(p)}</span><button class="chip" data-proof="${esc(p)}" onclick="planEvidence(this.dataset.proof)">Draft task</button></li>`).join('')}</ul>` :
+      `<p>Your weekly priorities will appear here once they’re recorded.</p><button class="btn" onclick="setTab('projects')">Open Plan</button>`}
+    ${wins.length ? `<h3 class="cap-h">Recent wins</h3><ul class="cap-list wins">${wins.map(w => `<li><span>${esc(w.text)}</span></li>`).join('')}</ul>` : ''}
+  </section>`;
+}
+function directionEvidence(){
+  const tracks = (DATA.career_direction || {}).tracks || [];
+  if(!tracks.length) return '';
+  const cards = tracks.map(track => `<article class="km-track">
+    <h3>${esc(track.title)}</h3>
+    <p class="mono">${esc(track.proved)} of ${esc(track.total)} skills at target</p>
+    ${track.proved < track.total && track.next_skill ? `<p><b>${esc(track.next_skill)}</b>${track.next_proof ? '<br>' + esc(track.next_proof) : ''}</p>
+      ${track.next_proof ? `<button class="btn" data-proof="${esc(track.next_proof)}" onclick="planEvidence(this.dataset.proof)" aria-label="Plan next proof for ${esc(track.title)}">Plan this proof</button>` : ''}` : '<p>All tracked skills are at target.</p>'}
+  </article>`).join('');
+  return `<section class="card" aria-labelledby="career-evidence-title"><h2 id="career-evidence-title">Career evidence</h2><div class="km-tracks">${cards}</div><div class="chips"><button class="btn" onclick="setTab('mastery')">Open skill map</button></div></section>`;
+}
 function renderProjectChamber(){
   buildStyle();
   const c = DATA.project_chamber || {};
   const projects = c.projects || [];
   if (!projects.length) return `<header class="page-heading"><h1>Direction</h1></header>
     <section class="card pj-next"><h2>Plan a project</h2><p>In Plan, create a task for one project deliverable and define the proof you’ll keep.</p>
-    <button class="btn primary" onclick="setTab('projects')">Open Plan</button></section>`;
+    <button class="btn primary" onclick="setTab('projects')">Open Plan</button></section>${directionEvidence()}`;
   const done = shippedSet();
   const shipped = projects.filter(p => done.has(p.id)).length;
   const tracks = ['all', ...new Set(projects.map(p => p.track).filter(Boolean))];
@@ -69,6 +99,7 @@ function renderProjectChamber(){
   const sources = (c.sources || []).filter(s => /^https?:\/\//.test(s.url || '')).map(s => `<li><span>${esc(s.label)}</span><a href="${esc(s.url)}" target="_blank" rel="noreferrer" class="mono">open</a></li>`).join('');
   return `<header class="page-heading"><h1>Direction</h1><p class="mono">${shipped}/${projects.length} projects shipped</p></header>
     ${nextCard}
+    ${directionEvidence()}
     ${projectFold('Project catalogue (' + projects.length + ') · browse when you pick the next one', `    <div class="pj-filter">${tracks.map(x => `<button class="chip ${state.projectTrack === x ? 'on' : ''}" onclick="state.projectTrack=${esc(JSON.stringify(x))};render()">${esc(x)}</button>`).join('')}</div>
     <div class="pj-filter">${stages.map(x => `<button class="chip ${state.projectStage === x ? 'on' : ''}" onclick="state.projectStage=${esc(JSON.stringify(x))};render()">${esc(x)}</button>`).join('')}</div>
     <div class="grid" style="margin:10px 0 18px">${rows || '<div class="card empty">No projects match these filters.</div>'}</div>`, state.catOpen, 'catOpen')}
