@@ -3,8 +3,8 @@ import datetime as dt
 import json
 
 from lifeos import telegram, tgstyle
-from tests.test_cockpit_mock import home  # noqa: F401
-from tests.test_review_fixes import Fake, _bank, at, evs, Q1, Q2, Q3
+from test_cockpit_mock import home  # noqa: F401
+from test_review_fixes import Fake, _bank, at, evs, Q1, Q2, Q3
 
 
 def _fresh(tmp_path, *lines):
@@ -87,7 +87,7 @@ def test_the_live_stamp_says_when_the_running_code_is_stale(tmp_path, monkeypatc
 
 
 def test_a_topic_with_capitals_or_spaces_builds(home):
-    from tests.test_cockpit_mock import _server, _post
+    from test_cockpit_mock import _server, _post
     (home / "plan" / "rubrics").mkdir(parents=True, exist_ok=True)
     (home / "plan" / "rubrics" / "Data Science.md").write_text("data science | 6 | Describe a mean. | average: average, mean\n", encoding="utf-8")
     server, handler = _server(home)
