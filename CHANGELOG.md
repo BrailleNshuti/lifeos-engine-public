@@ -4,6 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Public hygiene: removed the owner's first name from the Cockpit docstrings and tool text, a university module code, city names in tests, the private repo name in docs/TELEGRAM.md and a stray tracked scratch file; a new test fails if these appear again.
 - Security: the Cockpit no longer trusts the Host header alone. A request with proxy headers (Tailscale-User-*, X-Forwarded-*, Forwarded) or a non-loopback peer counts as remote, so a spoofed `Host: localhost` from the tailnet no longer reaches local-only endpoints.
 - Bot: a failed reply is logged, the sender is told to resend, and the update is marked seen only after it succeeded.
 - Generated options: the right answer now has a random size rank instead of the same one every time.

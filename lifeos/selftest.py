@@ -28,7 +28,7 @@ STEPS = [
     ("predict", ["{h}", "predict", "selftest works", "--p", "70"]),
     ("resolve", ["{h}", "resolve", "P-001", "yes"]),
     ("calibration", ["{h}", "calibration"]),
-    ("vocab add", ["{h}", "vocab", "add", "die Wohnung", "the flat", "--example", "Meine Wohnung ist in Bonn."]),
+    ("vocab add", ["{h}", "vocab", "add", "die Wohnung", "the flat", "--example", "Meine Wohnung ist in Beispielstadt."]),
     ("vocab quiz", ["{h}", "vocab", "quiz", "--reveal"]),
     ("vocab answer", ["{h}", "vocab", "answer", "die Wohnung", "good"]),
     ("rate", ["{h}", "rate", TASK, "claude", "4"]),
