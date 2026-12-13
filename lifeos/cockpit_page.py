@@ -5,7 +5,7 @@ COCKPIT_HTML_TEMPLATE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1B2821">
+<meta name="theme-color" content="#F6F4EF">
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="LifeOS"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/manifest.webmanifest">
@@ -15,7 +15,7 @@ html,body{max-width:100%;overflow-x:clip;-webkit-text-size-adjust:100%}body{padd
 /*__LIFEOS_TOKENS_CSS__*/
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth} body{margin:0;background:var(--desk);color:var(--text);font-family:var(--font-sans);line-height:1.58;min-height:100dvh}
-button,input,select,textarea{font:inherit} button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+button,input,select,textarea{font:inherit}
 h1,h2,h3{margin:0;line-height:1.12} h1{font:680 clamp(2.15rem,4.8vw,4.5rem)/.98 var(--font-display);letter-spacing:-.055em} h2{font:650 clamp(1.35rem,2.4vw,2.05rem)/1.1 var(--font-display);letter-spacing:-.025em} h3{font-size:1rem;font-weight:700}
 h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;letter-spacing:0}
 .eyebrow{font:600 .68rem/1.4 var(--font-mono);letter-spacing:.13em;text-transform:uppercase;color:var(--ochre)} .mono{font:400 .72rem/1.55 var(--font-mono);color:var(--mute)}
@@ -28,7 +28,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
 #view h1:focus:not(:focus-visible){outline:none}.nav:hover{background:rgba(255,255,255,.07);color:var(--rail-text)}.nav.on{background:linear-gradient(90deg,rgba(155,150,255,.20),rgba(155,150,255,.06));color:#fff;border-left-color:#A6A1FF}.nav .mono{color:rgba(247,249,252,.50)}
 .main{padding:var(--gutter);max-width:1540px;width:100%;min-width:0}.hero{padding:clamp(20px,3vw,38px);border:1px solid var(--line);border-radius:var(--r-lg);margin-bottom:24px;background:linear-gradient(135deg,color-mix(in srgb,var(--paper) 97%,var(--blue)),var(--paper));box-shadow:0 1px 0 rgba(255,255,255,.35)}.hero h1{max-width:920px;margin:10px 0 13px}.hero p{max-width:76ch;color:var(--muted);font-size:1.02rem}
 .grid{display:grid;gap:15px}@media (min-width:700px){.grid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.grid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.card{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;gap:11px;align-content:start;box-shadow:0 1px 2px rgba(22,34,52,.05)}.card:hover{border-color:var(--line-strong)}
+.card{background:var(--paper);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;gap:11px;align-content:start;box-shadow:0 1px 2px rgba(22,34,52,.05)}
 .stat{box-shadow:none;border-width:0 0 1px;background:transparent;padding:14px 2px}.stat .n{font:400 2.4rem/1 var(--font-display)}.stat .l{color:var(--mute);font-size:.8rem}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border-radius:var(--r-s);font:600 .62rem/1.4 var(--font-mono);letter-spacing:.055em;text-transform:uppercase;border:1px solid var(--line);color:var(--mute)}.pill.copper{color:var(--ochre);border-color:color-mix(in srgb,var(--ochre) 45%,var(--line))}.pill.mint{color:var(--moss);border-color:color-mix(in srgb,var(--moss) 45%,var(--line))}.pill.steel{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}.pill.clay{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,var(--line))}
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}.chip{padding:7px 11px;border:1px solid var(--line);border-radius:var(--r-s);font-size:.78rem;cursor:pointer;background:transparent;color:var(--mute)}.chip:hover,.chip.on{border-color:var(--blue);color:var(--blue);background:color-mix(in srgb,var(--blue) 7%,transparent)}
@@ -280,7 +280,14 @@ function dayPanel(){
   const h = d.health;
   return `<div class="dayp"><h3>${esc(d.weekday)} ${esc(d.date)}</h3>${d.gym_plan ? `<p><b>Gym plan</b> ${esc(d.gym_plan)}</p>` : ''}${li('Classes', d.classes)}${h ? `<p><b>Evening</b> sleep ${esc(h.sleep_h)} h · gym ${esc(h.gym)} · energy ${esc(h.energy)}${h.note ? ' · ' + esc(h.note) : ''}</p>` : '<p class="mono">No evening check-in for this day.</p>'}${li('Hours', d.hours.map(x => x.hours + ' h ' + x.area + (x.note ? ' (' + x.note + ')' : '')))}${li('Tasks due', d.tasks.map(x => x.id + ' ' + x.goal + ' [' + x.status + ']'))}${li('Answers', d.pulse.map(x => x.time + ' ' + x.answer))}</div>`;
 }
-function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); const pct = c.total ? Math.round(c.done * 100 / c.total) : 0; const tier = {none:'Not started. A minimum day is a check-in plus one answer.', minimum:'Minimum day done. That counts.', solid:'Solid day. Anything more is a bonus.', strong:'Strong day. Close the laptop proud.'}[c.tier || 'none']; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><div class="bar mint"><b style="width:${pct}%"></b></div><p class="q" style="margin:4px 0 0"><b>${tier}</b>${todo && c.tier !== 'strong' ? ' Next: ' + esc(todo.label) + '.' : ''}</p><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul><p class="empty">Misses never carry over. Tomorrow starts clean.</p></section>`; }
+function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); const pct = c.total ? Math.round(c.done * 100 / c.total) : 0; const tier = {none:'Not started. A minimum day is a check-in plus one answer.', minimum:'Minimum day done. That counts.', solid:'Solid day. Anything more is a bonus.', strong:'Strong day. Close the laptop proud.'}[c.tier || 'none']; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><div class="bar mint"><b style="width:${pct}%"></b></div><p class="q" style="margin:4px 0 0"><b>${tier}</b>${todo && c.tier !== 'strong' ? ' Next: ' + esc(todo.label) + '.' : ''}</p><details class="quiet-details"><summary>Checklist</summary><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul><p class="empty">Misses never carry over. Tomorrow starts clean.</p></details></section>`; }
+function directionExtras(){
+  const pf = DATA.profile || {}, dls = (DATA.now.deadlines || []).map(x => `<li><span>${esc(x)}</span><span class="pill clay">Deadline</span></li>`).join('');
+  const courses = (pf.courses || []).map(course => `<div class="course"><span class="mono">${esc(course.code)}</span><b>${esc(course.title)}</b>${course.focus ? `<span class="mono">Current focus · ${esc(course.focus)}</span>` : ''}</div>`).join('');
+  const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
+  return `${(pf.owner || pf.focus) ? `<details class="card quiet-details"><summary>Personal focus</summary><p>${pf.owner ? esc(pf.owner) + ' · ' : ''}${esc(pf.focus || 'No focus set.')}</p></details>` : ''}${`<details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>`}`;
+}
+function scoreLine(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); return `<p class="mono">Today ${c.done}/${c.total}${todo && c.tier !== 'strong' ? ' · next: ' + esc(todo.label) : ' · all done'}</p>`; }
 function rescueCard(hour = new Date().getHours()){ const due = (DATA.study_engine || {}).due_count || 0; const evening = !due && hour >= 18 && (DATA.scorecard || {}).tier === 'none'; const go = due ? "setTab('practice')" : evening ? "document.getElementById('h-sleep').focus()" : "setTab('learning')"; return `<h2>${due ? 'Answer the next due question without notes' : evening ? 'Evening check-in' : 'Start a focused study block'}</h2><div><button class="btn primary" onclick="${go}">${due ? 'Start recall' : evening ? 'Open check-in' : 'Open study desk'}</button></div>`; }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
 function setCk(key, val){ state.ck = Object.assign({gym:null, energy:null}, state.ck||{}, {[key]:val}); document.querySelectorAll('[data-ck="' + key + '"]').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
@@ -351,16 +358,17 @@ function renderToday(){
   return `
     <div class="compass">
       <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
-      ${whyStrip()}
-      ${goalsHorizon()}
+      <div class="today-cols">
+        <div class="col-main">
+      <div class="t-o1">${whyStrip()}</div>
+      <div class="t-o3">
       <section class="card today-primary"><span class="eyebrow">Next action</span>${next || rescueCard(hour)}
+        ${shape.score ? scoreLine() : ''}
         ${nearest ? `<p class="mono">Next assessment · ${esc(nearest.topic)} · ${nearest.days_left === 0 ? 'today' : 'in ' + nearest.days_left + (nearest.days_left === 1 ? ' day' : ' days')}</p>` : ''}
       </section>
-      ${captureCard()}
-      ${upcomingCard()}
-      ${learningCard()}
-      ${shape.gentle ? '' : dueCard() + (botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : '')}
-      ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
+      </div>
+      <div class="t-o4">${captureCard()}</div>
+      <div class="t-o6">
       <section class="card now-card"><h2 class="sub">Now</h2>
         <div class="now-grid">
           <div><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn primary" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</div>
@@ -368,12 +376,25 @@ function renderToday(){
           <div><span class="eyebrow">Other priorities</span>${recs}</div>
         </div>
       </section>
-      ${shape.score ? scoreCard() : ''}
+      </div>
+      <div class="t-o9">
       ${shape.extras ? itemCard() + sureCard() : ''}
-      ${shape.extras && (pf.owner || pf.focus) ? `<details class="card quiet-details"><summary>Personal focus</summary><p>${pf.owner ? esc(pf.owner) + ' · ' : ''}${esc(pf.focus || 'No focus set.')}</p></details>` : ''}
-      <section class="card"><span class="eyebrow">Evening check-in</span><h3>Ten seconds. This is the one that counts.</h3><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></section>
-      ${goalsWall()}
-      ${shape.extras ? `<details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>` : ''}
+      </div>
+      <div class="t-o10">
+      <details class="card quiet-details" ${hour >= 18 ? 'open' : ''}><summary>Evening check-in · ten seconds, the one that counts</summary><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></details>
+      </div>
+      
+
+        </div>
+        <aside class="col-side" aria-label="Upcoming and learning">
+      <div class="t-o5">${upcomingCard()}</div>
+      <div class="t-o7">${learningCard()}</div>
+      <div class="t-o8">
+      ${shape.gentle ? '' : dueCard() + (botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : '')}
+      ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
+      </div>
+        </aside>
+      </div>
     </div>
   `;
 }
@@ -849,6 +870,7 @@ function render(){
   else if(state.tab === 'study') el.innerHTML = renderStudy();
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();
   else if(state.tab === 'drill') el.innerHTML = renderDrill();
+  else if(state.tab === 'goals') el.innerHTML = renderGoals() + directionExtras();
   else if(state.tab === 'radar') el.innerHTML = renderRadar();
   else if(state.tab === 'mock') el.innerHTML = renderMock();
   else if(state.tab === 'exam') el.innerHTML = renderExam();

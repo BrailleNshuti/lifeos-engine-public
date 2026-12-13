@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit Today is shorter and calmer: goals moved to Direction, one button system, clearer contrast on borders, merged scorecard line, two columns on desktop.
 - Telegram: every hour a short lesson card arrives (track chosen by time of day, weak spots and variety), and the next hour's five questions come from the lesson before. The Cockpit Today page shows lessons today, the last lesson and per-track accuracy.
 - Telegram: your own dated reminders are sent to your own chat only (daytime 06:00-22:00, at most 4 a day, once each); off switch is a file named reminders-off, dry run with LIFEOS_REMIND_DRY=1.
 - Cockpit: an Upcoming card on Today merges dated reminders, open goal milestones and exams, soonest first; reminders are added and ticked off in the app (stored in reminders.md in your private data).

@@ -88,7 +88,7 @@ def upcoming_data():
 @NODE
 def test_upcoming_merges_reminders_open_milestones_and_exams_soonest_first():
     out = run(upcoming_data(), "console.log(JSON.stringify(upcomingItems().map(i=>i.text)))")
-    assert json.loads(out) == ["Old one", "Exam: Statistics", "Future one", "Speak ten minutes"]
+    assert json.loads(out) == ["Old one", "Statistics (exam)", "Future one", "Speak ten minutes"]
 
 
 @NODE
@@ -118,7 +118,7 @@ def learn_data():
 @NODE
 def test_learning_card_shows_today_count_last_lesson_and_flags_the_weakest_track():
     out = run(learn_data(), "console.log(learningCard())")
-    assert "3 lessons today" in out and "Process vs thread" in out and "career" in out and "41%" in out and "Weakest" in out
+    assert "3 lessons today" in out and "Process vs thread" in out and "career" in out and "41%" in out and "weakest" in out
 
 
 @NODE
