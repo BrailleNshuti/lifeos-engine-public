@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, choices, daily, eventlog, focus, forge, sqldrill, tgstyle, writing
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, sqldrill, tgstyle, writing
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -401,6 +401,13 @@ def _handle_reply(home, api, text, now):
     _advance(home, api, now, feedback)
 
 
+def _due_lines(home, today, limit=3):
+    """Open applications and deadlines due within 14 days (overdue first), as short plan lines."""
+    rows = applications.summary(home, today)["due"][:limit]
+    return [f"📌 {r['item']}: " + (f"{-r['days_left']} days overdue" if r["days_left"] < 0 else "today" if r["days_left"] == 0 else f"in {r['days_left']} days")
+            + (f" · {r['next']}" if r["next"] else "") for r in rows]
+
+
 def _plan_text(home, now):
     day = day_view(home, now.date().isoformat())
     lines = [f"☀️ Good morning. {day['weekday']} {day['date']}."]
@@ -413,6 +420,7 @@ def _plan_text(home, now):
     if exams:
         nxt = exams[0]
         lines.append(f"📅 Nearest exam: {nxt['topic']} in {(nxt['date'] - now.date()).days} days" + (f" ({len(exams) - 1} more after it)." if len(exams) > 1 else "."))
+    lines += _due_lines(home, now.date())
     lines.append("🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
 
@@ -623,6 +631,8 @@ def _reply_body(home, api, text, now):
         api.send(f"🔥 {_streak(ev)} right in a row · 📅 {_day_streak(ev, now.date())} day(s) in a row. Send /round to extend it.")
     elif word == "/plan":
         api.send(_plan_text(home, now))
+    elif word == "/apps":
+        api.send("\n".join(_due_lines(home, now.date(), 8)) or "Nothing due in the next 14 days. Add rows to life/applications.md.")
     elif word == "/summary":
         api.send(_evening_text(home, now))
     else:
