@@ -18,7 +18,7 @@ def _when(text):
 
 
 def summary(home, now):
-    last, errors = None, 0
+    last, errors, paused_until = None, 0, None
     seen = False
     for raw in eventlog.lines(home):
         try:
@@ -31,9 +31,13 @@ def summary(home, now):
             continue
         if e.get("t") == "asked" and (last is None or at > last):
             last = at
-        if e.get("t") == "error" and now - at <= dt.timedelta(days=7):
+        if e.get("t") == "error" and dt.timedelta(0) <= now - at <= dt.timedelta(days=7):  # a stamp in the future is not an error
             errors += 1
+        if e.get("t") == "pause":
+            paused_until = _when(e.get("until")) if e.get("until") else None
     if not seen:
         return {"state": "unknown", "hours_since_ask": None, "errors_7d": 0}
+    if paused_until and paused_until > now:
+        return {"state": "paused", "hours_since_ask": None if last is None else int((now - last).total_seconds() // 3600), "errors_7d": errors}
     hours = None if last is None else int((now - last).total_seconds() // 3600)
     return {"state": "ok" if hours is not None and hours <= FRESH_HOURS else "stale", "hours_since_ask": hours, "errors_7d": errors}
