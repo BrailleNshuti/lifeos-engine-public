@@ -707,7 +707,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     return
                 if parsed.path == "/api/choice/grade":
                     answers = {str(k)[:60]: str(v)[:300] for k, v in list((body.get("answers") or {}).items())[:40]}
-                    self._send_json(200, quizbank.grade_quiz(home, answers))
+                    self._send_json(200, quizbank.grade_quiz(home, answers, body.get("proofs") if isinstance(body.get("proofs"), dict) else None))
                     return
                 if parsed.path == "/api/drill/retry":
                     if self._tailnet():

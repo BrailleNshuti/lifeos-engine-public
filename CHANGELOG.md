@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Fix: the practice quiz only grades questions this server handed out (each carries a proof), so a logged score cannot be made up.
 - Bot health: Today shows a card when the Telegram bot has not asked a question for 12 hours, or has errors this week.
 - Telegram: the order of the four options changes with every ask, so you learn the answer, not its letter. Mock screen: labelled answer boxes, topic names with quotes work.
 - Telegram: the morning plan lists due applications and deadlines; `/apps` shows them.

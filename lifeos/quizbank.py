@@ -6,7 +6,10 @@ checks the options you tapped and logs one line to `logs/drill.jsonl` (kind `cho
 import datetime as dt
 import hashlib
 import json
+import hashlib
+import hmac
 import random
+import secrets
 from pathlib import Path
 
 from . import choices, daily
@@ -57,6 +60,13 @@ def _norm(text):
     return " ".join(str(text).lower().strip(" .!?").split())
 
 
+_SECRET = secrets.token_bytes(16)
+
+
+def _proof(qid):
+    return hmac.new(_SECRET, str(qid).encode(), hashlib.sha256).hexdigest()[:20]
+
+
 def make_quiz(home, kind, topic=None, seed=None):
     """A drill of tap-to-answer questions. The answer key never leaves the server."""
     if kind not in KINDS:
@@ -67,14 +77,16 @@ def make_quiz(home, kind, topic=None, seed=None):
         pool = [q for q in load_bank(home) if choices.options(q)]
     picked = random.Random(seed).sample(pool, min(KINDS[kind], len(pool)))
     return {"kind": "choice", "seed": seed, "questions": [
-        {"id": f"q{n}", "qid": q["qid"], "topic": q["topic"], "type": "choice", "prompt": q["question"], "options": choices.options(q)}
+        {"id": f"q{n}", "qid": q["qid"], "topic": q["topic"], "type": "choice", "prompt": q["question"], "options": choices.options(q), "proof": _proof(q["qid"])}
         for n, q in enumerate(picked, 1)]}
 
 
-def grade_quiz(home, answers):
+def grade_quiz(home, answers, proofs=None):
     """Grade `{qid: option text}`. Unknown ids are ignored; text that is not one of the options counts as wrong."""
     items, missed = [], []
     for qid, given in list((answers or {}).items())[:40]:
+        if not hmac.compare_digest(str((proofs or {}).get(qid, "")), _proof(str(qid)[:60])):
+            continue  # only questions this server handed out are graded
         q = find_question(home, str(qid)[:60])
         if q is None:
             continue
