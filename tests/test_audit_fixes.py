@@ -83,3 +83,21 @@ def test_the_right_answer_has_no_fixed_size_rank():
             if len(nums) == 4:
                 ranks[sorted(nums).index(nums[0])] += 1
         assert ranks and max(ranks.values()) / sum(ranks.values()) <= 0.4, (name, ranks)
+
+
+def test_readers_fall_back_to_the_telegram_logs_branch(tmp_path):
+    import subprocess
+    from lifeos import eventlog, focus
+    eventlog._CACHE.clear()
+    run = lambda *a: subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+    run("init", "-q", "-b", "telegram-logs")
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "hourly.jsonl").write_text(json.dumps({"t": "answered", "at": "2026-12-01T09:00", "topic": "sql", "ok": True}) + "\n")
+    run("add", ".")
+    run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "log")
+    run("update-ref", "refs/remotes/origin/telegram-logs", "HEAD")
+    run("checkout", "-q", "-b", "main")
+    run("rm", "-q", "-r", "logs")
+    run("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "main without the log")
+    assert not (tmp_path / "logs" / "hourly.jsonl").exists()
+    assert focus._answers(tmp_path) == {"sql": [("2026-12-01", True)]}

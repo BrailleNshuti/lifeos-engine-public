@@ -5,6 +5,7 @@ Pack served (logs/daily.csv), 3 or more questions answered and a lesson test tak
 import json
 from pathlib import Path
 
+from . import eventlog
 from .store import read_csv_rows
 
 NEED_ANSWERS = 3
@@ -18,16 +19,14 @@ def _rows(home, name, iso):
 
 
 def _answers(home, iso):
-    path = Path(home) / "logs" / "hourly.jsonl"
     out = []
-    if path.is_file():
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            try:
-                event = json.loads(raw)
-            except ValueError:
-                continue
-            if event.get("t") == "answered" and str(event.get("at", "")).startswith(iso):
-                out.append(event)
+    for raw in eventlog.lines(home):
+        try:
+            event = json.loads(raw)
+        except ValueError:
+            continue
+        if event.get("t") == "answered" and str(event.get("at", "")).startswith(iso):
+            out.append(event)
     return out
 
 
