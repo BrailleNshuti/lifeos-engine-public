@@ -69,7 +69,6 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
   <a class="skip" href="#view" onclick="event.preventDefault();var m=document.getElementById('view');m.setAttribute('tabindex','-1');m.focus()">Skip to content</a>
   <aside class="rail" aria-label="LifeOS sidebar"><div class="rail-in">
     <div class="brand">
-      <span class="eyebrow">LifeOS · one place</span>
       <b>LifeOS</b>
       <span class="mono" id="week-badge"></span>
       <div class="rail-tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
@@ -195,7 +194,7 @@ function renderLearning(){
   const streak = s.streak || {current:0,longest:0,active_days_7:0,nudge:'Complete one recall today.'};
   const weather = verified ? 'Verified questions available for practice' : 'No verified questions available';
   return `
-    <header class="page-heading"><h1>Learn</h1></header>
+    <header class="page-heading"><h1>Study desk</h1></header>
     <div class="atelier study-first">
       <section class="work-surface desk-paper focus-card">
         <h2>Study session</h2>
@@ -241,12 +240,12 @@ function renderPractice(){
   const pv = practiceView(s, state.practiceMode);
   if(pv.mode === 'verify') return practiceSwitch(pv) + verifyDesk(s, pv);
   if(!q){
-    return `${practiceSwitch(pv)}<section class="hero"><div class="eyebrow">Recall Studio · commitment before feedback</div><h1>Your memory desk is clear.</h1><p>No verified question is due.${pv.verify ? ` ${pv.verify} grounded draft${pv.verify===1?'':'s'} wait to be checked.` : ' Open a source and create a bank.'}</p>${pv.verify ? `<button class="btn primary" onclick="setPracticeMode('verify')">Verify ${pv.verify} draft${pv.verify===1?'':'s'}</button>` : ''}</section>`;
+    return `${practiceSwitch(pv)}<section class="hero"><div class="eyebrow">Recall Studio · commitment before feedback</div><h1>Recall</h1><p class="lead">Your memory desk is clear.</p><p>No verified question is due.${pv.verify ? ` ${pv.verify} grounded draft${pv.verify===1?'':'s'} wait to be checked.` : ' Open a source and create a bank.'}</p>${pv.verify ? `<button class="btn primary" onclick="setPracticeMode('verify')">Verify ${pv.verify} draft${pv.verify===1?'':'s'}</button>` : ''}</section>`;
   }
   const evaluation = state.revealedAnswer?.evaluation;
   const feedback = state.revealedAnswer ? `<div class="answer-sheet"><span class="eyebrow">Corrective feedback</span>${evaluation?.graded?`<div class="score-badge">${Math.round((evaluation.score||0)*100)}% rubric coverage</div>${(evaluation.missing_concepts||[]).length?`<p><b>Repair these ideas:</b> ${(evaluation.missing_concepts||[]).map(esc).join(' · ')}</p>`:'<p>All explicit key points were present.</p>'}`:''}<p>${esc(state.revealedAnswer.answer)}</p><span class="mono">${esc(state.revealedAnswer.citation)}</span></div>${state.revealedAnswer.recorded?`<button class="btn primary" onclick="state.revealedAnswer=null;state.committedResponse='';state.practiceIndex=0;refreshState()">Continue to the next due item</button>`:`<div class="chips"><button class="chip" onclick="ratePractice('again')">Again · missed</button><button class="chip" onclick="ratePractice('hard')">Hard · partial</button><button class="chip" onclick="ratePractice('good')">Good · correct</button><button class="chip" onclick="ratePractice('easy')">Easy · fluent</button></div>`}` : `<button class="btn primary" onclick="revealPractice(${esc(JSON.stringify(q.id))})">Commit answer & reveal source</button>`;
   return `
-    ${practiceSwitch(pv)}<section class="hero"><div class="eyebrow">Recall Studio · ${state.practiceIndex+1} of ${due.length}</div><h1>Answer before you look.</h1><p class="mono">Source and answer remain sealed until you commit. “Good” means substantially correct without notes.</p></section>
+    ${practiceSwitch(pv)}<section class="hero"><div class="eyebrow">Recall Studio · ${state.practiceIndex+1} of ${due.length}</div><h1>Recall</h1><p class="lead">Answer before you look.</p><p class="mono">Source and answer remain sealed until you commit. “Good” means substantially correct without notes.</p></section>
     <div class="atelier">
       <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Due queue</span>${due.map((x,i)=>`<button class="book-spine ${i===state.practiceIndex?'on':''}" onclick="selectPractice(${i})"><b>${esc(x.prompt)}</b><br><span class="mono">${esc(x.trust)} · ${esc(x.due)}</span></button>`).join('')}</aside>
       <section class="desk-paper work-surface"><span class="eyebrow">Closed source · ${esc(q.type)} · difficulty ${Number(q.difficulty)||2}</span><div class="review-prompt">${esc(q.prompt)}</div><textarea id="recall-draft" class="input" rows="8" ${state.revealedAnswer?'disabled':''} placeholder="Commit your explanation, code outline or derivation here before revealing...">${esc(state.committedResponse)}</textarea>${feedback}</section>
@@ -357,15 +356,15 @@ function renderToday(){
   return `
     <div class="compass">
       <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
-      <div class="week-desk">${fieldDesk(next || rescueCard(hour),priority)}${weeklySummary()}</div>
       <div class="today-cols">
         <div class="col-main">
+      <div class="t-o0">${fieldDesk(next || rescueCard(hour),priority)}</div>
       <div class="t-o1">${whyStrip()}</div>
       <div class="t-o4">${captureCard()}</div>
       <div class="t-o6">
       <section class="card now-card"><h2 class="sub">Now</h2>
         <div class="now-grid">
-          <div><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn primary" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</div>
+          <div><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</div>
           <div><span class="eyebrow">Today</span>${gymToday ? `<div class="gymday">${esc(gymToday)}</div>` : ''}${planHtml}</div>
           <div><span class="eyebrow">Other priorities</span>${recs}</div>
         </div>
@@ -375,12 +374,13 @@ function renderToday(){
       ${shape.extras ? itemCard() + sureCard() : ''}
       </div>
       <div class="t-o10">
-      <details class="card quiet-details" ${hour >= 18 ? 'open' : ''}><summary>Evening check-in · ten seconds, the one that counts</summary><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></details>
+      <details class="card quiet-details" ${hour >= 18 ? 'open' : ''}><summary>Evening check-in · ten seconds, the one that counts</summary><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn" onclick="submitCheckin()">Save evening check-in</button></details>
       </div>
       
 
         </div>
         <aside class="col-side" aria-label="Upcoming and learning">
+      <div class="t-o0">${weeklySummary()}</div>
       <div class="t-o5">${upcomingCard()}</div>
       <div class="t-o7">${learningCard()}</div>
       <div class="t-o8">
@@ -454,7 +454,7 @@ function renderStudy(){
   return `
     <section class="hero">
       <div class="eyebrow">Learning Journey · lesson → attempt → feedback → gap repair → exam</div>
-      <h1>See where you came from and what comes next.</h1>
+      <h1>Sources</h1>
       <p>Choose a path, study the current lesson, generate grounded questions and prove recall. Progress moves only when an evidence-bearing attempt succeeds.</p>
       <div class="journey-tabs">${curricula.map((row,index)=>`<button class="chip ${index===state.selectedCurriculum?'on':''}" onclick="selectCurriculum(${index})">${esc(row.title)} · ${row.progress_pct}%</button>`).join('')}</div>
     </section>
@@ -489,7 +489,7 @@ function quickExamReport(results){
   const waiting = results.length - graded.length;
   const review = graded.filter(x => x.evaluation.score < .7).length;
   const score = graded.length ? Math.round(100 * graded.reduce((sum, x) => sum + x.evaluation.score, 0) / graded.length) : null;
-  return `<section class="hero"><h1>${score === null ? 'No graded answers yet' : score + '% rubric coverage'}</h1><p>${graded.length} scored · ${waiting} awaiting review</p></section>
+  return `<section class="hero"><h1>Exams</h1><p>${score === null ? 'No graded answers yet' : score + '% rubric coverage'} · ${graded.length} scored · ${waiting} awaiting review</p></section>
     <section class="card"><h2>Review your answers</h2><p>${review} scored ${review === 1 ? 'answer needs' : 'answers need'} review.</p>
     ${waiting ? '<p>Compare the ungraded answers with your course rubric before using this attempt to judge readiness.</p>' : ''}
     <button class="btn primary" onclick="state.examSession=null;state.examResults=[];setTab('practice')">Open Recall</button></section>`;
@@ -505,11 +505,11 @@ function renderExam(){
     return `<section class="hero"><div class="eyebrow">Interactive test · ${session.index+1} of ${session.questions.length}</div><h1>Commit before feedback.</h1><p>The answer stays sealed until submission. Each rubric-scored answer updates your gap and streak evidence.</p></section><section class="desk-paper" style="max-width:900px;margin:auto"><div class="bar"><b style="width:${Math.round(100*session.index/session.questions.length)}%"></b></div><div class="review-prompt" style="margin:30px 0">${esc(q.prompt)}</div><textarea id="exam-answer" class="input" rows="10" placeholder="Write the complete answer from memory..."></textarea><button class="btn primary" onclick="submitExamAnswer()">Lock answer and grade</button></section>`;
   }
   return `
-    <section class="hero"><div class="eyebrow">Exam Forge · blueprint before questions · separate sealed key</div><h1>Practise the exam you will actually face.</h1><p>Only human-verified, source-grounded questions can enter a mock. The printable paper contains no answers; its answer key is kept apart from the questions.</p></section>
+    <section class="hero"><div class="eyebrow">Exam Forge · blueprint before questions · separate sealed key</div><h1>Exams</h1><p>Only human-verified, source-grounded questions can enter a mock. The printable paper contains no answers; its answer key is kept apart from the questions.</p></section>
     <div class="trust-pipeline"><div class="trust-step"><strong>Draft · ${s.trust_counts.draft||0}</strong>Not eligible</div><div class="trust-step"><strong>Grounded · ${s.trust_counts.grounded||0}</strong>Exact source span</div><div class="trust-step"><strong>Verified · ${s.trust_counts.verified||0}</strong>Human checked</div><div class="trust-step"><strong>Trusted · ${s.trust_counts.trusted||0}</strong>Clean practice history</div></div>
     <div class="atelier">
       <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Blueprint coverage</span>${subjects.map(subject=>`<div class="margin-note"><b>${esc(subject)}</b>${(s.sources||[]).filter(x=>x.subject===subject).length} source(s)</div>`).join('')||'<p class="mono">Capture sources first.</p>'}</aside>
-      <section class="desk-paper work-surface"><span class="eyebrow">Test now or freeze a paper</span><h2>Exam Blueprint</h2><label class="mono">Name</label><input id="exam-title" class="input" value="Practice Exam"><label class="mono">Subject or module</label><select id="exam-subject" class="input"><option value="">Mixed verified questions</option>${subjects.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select><div class="grid c2"><div><label class="mono">Questions</label><input id="exam-count" class="input" type="number" min="1" max="50" value="10"></div><div><label class="mono">Minutes</label><input id="exam-minutes" class="input" type="number" min="5" max="240" value="60"></div></div><div class="exam-seal">${verified} verified questions currently available. The engine refuses an exam larger than verified coverage.</div><div class="chips"><button class="btn primary" onclick="startQuickExam()">Start interactive test</button><button class="btn" onclick="forgeExam()">Create printable paper & key</button></div></section>
+      <section class="desk-paper work-surface"><span class="eyebrow">Test now or freeze a paper</span><h2>Exam Blueprint</h2><label class="mono">Name</label><input id="exam-title" class="input" value="Practice Exam"><label class="mono">Subject or module</label><select id="exam-subject" class="input"><option value="">Mixed verified questions</option>${subjects.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select><div class="grid c2"><div><label class="mono">Questions</label><input id="exam-count" class="input" type="number" min="1" max="50" value="10"></div><div><label class="mono">Minutes</label><input id="exam-minutes" class="input" type="number" min="5" max="240" value="60"></div></div><div class="exam-seal">${verified} verified questions currently available. The engine refuses an exam larger than verified coverage.</div><div class="chips"><button class="btn primary" onclick="startQuickExam()"${verified ? '' : ' disabled'}>Start interactive test</button><button class="btn" onclick="forgeExam()">Create printable paper & key</button></div></section>
       <aside class="evidence-margin" aria-label="Evidence notes"><span class="eyebrow">Exam weather</span><div class="margin-note"><b>${verified>=10?'Ready for a mixed mock':'Coverage still building'}</b>${verified>=10?'You have enough verified items for a ten-question paper.':'Verify grounded questions in Recall Studio first.'}</div><div class="margin-note"><b>Realism rule</b>Match the real exam format, points, allowed aids and time before treating a score as evidence.</div><button class="btn" onclick="setTab('practice')">Review question trust</button></aside>
     </div>
     <section class="card" style="margin-top:20px"><span class="eyebrow">Frozen exam papers</span><ul class="list">${exams||'<li>No frozen source-grounded exam yet.</li>'}</ul></section>`;
@@ -675,7 +675,7 @@ function renderAgents(){
   return `
     <section class="hero">
       <div class="eyebrow">Secondary system view · Reliability supports learning</div>
-      <h1>System Health, Agents & Audit Trail</h1>
+      <h1>System health</h1>
     </section>
     ${botCard()}
     <div class="grid c3">
@@ -699,7 +699,7 @@ function renderLoops(){
   const k = DATA.kaizen;
   const wk = k.weakest_area || {};
   return `
-    <header class="page-heading"><h1>Weekly Review</h1></header>
+    <header class="page-heading"><h1>Weekly review</h1></header>
     ${weeklyReview()}
     <details class="week-sheet"><summary>Weekly priorities and recent wins</summary>${weeklyDecisions()}</details>
     <div class="grid c2">
@@ -715,7 +715,6 @@ function renderLoops(){
         </ul>
       </details>
       <div class="paper">
-        <span class="eyebrow" style="color:var(--ochre)">Your rules</span>
         <h2>Your rules</h2>
         ${(DATA.laws||[]).length ? `<ol style="padding-left:20px;margin:0;display:grid;gap:6px">${DATA.laws.map(l => `<li value="${l.n||0}"><b>${esc(l.title)}</b> ${esc(l.detail)}</li>`).join('')}</ol>` : '<p>Your numbered rules appear here once you have written them down.</p>'}
       </div>
@@ -770,7 +769,7 @@ function renderCommunications(){
   return `
     <section class="hero">
       <div class="eyebrow">Communication Hub · calm, deliberate, supervised</div>
-      <h1>Reply well without giving away control.</h1>
+      <h1>Replies</h1>
       <p>Bring email and WhatsApp Business into one safe flow: inspect only when you ask, prepare a draft, let you edit it, and send only after an explicit confirmation.</p>
     </section>
     <div class="grid c2">

@@ -127,14 +127,9 @@ function carryWeekly(button){postWeekly({action:'carry',week:button.dataset.week
 WEEKLY_CSS = """
 .week-desk{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;margin-block:0 16px;align-items:start}
 .week-focus,.week-sheet{min-width:0;border-radius:12px;padding:clamp(16px,3vw,30px);display:grid;gap:12px;align-content:start}
-.week-focus{background:#173e32;color:#fff;--ink:#fff;--text:#fff;--muted:#d0e6dc;--line-strong:#8bb3a0}
-.week-focus h2{color:#fff;font-size:clamp(1.45rem,3vw,2.25rem);line-height:1.12;letter-spacing:-.03em;text-wrap:balance;overflow-wrap:anywhere}
-.week-focus p,.week-focus .mono,.week-label{color:#d0e6dc;max-width:54ch}
-.week-focus .btn{min-height:44px;background:#224c3d;color:#fff;border:1px solid #86af9b}
-.week-focus .btn.primary,.week-focus .btn[aria-pressed=true]{background:#e2eee7;color:#173e32;border-color:#e2eee7}
-.week-focus .btn:hover{border-color:#fff;box-shadow:0 0 0 1px currentColor}
-.week-focus .input{max-width:18rem;background:#fff;color:#173e32}
-.week-focus :focus-visible{outline:2px solid #f6db95;outline-offset:3px}
+.week-focus{background:var(--accent-soft);color:var(--ink);border:1px solid var(--line)}
+.week-focus h2{font-size:var(--fs-6);line-height:1.15;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}
+.week-focus p,.week-focus .mono,.week-label{color:var(--muted);max-width:54ch}
 .week-focus .next-card{margin:0;display:grid;gap:8px;justify-items:start}
 .week-budget{display:flex;flex-wrap:wrap;gap:8px}
 .week-sheet{background:var(--surface);border:1px solid var(--line);margin-block:0 16px}

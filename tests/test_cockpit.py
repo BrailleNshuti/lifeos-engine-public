@@ -154,7 +154,7 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert html_path.exists()
     html = html_path.read_text(encoding="utf-8")
     assert "LifeOS · cockpit" in html
-    assert "LifeOS · one place" in html
+    assert "LifeOS" in html
     assert 'data-tab="today" data-group="today"' in html
     assert "location.hash.replace('#','') || 'today'" in html
     assert "<h1>Today</h1>" in html
