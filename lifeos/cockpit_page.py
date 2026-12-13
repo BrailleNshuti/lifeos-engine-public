@@ -351,10 +351,12 @@ function renderToday(){
   return `
     <div class="compass">
       <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
+      ${whyStrip()}
       ${goalsHorizon()}
       <section class="card today-primary"><span class="eyebrow">Next action</span>${next || rescueCard(hour)}
         ${nearest ? `<p class="mono">Next assessment · ${esc(nearest.topic)} · ${nearest.days_left === 0 ? 'today' : 'in ' + nearest.days_left + (nearest.days_left === 1 ? ' day' : ' days')}</p>` : ''}
       </section>
+      ${captureCard()}
       ${shape.gentle ? '' : dueCard() + (botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : '')}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       <div class="today-grid">

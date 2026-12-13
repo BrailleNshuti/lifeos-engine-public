@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit: a strip on Today that quotes your own why (never generated, only numbers from your data, a lighter line on low sleep or energy), a quick capture box with `c` to focus it, an inbox you can turn into tasks, and a wins log. Private writes now go through `privatewrite.py`.
 - Cockpit: goals. Reads `goals.md` from your private home: a horizon line from today to your furthest target on Today, a card per goal with your own "why", milestones you can tick or add in the page, hours this week from your hours log, and suggested goals you can keep. Nothing is estimated. The public engine holds no goals.
 - Cockpit: no file paths or commands in what you read. Empty plan, meal and grocery lists now have an "add" box in the page (`/api/life/add`), advice text says "the hours log" instead of a command, and a test keeps paths and commands out of the page.
 - Cockpit: one design-token module (`lifeos/tokens.py`): calmer paper-and-ink palette, system font stacks, type and spacing scales, dark mode that follows the system until you choose, one shared chip and focus style, no lifting buttons, motion off when the system asks.
