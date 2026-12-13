@@ -1,12 +1,16 @@
 """Quick capture inbox (captures.md) and wins log (wins.md) in the owner's private home."""
 import datetime as dt
 import re
+from hashlib import sha256
 from pathlib import Path
 
+from . import tasks
 from .store import atomic_write_bytes
 
 LIMIT, MAX_LEN = 12, 300
 _FILES = {"idea": "captures.md", "win": "wins.md"}
+_IDEAS = re.compile(r"- \[([ xX])\] (\d{4}-\d{2}-\d{2}) \d{2}:\d{2} (.+)")
+_REMINDERS = re.compile(r"- \[([ xX])\] (\d{4}-\d{2}-\d{2}) (.+)")
 
 
 def _clean(text):
@@ -34,38 +38,45 @@ def _lines(home, name):
         return []
 
 
-def _open_indexes(lines):
-    return [n for n, l in enumerate(lines) if re.match(r"- \[ \] \d{4}-\d{2}-\d{2} \d{2}:\d{2} ", l)]
+def _entries(lines, pattern):
+    """Keep Markdown compatible. Count completed duplicates too so checking a box preserves its ID."""
+    seen = {}
+    kind = "idea" if pattern is _IDEAS else "reminder"
+    for index, line in enumerate(lines):
+        match = pattern.fullmatch(line)
+        if match:
+            checked, date, text = match.groups()
+            content = line[6:]
+            seen[content] = occurrence = seen.get(content, 0) + 1
+            identity = sha256(f"{kind}:{occurrence}:{content}".encode("utf-8")).hexdigest()[:32]
+            yield index, checked == " ", {"id": identity, "date": date, "text": text}
 
 
 def load(home):
     lines = _lines(home, "captures.md")
-    inbox = [{"date": lines[n][6:16], "text": lines[n][23:]} for n in _open_indexes(lines)]
+    inbox = [row for _, opened, row in _entries(lines, _IDEAS) if opened]
     wins = []
     for l in _lines(home, "wins.md"):
         m = re.match(r"- (\d{4}-\d{2}-\d{2}) (.+)$", l)
         if m:
             wins.append({"date": m.group(1), "text": m.group(2)})
-    return {"inbox": inbox[::-1][:LIMIT], "wins": wins[::-1][:LIMIT], "reminders": [{"date": d, "text": t} for d, _, t in _reminders(home)]}
+    reminders = (row for _, opened, row in _entries(_lines(home, "reminders.md"), _REMINDERS) if opened)
+    return {"inbox": inbox[::-1][:LIMIT], "wins": wins[::-1][:LIMIT],
+            "reminders": sorted(reminders, key=lambda row: row["date"])[:20]}
 
 
-def clear(home, index):
-    """Mark the index-th item of the list shown (newest first) as done; the line stays in the file."""
-    lines = _lines(home, "captures.md")
-    opened = _open_indexes(lines)[::-1][:LIMIT]
-    if not 0 <= index < len(opened):
-        raise ValueError("That item does not exist.")
-    lines[opened[index]] = lines[opened[index]].replace("- [ ]", "- [x]", 1)
-    atomic_write_bytes(Path(home) / "captures.md", ("\n".join(lines) + "\n").encode("utf-8"))
-
-
-def _reminders(home):
-    out = []
-    for n, l in enumerate(_lines(home, "reminders.md")):
-        m = re.match(r"- \[ \] (\d{4}-\d{2}-\d{2}) (.+)$", l)
-        if m:
-            out.append((m.group(1), n, m.group(2)))
-    return sorted(out)[:20]
+def _finish(home, action, identity):
+    pattern, filename = (_REMINDERS, "reminders.md") if action == "remind_done" else (_IDEAS, "captures.md")
+    lines = _lines(home, filename)
+    match = next((entry for entry in _entries(lines, pattern) if entry[2]["id"] == identity), None)
+    if match is None:
+        raise ValueError("Refresh Today. This item has changed or is no longer available.")
+    index, opened, row = match
+    result = tasks.from_capture(home, row, opened).stem if action == "convert" else None
+    if opened:
+        lines[index] = lines[index].replace("- [ ]", "- [x]", 1)
+        atomic_write_bytes(Path(home) / filename, ("\n".join(lines) + "\n").encode("utf-8"))
+    return result
 
 
 def add_reminder(home, date, text):
@@ -79,28 +90,12 @@ def add_reminder(home, date, text):
     return line
 
 
-def remind_done(home, index):
-    items, lines = _reminders(home), _lines(home, "reminders.md")
-    if not 0 <= index < len(items):
-        raise ValueError("That reminder does not exist.")
-    n = items[index][1]
-    lines[n] = lines[n].replace("- [ ]", "- [x]", 1)
-    atomic_write_bytes(Path(home) / "reminders.md", ("\n".join(lines) + "\n").encode("utf-8"))
-
-
 def apply(home, body):
-    if body.get("action") == "add":
+    action = body.get("action")
+    if action == "add":
         return add(home, body.get("kind", ""), body.get("text", ""))
-    if body.get("action") == "clear":
-        try:
-            return clear(home, int(body.get("index", -1)))
-        except (TypeError, OverflowError) as e:
-            raise ValueError("Those values do not look right.") from e
-    if body.get("action") == "remind":
+    if action == "remind":
         return add_reminder(home, body.get("date", ""), body.get("text", ""))
-    if body.get("action") == "remind_done":
-        try:
-            return remind_done(home, int(body.get("index", -1)))
-        except (TypeError, OverflowError) as e:
-            raise ValueError("Those values do not look right.") from e
+    if action in ("clear", "convert", "remind_done"):
+        return _finish(home, action, body.get("id"))
     raise ValueError("Unknown capture action.")
