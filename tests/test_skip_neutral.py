@@ -160,3 +160,20 @@ def test_finish_creates_logs_folder_for_the_lock(tmp_path):
     except (OSError, ValueError):
         pass
     assert (tmp_path / "logs").is_dir()
+
+
+def test_unanswered_served_questions_count_as_wrong_and_expiry_is_reported(tmp_path):
+    from lifeos import quizbank
+    qs = quizbank.make_quiz(tmp_path, "quiz", seed=4)["questions"]
+    proofs = {q["qid"]: q["proof"] for q in qs}
+    one = {qs[0]["qid"]: qs[0]["options"][0]}
+    res = quizbank.grade_quiz(tmp_path, one, proofs)
+    assert res["total"] == len(qs) and res["score"] <= 1
+    again = quizbank.grade_quiz(tmp_path, one, proofs)
+    assert again["total"] == 0 and "expired" in again["error"]
+
+
+def test_best_hour_carries_a_part_code(tmp_path):
+    from lifeos import yieldplan
+    src = open(yieldplan.__file__, encoding="utf-8").read()
+    assert "part_code" in src

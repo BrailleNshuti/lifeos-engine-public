@@ -6,7 +6,7 @@ import re
 
 from . import applications
 
-NEED = re.compile(r"([A-Za-z][\w -]{0,30}?)\s+(\d{1,3})\s*d\b")
+NEED = re.compile(r"([A-Za-z][\w -]{0,30}?)\s+(\d{1,3})\s*(?:d|days?)\b")
 
 
 def needs(text):
