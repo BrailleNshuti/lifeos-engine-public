@@ -351,6 +351,7 @@ function renderToday(){
   return `
     <div class="compass">
       <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
+      ${goalsHorizon()}
       <section class="card today-primary"><span class="eyebrow">Next action</span>${next || rescueCard(hour)}
         ${nearest ? `<p class="mono">Next assessment · ${esc(nearest.topic)} · ${nearest.days_left === 0 ? 'today' : 'in ' + nearest.days_left + (nearest.days_left === 1 ? ' day' : ' days')}</p>` : ''}
       </section>
@@ -367,6 +368,7 @@ function renderToday(){
       ${shape.extras ? itemCard() + sureCard() : ''}
       ${shape.extras && (pf.owner || pf.focus) ? `<details class="card quiet-details"><summary>Personal focus</summary><p>${pf.owner ? esc(pf.owner) + ' · ' : ''}${esc(pf.focus || 'No focus set.')}</p></details>` : ''}
       <section class="card"><span class="eyebrow">Evening check-in</span><h3>Ten seconds. This is the one that counts.</h3><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn primary" onclick="submitCheckin()">Save evening check-in</button></section>
+      ${goalsWall()}
       ${shape.extras ? `<details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>` : ''}
     </div>
   `;

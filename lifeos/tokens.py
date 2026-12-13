@@ -51,7 +51,9 @@ body{background:var(--bg)}
 .card{background:var(--surface);border-radius:var(--r);padding:var(--sp-6);box-shadow:var(--shadow)}
 .hero{background:var(--surface);border-radius:var(--r-lg)}
 .rail{background:var(--rail);color:var(--ink);border-right:1px solid var(--line)}
-.nav{color:var(--muted)}.nav.on{color:var(--accent);background:var(--accent-soft);font-weight:700}.nav:hover{color:var(--ink);background:var(--accent-soft)}
+.brand .mono,.nav .mono{color:var(--muted)}.brand{border-bottom-color:var(--line)}.grp{color:var(--muted)}
+.rail-tool{border-color:var(--line-strong);background:transparent;color:var(--ink)}.rail-tool:hover{background:var(--accent-soft)}
+.nav{color:var(--muted)}.nav.on{color:var(--accent);background:var(--accent-soft);font-weight:700;border-left-color:var(--accent)}.nav:hover{background:var(--accent-soft)}.nav:hover{color:var(--ink);background:var(--accent-soft)}
 .btn{transition:background-color 120ms var(--ease-in),border-color 120ms var(--ease-in)}
 .btn:hover{background:var(--accent-soft);border-color:var(--accent);box-shadow:none}
 .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}.btn.primary:hover{background:var(--accent);filter:brightness(1.08)}
