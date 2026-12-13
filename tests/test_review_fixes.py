@@ -89,7 +89,8 @@ def test_buttons_carry_the_question_id(tmp_path):
 
     telegram.tick(tmp_path, Api(), 42, at(10))
     qid = [e for e in evs(tmp_path) if e["t"] == "asked"][0]["qid"]
-    assert seen[0][0][0][1] == f"pick:{qid}:1"
+    asked = [e for e in evs(tmp_path) if e["t"] == "asked"][0]
+    assert seen[0][0][0][1] == f"pick:{telegram._askref(qid, asked['at'])}:1"
 
 
 # 4. question ids survive edits of the file

@@ -64,6 +64,12 @@ def _ref(qid):
     return qid if re.fullmatch(r"[A-Za-z0-9_.-]{1,30}", qid) else "q" + hashlib.sha1(qid.encode()).hexdigest()[:10]
 
 
+def _askref(qid, salt=""):
+    """Button id for one ask: the question id plus a 4-character hash of when it was asked, so a button on an older message of a
+    re-asked question cannot be graded against the new option order."""
+    return f"{_ref(qid)}:{hashlib.sha1(str(salt).encode()).hexdigest()[:4]}"
+
+
 def _is_right(question, answer):
     if not any(answercheck.says(answer, a) for a in question["answers"]):
         return False
@@ -127,7 +133,7 @@ def _question_message(question, i=None, n=None, salt=""):
     if not opts:
         return text, None
     text += "\n" + "\n".join(f"{letter}) {option}" for letter, option in zip(choices.LETTERS, opts)) + "\nTap a letter (A✓ to D✓ if you are sure) or type your answer."
-    ref = _ref(question["qid"]) + ":"
+    ref = _askref(question["qid"], salt) + ":"
     row = [(letter, f"pick:{ref}{n_}") for n_, letter in enumerate(choices.LETTERS, 1)]
     sure = [(f"{letter}✓", f"pick:{ref}{n_ + 4}") for n_, letter in enumerate(choices.LETTERS, 1)]
     return text, [row, sure, [("💡 Hint", "hint"), ("⏭ Skip", "skip")]]
@@ -371,7 +377,7 @@ def _handle_reply(home, api, text, now):
         _skip(home, api, now)
         return
     pick = re.fullmatch(r"/pick (?:(\S{1,80}) )?(\d)", text)
-    if pick and pick.group(1) and (not pending or _ref(pending["qid"]) != pick.group(1)):
+    if pick and pick.group(1) and (not pending or pick.group(1) not in (_askref(pending["qid"], pending["at"]), _ref(pending["qid"]))):
         api.send("That question is already closed. Send next for a new one.")
         return
     if pick and not pending:
