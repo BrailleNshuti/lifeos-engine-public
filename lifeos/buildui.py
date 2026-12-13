@@ -85,7 +85,7 @@ function sylFold(name){
     const readBtn = (path, text) => `<button class="km-lesson" onclick="sylRead(${esc(JSON.stringify(r.repo))},${esc(JSON.stringify(path))})">${esc(text)}</button>`;
     const items = (r.outline || []).map(i => `<li style="margin-left:${Math.max(0, (Number(i.level) || 1) - 1) * 14}px">${i.path ? readBtn(i.path, i.text) : esc(i.text)}</li>`).join('');
     const lessons = (r.lessons || []).map(i => `<li>${readBtn(i.path, i.text)}</li>`).join('');
-    return `<div class="km-repo"><b>${link}</b> ${readBtn('README.md', 'Read README')}${r.fetched ? ` <span class="mono">copied ${esc(r.fetched)}</span>` : ''}${lessons ? `<div class="mono">Lessons (${(r.lessons || []).length})</div><ul>${lessons}</ul>` : ''}${items ? `<ul>${items}</ul>` : (lessons ? '' : '<p class="mono">No outline copied. In a terminal: lifeos syllabus sync (a few repos have no README.md; open the link instead)</p>')}</div>`;
+    return `<div class="km-repo"><b>${link}</b> ${readBtn('README.md', 'Read README')}${r.fetched ? ` <span class="mono">copied ${esc(r.fetched)}</span>` : ''}${lessons ? `<div class="mono">Lessons (${(r.lessons || []).length})</div><ul>${lessons}</ul>` : ''}${items ? `<ul>${items}</ul>` : (lessons ? '' : '<p class="mono">No outline yet for this repo. Open the link to read it there.</p>')}</div>`;
   }).join('');
   return `<details class="km-syl"><summary>Study from GitHub · ${row.repos.length} repo${row.repos.length === 1 ? '' : 's'}</summary>${body}</details>`;
 }
@@ -113,7 +113,7 @@ function renderCareer(){
   const rows = skills.map(s => {
     const steps = [0, 1, 2, 3, 4].map(i => `<i class="${i < s.level ? 'on' : ''} ${i + 1 === s.target ? 'goal' : ''}"></i>`).join('');
     return `<div class="km-row"><div><b>${esc(s.skill)}</b><div class="mono">${s.proof ? 'Proved: ' + esc(s.proof) : 'No proof yet'}</div></div>
-      <div class="km-steps" title="Level ${s.level} of target ${s.target}">${steps}</div><div class="km-next"><b>Next proof:</b> ${esc(s.next_proof || 'see learning/career-mastery/README.md')}</div>${sylFold(s.skill)}</div>`;
+      <div class="km-steps" title="Level ${s.level} of target ${s.target}">${steps}</div><div class="km-next"><b>Next proof:</b> ${esc(s.next_proof || 'not set yet')}</div>${sylFold(s.skill)}</div>`;
   }).join('');
   const targets = ((DATA.profile || {}).targets || []).map((t, n) => `<li><span><b>${n + 1}. ${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · ' + esc(t.detail) : ''}</span></span></li>`).join('');
   return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>${started} of ${total} skills started</h1>

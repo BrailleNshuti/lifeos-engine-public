@@ -29,6 +29,17 @@ async function quickLog(area){
     if(r){ toast('Logged 30 min · ' + QUICK_AREAS[area]); refreshState(); }
   } finally { setTimeout(() => { quickBusy = false; }, 1500); }
 }
+function plainCmd(s){ return String(s || '').replace(/`lifeos log (hours|health|proof|ledger)[^`]*`/g, (m, a) => 'the ' + a + ' log').replace(/`lifeos week`/g, 'the weekly report').replace(/`[^`]*`/g, ''); }
+function emptyState(line, form){ return `<div class="empty-state"><p>${line}</p>${form || ''}</div>`; }
+function addForm(kind, placeholder, label){ return `<form class="add-line" onsubmit="return lifeAdd(event,'${kind}')"><input class="input" name="t" maxlength="200" placeholder="${esc(placeholder)}" aria-label="${esc(label)}"><button class="btn primary" type="submit">${esc(label)}</button></form>`; }
+async function lifeAdd(ev, kind){
+  ev.preventDefault();
+  const input = ev.target.elements.t, text = input.value.trim();
+  if(!text) return false;
+  const r = await apiPost('/api/life/add', {kind, text});
+  if(r){ input.value = ''; toast('Added'); refreshState(); }
+  return false;
+}
 function renderHeat(h){
   if(!h || !(h.weeks || []).length) return '';
   const label = d => d.future ? '' : d.date + ': ' + ((d.kinds || []).length ? d.kinds.join(', ') : 'no evidence');
@@ -60,7 +71,7 @@ function renderLife(now){
   const classToday = (life.classes || []).filter(c => c.date === iso).map(c => c.what), nextClass = (life.classes || []).find(c => c.date > iso);
   const slots = life.schedule || [], nextIdx = slots.findIndex(x => x.time >= hm);
   const sched = slots.map((x, i) => `<div class="slot${i < (nextIdx < 0 ? slots.length : nextIdx) ? ' past' : (i === nextIdx ? ' next' : '')}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('')
-    || '<p class="empty">Add life/week.md: one line per time, e.g. “- 05:00 Wake, water, gym bag”.</p>';
+    || emptyState('No plan for today yet.', addForm('week', '05:00 Wake, water, gym bag', 'Add to today'));
   const nextLine = nextIdx >= 0 ? `<span>Next <b>${esc(slots[nextIdx].time)}</b> ${esc(slots[nextIdx].what)}</span>` : (slots.length ? '<span>Nothing else planned today. Rest counts.</span>' : '');
   const classLine = classToday.length ? `<span>Class today <b>${esc(classToday.join(' · '))}</b></span>` : (nextClass ? `<span>Next class <b>${esc(nextClass.date)}</b> ${esc(nextClass.what)}</span>` : '');
   const short = x => x.length > 18 ? x.slice(0, 17) + '…' : x;
@@ -73,13 +84,13 @@ function renderLife(now){
   const groceries = items.length ? `<div class="lf-progress"><b style="width:${pct}%"></b></div><p class="lf-note">${done.length} of ${items.length} bought</p><div class="lf-list">${open.map(box).join('') || '<p class="empty">All bought.</p>'}</div>`
     + (done.length ? `<details class="lf-fold"><summary>Bought (${done.length})</summary>${done.map(box).join('')}</details>` : '')
     + (notes.length ? `<details class="lf-fold"><summary>Shopping plan</summary>${notes.map(g => `<p class="lf-note">${esc(g.item)}</p>`).join('')}</details>` : '')
-    : '<p class="empty">Add life/groceries.md: “- [ ] Eggs”.</p>';
+    : emptyState('Your shopping list is empty.', addForm('groceries', 'Eggs', 'Add item'));
   const week = order.map(d => { const r = meals.filter(x => x.kind === 'day' && x.day === d); return r.length ? `<h4>${d}</h4>${r.map(mealRow).join('')}` : ''; }).join('');
   const every = meals.filter(x => x.kind === 'daily').map(mealRow).join(''), rules = meals.filter(x => x.kind === 'note');
   const fold = (week || every) ? `<details class="lf-fold"><summary>Whole week of meals</summary>${every ? '<h4>Every day</h4>' + every : ''}${week}</details>` : '';
   const ruleFold = rules.length ? `<details class="lf-fold"><summary>Rules and notes (${rules.length})</summary>${rules.map(x => `<p class="lf-note"><b>${esc(x.what)}</b> ${esc(x.detail)}</p>`).join('')}</details>` : '';
   const mealCard = meals.length ? `<section class="card"><span class="eyebrow">Today’s meals</span>${kcal ? `<div class="lf-chips"><span class="lf-chip">${kcal} kcal</span>${prot ? `<span class="lf-chip">${prot} g protein</span>` : ''}</div>` : ''}${todays.map(mealRow).join('') || '<p class="empty">No meals planned for today.</p>'}${fold}${ruleFold}</section>`
-    : '<section class="card"><span class="eyebrow">Meals</span><p class="empty">Add life/meals.md: “- Sunday prep: rice, chicken, lentils”.</p></section>';
+    : `<section class="card"><span class="eyebrow">Meals</span>${emptyState('No meals planned yet.', addForm('meals', 'Sunday prep: rice, chicken, lentils', 'Add meal'))}</section>`;
   const heatCard = DATA.heat ? `<section class="card"><span class="eyebrow">Evidence · last ${DATA.heat.weeks.length} weeks</span>${renderHeat(DATA.heat)}</section>` : '';
   const quickCard = `<section class="card"><span class="eyebrow">Log a 30-minute block</span><div class="chips">${Object.keys(QUICK_AREAS).map(a => `<button class="btn" onclick="quickLog('${a}')">${esc(QUICK_AREAS[a])}</button>`).join('')}</div><p class="lf-note">One tap adds one row of 0.5 hours to today’s hours log. Rows are never edited from here, so tap once.</p></section>`;
   return `<div class="lf"><section class="lf-hero"><span class="eyebrow">${esc(dn)} · ${esc(iso)}</span><h1>${esc(title(gym[dn]) || (hasGym ? 'Rest day' : 'No training plan yet'))}</h1>${(gym[dn] || '').match(/\(.*\)/) ? `<span class="mono">${esc((gym[dn].match(/\((.*)\)/) || [])[1])}</span>` : ''}<div class="lf-sub">${nextLine}${classLine}</div><div class="lf-week">${strip}</div></section>

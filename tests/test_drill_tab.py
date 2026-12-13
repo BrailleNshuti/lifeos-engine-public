@@ -32,7 +32,7 @@ def test_choosing_a_chip_updates_state_without_reading_the_page():
 
 
 def test_an_exported_file_explains_that_creating_needs_the_live_cockpit():
-    assert "lifeos cockpit --serve" in run_drill(proto="file:")
+    assert "needs the live Cockpit" in run_drill(proto="file:")
     assert "lifeos cockpit --serve" not in run_drill(proto="http:")
 
 
@@ -61,4 +61,4 @@ def test_choose_format_shows_the_right_answer_after_hand_in():
 
 def test_choose_format_in_an_export_says_it_needs_the_live_cockpit():
     out = run_drill("state.drill.format='choose';", proto="file:")
-    assert "needs the live cockpit" in out
+    assert "needs the live Cockpit" in out

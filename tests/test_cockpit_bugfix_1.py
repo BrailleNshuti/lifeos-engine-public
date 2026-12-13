@@ -46,7 +46,7 @@ def test_check_in_explains_what_is_missing_before_posting(demo):
 
 def test_server_errors_are_shown_as_they_are_and_only_exports_get_the_export_hint(demo):
     body = fn(page(demo), "apiPost")
-    assert "file:" in body and body.count("Static export mode") == 1 and "e.message" in body
+    assert "file:" in body and body.count("saved copy") == 1 and "e.message" in body
 
 
 def test_served_cockpit_is_threaded_and_times_out_half_open_connections():

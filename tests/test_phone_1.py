@@ -48,7 +48,7 @@ def test_submitted_pulse_draft_is_cleared_and_loops_text_is_escaped(demo):
     html = page(demo)
     assert "clearDraft('p-answer')" in fn(html, "submitPulse")
     loops = fn(html, "renderLoops")
-    assert "${k.top_change}" not in loops and "${esc(k.top_change)}" in loops and "7A4A1E" not in loops
+    assert "${k.top_change}" not in loops and "${esc(plainCmd(k.top_change))}" in loops and "7A4A1E" not in loops
 
 
 def test_handlers_pass_data_as_json_strings_not_hand_quoted(demo):
