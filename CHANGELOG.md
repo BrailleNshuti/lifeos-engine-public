@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Front end: one shared layout layer, one title per tab, Today in two aligned columns, calmer colours, undefined spacing tokens fixed.
 - Today and Weekly Review share a private commitment ledger. Pick time for the next action, keep proof for completed commitments, and carry open work into the next week.
 - Direction shows career evidence next to the active project, turns a skill proof into a task draft, and gives application deadlines and submitted applications their own view. Weekly Review shows priorities and recent wins with an action to draft next week's work.
 - Cockpit Today leads with the nearest actionable deadline, brings dated tasks and applications into Upcoming, preserves unsaved captures after failed requests, and links directly to the relevant task. Find searches captures, goals and task details. Exam results distinguish graded answers from those awaiting review.

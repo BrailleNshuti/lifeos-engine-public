@@ -102,7 +102,7 @@ function renderMock(){
   }
   if(typeof drillStyle === 'function') drillStyle();
   const chips = (m.topics || []).map(t => `<button class="dr-chip ${t === m.topic ? 'on' : ''}" aria-pressed="${t === m.topic}" onclick='mockPick(${esc(JSON.stringify(t))})'>${esc(t)}</button>`).join('');
-  return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Sit the real shape: multiple choice, SQL, written.</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
+  return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Mock exam</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
     <section class="card"><div class="dr-row">${chips || '<span class="empty">' + (live ? 'Loading topics…' : 'Open the live Cockpit to load topics') + '</span>'}</div>
     ${mockTrend(m)}
     <p><button class="btn primary" onclick="mockBuild()" ${live && m.topics ? '' : 'disabled'}>${m.busy ? 'Building…' : 'Build 90-point mock'}</button></p></section>`;

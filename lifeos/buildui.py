@@ -147,7 +147,7 @@ function renderCareer(){
       <div class="km-steps" title="Level ${s.level} of target ${s.target}">${steps}</div><div class="km-next"><b>Next proof:</b> ${esc(s.next_proof || 'not set yet')}</div>${sylFold(s.skill)}</div>`;
   }).join('');
   const targets = ((DATA.profile || {}).targets || []).map((t, n) => `<li><span><b>${n + 1}. ${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · ' + esc(t.detail) : ''}</span></span></li>`).join('');
-  return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>${started} of ${total} skills started</h1>
+  return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>Knowledge map</h1><p class="lead">${started} of ${total} skills started</p>
       <p>Each bar has five steps: 0 fresh, 3 timed without AI, 4 shipped. Mastery ${esc(pct)}%. Pick the skill whose next proof takes under an hour.</p></section>
     ${sylReader()}
     ${(DATA.skill_proof || []).length ? projectFold('Measured practice evidence', '<ul>' + DATA.skill_proof.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>') : ''}

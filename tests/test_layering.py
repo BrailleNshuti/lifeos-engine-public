@@ -7,7 +7,7 @@ PKG = Path(__file__).resolve().parent.parent / "lifeos"
 
 # A module may import only from a lower layer (a smaller number). Same layer = no import.
 LAYER = {
-    "weeklyhub": 1, "weeklyui": 0,
+    "weeklyhub": 1, "weeklyui": 0, "layoutui": 0,
     "skillproof": 2,
     "diag": -2, "store": -1,
     "home": 0, "hooks": 0, "verify": 0, "guard": 0, "check": 0, "tasks": 0, "week": 0, "labcard": 0, "labscore": 0, "policy": 0,
@@ -100,3 +100,12 @@ def test_private_cross_module_uses_only_shrink():
     assert not (found - KNOWN_PRIVATE_USES), f"new private cross-module use: {sorted(found - KNOWN_PRIVATE_USES)}"
     assert not (KNOWN_PRIVATE_USES - found), f"fixed: delete from KNOWN_PRIVATE_USES: {sorted(KNOWN_PRIVATE_USES - found)}"
 
+
+
+def test_layout_layer_defines_every_spacing_token_it_uses():
+    from lifeos import layoutui, tokens
+    css = tokens.TOKENS_CSS + layoutui.LAYOUT_CSS
+    import re
+    used = set(re.findall(r"var\((--(?:sp|hair)-?[\w]*)\)", css))
+    defined = set(re.findall(r"(--(?:sp|hair)-?[\w]*):", css))
+    assert used <= defined, sorted(used - defined)
