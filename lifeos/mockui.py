@@ -100,6 +100,7 @@ function renderMock(){
     return `<div class="mk-bar"><span class="mk-clock" id="mk-clock">--:--</span><span id="mk-count">${mockAnswered()} of ${m.sheet.items.length} answered</span><button class="btn primary" onclick="mockMark()">${m.busy ? 'Marking…' : 'Mark it'}</button></div>
       <section class="hero"><span class="eyebrow">${esc(m.sheet.topic)} · ${m.sheet.total} points · ${m.sheet.minutes} minutes</span><h1>No notes, no AI, no feedback until you mark.</h1></section>${body}`;
   }
+  if(typeof drillStyle === 'function') drillStyle();
   const chips = (m.topics || []).map(t => `<button class="dr-chip ${t === m.topic ? 'on' : ''}" aria-pressed="${t === m.topic}" onclick='mockPick(${esc(JSON.stringify(t))})'>${esc(t)}</button>`).join('');
   return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Sit the real shape: multiple choice, SQL, written.</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
     <section class="card"><div class="dr-row">${chips || '<span class="empty">' + (live ? 'Loading topics…' : 'Open the live cockpit: lifeos cockpit --serve') + '</span>'}</div>

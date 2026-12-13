@@ -46,7 +46,7 @@ function renderLife(now){
   lifeStyle(); now = now || new Date();
   const life = DATA.life || {}, order = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], dn = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][now.getDay()];
   const iso = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-  const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), gym = life.gym || {};
+  const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), gym = life.gym || {}, hasGym = Object.keys(gym).length > 0;
   const title = s => String(s || '').replace(/\s*\(.*\)\s*/, '');
   const meals = (life.meals || []).map(m => {
     const n = String(m.name), mo = n.match(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b\s*(.*)$/i), kc = n.match(/about ([\d,]+) kcal(?:, (\d+) g protein)?/i);
@@ -64,7 +64,7 @@ function renderLife(now){
   const nextLine = nextIdx >= 0 ? `<span>Next <b>${esc(slots[nextIdx].time)}</b> ${esc(slots[nextIdx].what)}</span>` : (slots.length ? '<span>Nothing else planned today. Rest counts.</span>' : '');
   const classLine = classToday.length ? `<span>Class today <b>${esc(classToday.join(' · '))}</b></span>` : (nextClass ? `<span>Next class <b>${esc(nextClass.date)}</b> ${esc(nextClass.what)}</span>` : '');
   const short = x => x.length > 18 ? x.slice(0, 17) + '…' : x;
-  const strip = order.map(d => `<span class="${d === dn ? 'today' : ''}" title="${esc(title(gym[d]) || 'rest')}">${d} · ${esc(short(title(gym[d]) || 'rest'))}</span>`).join('');
+  const strip = order.map(d => `<span class="${d === dn ? 'today' : ''}" title="${esc(title(gym[d]) || (hasGym ? 'rest' : '·'))}">${d} · ${esc(short(title(gym[d]) || (hasGym ? 'rest' : '·')))}</span>`).join('');
   const noteRe = /^(budget|shopping days|main shop|check day|check your)/i, groc = (life.groceries || []).map((g, i) => Object.assign({i}, g));
   const items = groc.filter(g => !noteRe.test(g.item)), notes = groc.filter(g => noteRe.test(g.item));
   const isOn = g => { const v = localStorage.getItem('lifeos_groc_' + g.i + '_' + g.item); return v ? v === '1' : g.done; };
@@ -82,7 +82,7 @@ function renderLife(now){
     : '<section class="card"><span class="eyebrow">Meals</span><p class="empty">Add life/meals.md: “- Sunday prep: rice, chicken, lentils”.</p></section>';
   const heatCard = DATA.heat ? `<section class="card"><span class="eyebrow">Evidence · last ${DATA.heat.weeks.length} weeks</span>${renderHeat(DATA.heat)}</section>` : '';
   const quickCard = `<section class="card"><span class="eyebrow">Log a 30-minute block</span><div class="chips">${Object.keys(QUICK_AREAS).map(a => `<button class="btn" onclick="quickLog('${a}')">${esc(QUICK_AREAS[a])}</button>`).join('')}</div><p class="lf-note">One tap adds one row of 0.5 hours to today’s hours log. Rows are never edited from here, so tap once.</p></section>`;
-  return `<div class="lf"><section class="lf-hero"><span class="eyebrow">${esc(dn)} · ${esc(iso)}</span><h1>${esc(title(gym[dn]) || 'Rest day')}</h1>${(gym[dn] || '').match(/\(.*\)/) ? `<span class="mono">${esc((gym[dn].match(/\((.*)\)/) || [])[1])}</span>` : ''}<div class="lf-sub">${nextLine}${classLine}</div><div class="lf-week">${strip}</div></section>
+  return `<div class="lf"><section class="lf-hero"><span class="eyebrow">${esc(dn)} · ${esc(iso)}</span><h1>${esc(title(gym[dn]) || (hasGym ? 'Rest day' : 'No training plan yet'))}</h1>${(gym[dn] || '').match(/\(.*\)/) ? `<span class="mono">${esc((gym[dn].match(/\((.*)\)/) || [])[1])}</span>` : ''}<div class="lf-sub">${nextLine}${classLine}</div><div class="lf-week">${strip}</div></section>
     <div class="lf-grid"><section class="card"><span class="eyebrow">Your day</span>${sched}</section>${mealCard}</div>
     <div class="lf-grid">${heatCard}${quickCard}</div>
     <section class="card"><span class="eyebrow">Groceries</span>${groceries}</section></div>`;

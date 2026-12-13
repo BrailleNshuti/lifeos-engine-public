@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit bug fixes from the front-end audit: no focus box around page titles; Mock topic chips styled; rules split and numbered correctly even when several share a line; no raw JSON in the monthly review; Plan opens on all lanes and lanes match whole words; the idle Live badge no longer reloads the page; Life says "No training plan yet" instead of "Rest"; stale connector wording removed.
 
 - Cockpit: Today leads with the next action and assessment, Learn puts study controls first, and Direction leads with the next deliverable or a single setup action.
 - Study desk tidy-up: shorter header, long task names clipped, exam radar moved under the focus card (top 5, days as a number, rest folded), smaller clock, no big zero streak.
