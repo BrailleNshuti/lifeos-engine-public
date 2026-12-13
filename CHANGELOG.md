@@ -3,6 +3,9 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Telegram: the morning plan lists due applications and deadlines; `/apps` shows them.
+- Fix: a mock sheet is marked once even when two requests arrive together; its time limit is stored in the key, so overtime is measured against the real limit.
+- Fix: skipped questions no longer count as wrong answers in focus, scorecard or the evening score. The Next quiz opens on the Practice lab with its topic.
 - Applications: `life/applications.md` (dated rows for master's, job and document deadlines) feeds a "Due soon" card on Today.
 - Today shows a "Next: <topic> · quick quiz" button that opens a quiz on the topic most in need in one click.
 

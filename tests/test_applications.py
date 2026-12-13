@@ -42,3 +42,11 @@ def test_cockpit_data_and_today_card(tmp_path):
     home = _home(tmp_path, "- 2026-12-20 | job | Example GmbH | applied | follow up\n")
     assert cockpit.build_cockpit_data(home)["applications"]["due"][0]["item"] == "Example GmbH"
     assert "function dueCard(" in open(cockpit_page.__file__, encoding="utf-8").read()
+
+
+def test_morning_plan_lists_due_rows(tmp_path):
+    import datetime as dt
+    from lifeos import telegram
+    home = _home(tmp_path, "- 2026-12-15 | masters | Example Uni MSc | todo | order transcript\n- 2027-03-01 | job | Later | todo | x\n")
+    text = telegram._plan_text(home, dt.datetime(2026, 12, 13, 6, 0))
+    assert "Example Uni MSc: in 2 days · order transcript" in text and "Later" not in text

@@ -1,0 +1,62 @@
+"""A skipped question is neither right nor wrong for focus, the scorecard or the evening score."""
+import json
+
+from lifeos import eventlog, focus
+
+
+def _write(home, rows):
+    (home / "logs").mkdir(parents=True, exist_ok=True)
+    (home / "logs" / "hourly.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+
+def test_event_reader_drops_skip_answers(tmp_path):
+    _write(tmp_path, [{"t": "answered", "at": "2026-12-12T10:00", "qid": "a", "topic": "sql", "ok": False, "skipped": True},
+                      {"t": "answered", "at": "2026-12-12T10:01", "qid": "b", "topic": "sql", "ok": True}])
+    rows = [json.loads(x) for x in eventlog.lines(tmp_path)]
+    assert [r["qid"] for r in rows] == ["b"]
+
+
+def test_skips_do_not_lower_focus_accuracy(tmp_path):
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "exams.md").write_text("- 2027-03-02 | sql | exam\n", encoding="utf-8")
+    import datetime as dt
+    _write(tmp_path, [{"t": "answered", "at": "2026-12-12T10:00", "qid": f"s{i}", "topic": "sql", "ok": False, "skipped": True} for i in range(3)])
+    row = focus.ranked(tmp_path, dt.date(2026, 12, 13))[0]
+    assert row["answers"] == 0
+
+
+def test_drill_start_next_opens_the_drill_tab_with_the_topic():
+    from lifeos import drillui
+    body = drillui.DRILL_JS.split("function startNext(", 1)[1].split("\nasync function ", 1)[0]
+    assert "setTab('drill')" in body and "d.topic" in body
+
+
+def test_quiz_topic_match_ignores_case(tmp_path):
+    from lifeos import quizbank
+    q = quizbank.make_quiz(tmp_path, "quiz", topic="SQL", seed=1)
+    assert all(x["topic"].lower() == "sql" for x in q["questions"])
+
+
+def test_marking_a_sheet_twice_at_once_counts_once(tmp_path):
+    import datetime as dt
+    import threading
+    from lifeos import fullexam
+    (tmp_path / "logs").mkdir()
+    sheet, _ = fullexam.build(tmp_path, "robotics", 3, "2026-12-01", None, name="exam-robotics-2026-12-01-s3")
+    ts = [threading.Thread(target=fullexam.finish, args=(tmp_path, sheet, {1: "A"}, dt.date(2026, 12, 1))) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    rows = (tmp_path / "logs" / "mocks.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 1
+
+
+def test_overtime_uses_the_minutes_stored_in_the_key(tmp_path):
+    import datetime as dt
+    import json
+    from lifeos import fullexam
+    (tmp_path / "logs").mkdir()
+    sheet, total = fullexam.build(tmp_path, "robotics", 3, "2026-12-01", {"minutes_per_point": 0.5}, name="exam-x")
+    key = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
+    assert key["minutes"] == round(total * 0.5)
+    res = fullexam.finish(tmp_path, sheet, {1: "A"}, dt.date(2026, 12, 1), meta={"elapsed": (key["minutes"] + 1) * 60})
+    assert res["overtime"] is True

@@ -68,8 +68,7 @@ def test_a_skip_does_not_break_the_streak(tmp_path):
     telegram.reply(tmp_path, api, "/skip", at(9, 1))
     ev = telegram.read_events(tmp_path)
     assert telegram._streak(ev) == 0 and not [e for e in ev if e["t"] == "answered" and not e.get("skipped")]
-    right = [e for e in ev if e["t"] == "answered"]
-    assert right and right[0].get("skipped")
+    assert [e for e in ev if e["t"] == "skipped"] and not [e for e in ev if e["t"] == "answered"]
 
 
 def test_long_messages_split_at_line_breaks():
