@@ -89,6 +89,9 @@ def _due_lesson(home, count, today, topic):
     return min(due, key=lambda q: (q["date"], q["qid"]), default=None)
 
 
+COOLDOWN = 3  # a missed question waits for this many other asks before it comes back
+
+
 def _next_question(home, events, topic=None, today=None, mc=False):
     bank = [q for q in load_bank(home) if topic in (None, q["topic"])]
     if mc:
@@ -102,8 +105,8 @@ def _next_question(home, events, topic=None, today=None, mc=False):
     due = _due_lesson(home, count, today or dt.date.today(), topic)
     if due and (not mc or choices.options(due)):
         return {k: v for k, v in due.items() if k != "date"}
-    previous = next((e["qid"] for e in reversed(events) if e["t"] == "asked"), None)
-    wrong = [q for q in bank if last.get(q["qid"]) is False and q["qid"] != previous]
+    recent = {e["qid"] for e in [e for e in events if e["t"] == "asked"][-COOLDOWN:]}
+    wrong = [q for q in bank if last.get(q["qid"]) is False and q["qid"] not in recent]
     if wrong:
         return wrong[0]
     return min(bank, key=lambda q: (count.get(q["qid"], 0), bank.index(q)))
@@ -123,10 +126,11 @@ def _question_message(question, i=None, n=None, salt=""):
     opts = choices.options(question, salt)
     if not opts:
         return text, None
-    text += "\n" + "\n".join(f"{letter}) {option}" for letter, option in zip(choices.LETTERS, opts)) + "\nTap a letter or type your answer."
+    text += "\n" + "\n".join(f"{letter}) {option}" for letter, option in zip(choices.LETTERS, opts)) + "\nTap a letter (A✓ to D✓ if you are sure) or type your answer."
     ref = _ref(question["qid"]) + ":"
     row = [(letter, f"pick:{ref}{n_}") for n_, letter in enumerate(choices.LETTERS, 1)]
-    return text, [row, [("💡 Hint", "hint"), ("⏭ Skip", "skip")]]
+    sure = [(f"{letter}✓", f"pick:{ref}{n_ + 4}") for n_, letter in enumerate(choices.LETTERS, 1)]
+    return text, [row, sure, [("💡 Hint", "hint"), ("⏭ Skip", "skip")]]
 
 
 def _send_question(api, question, i=None, n=None, lead="", salt=""):
@@ -376,10 +380,13 @@ def _handle_reply(home, api, text, now):
     if pick:
         question = find_question(home, pending["qid"])
         opts = choices.options(question, pending["at"]) if question else []
-        if not 1 <= int(pick.group(2)) <= len(opts):
+        num = int(pick.group(2))
+        sure = num > 4  # buttons 5 to 8 are A to D with "I am sure"
+        num = num - 4 if sure else num
+        if not 1 <= num <= len(opts):
             api.send("Tap A, B, C or D, or type your answer.")
             return
-        text = opts[int(pick.group(2)) - 1]
+        text = opts[num - 1]
     if not pending and text.endswith("?"):
         api.send("I am a quiz and log bot, not a chat. Send next for a question, /weak or /score for your results, "
                  "/notes for what I saved today, or /help.")
@@ -390,8 +397,10 @@ def _handle_reply(home, api, text, now):
         return
     question = find_question(home, pending["qid"])
     ok = bool(question) and _is_right(question, text)
-    _add(home, {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"],
-                "answer": text, "ok": ok})
+    row = {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": text, "ok": ok}
+    if pick and sure:
+        row["sure"] = True
+    _add(home, row)
     after = read_events(home)
     n = len([e for e in after if e["t"] == "answered"])
     if ok:

@@ -90,7 +90,8 @@ def test_question_message_lists_options_and_sends_buttons(tmp_path, monkeypatch)
     assert "A) " in text and "D) " in text
     assert [b[1].rsplit(":", 1)[-1] for b in api.buttons[-1][0]] == ["1", "2", "3", "4"] and all(b[1].count(":") == 2 for b in api.buttons[-1][0])
     assert [b[0] for b in api.buttons[-1][0]] == ["A", "B", "C", "D"]
-    assert [b[1] for b in api.buttons[-1][1]] == ["hint", "skip"]
+    assert [b[0] for b in api.buttons[-1][1]] == ["A✓", "B✓", "C✓", "D✓"] and [b[1].rsplit(":", 1)[-1] for b in api.buttons[-1][1]] == ["5", "6", "7", "8"]
+    assert [b[1] for b in api.buttons[-1][2]] == ["hint", "skip"]
 
 
 def test_question_without_wrong_options_sends_no_buttons(tmp_path, monkeypatch):
@@ -169,3 +170,10 @@ def test_the_right_letter_moves_between_asks():
     letters = {choices.options(Q, f"2026-12-13T{h:02d}:00").index(Q["answers"][0]) for h in range(7, 22)}
     assert len(letters) >= 3
     assert choices.options(Q, "2026-12-13T07:00") == choices.options(Q, "2026-12-13T07:00")
+
+
+def test_a_sure_tap_grades_the_same_option_and_logs_sure(tmp_path, monkeypatch):
+    home, api, opts = _ask(tmp_path, monkeypatch)
+    telegram.reply(home, api, f"/pick {opts.index('having') + 5}", at(10, 20))
+    last = [e for e in events(home) if e["t"] == "answered"][-1]
+    assert last["answer"] == "having" and last["ok"] is False and last["sure"] is True
