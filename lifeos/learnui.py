@@ -67,6 +67,7 @@ LEARN_CSS = """
 .field-work h2,.field-work p{margin:0}.field-work h2{line-height:1.13;font-size:clamp(1.55rem,3vw,2.1rem);letter-spacing:-.035em;text-wrap:balance;max-width:34ch}
 .field-work p{color:var(--muted);max-width:52ch}.field-work .field-context{font-weight:650;font-size:.81rem;color:var(--blue)}
 .field-work .btn{min-height:44px}.field-desk .week-sheet{padding:clamp(16px,2vw,24px)}
+.field-desk a.btn{text-decoration:none}
 .field-desk .quiet-details{margin:0;background:transparent}
 .recall-form{display:grid;gap:8px}.recall-form .input{resize:vertical;min-height:115px;padding:12px;background:var(--paper)}
 .recall-queue-count{display:flex;align-items:baseline;gap:8px}.recall-queue-count strong{font-size:1.85rem;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink)}
@@ -78,4 +79,8 @@ LEARN_CSS = """
 .recall-choice{display:block;width:100%;margin-block:5px;text-align:left;overflow-wrap:anywhere}
 .recall-choice[aria-current=true]{border-color:var(--blue)}
 @media(max-width:850px){.field-desk{grid-template-columns:minmax(0,1fr);gap:12px}}
+@media(max-width:759px){
+  .subnav:is([aria-label="learn sections"],[aria-label="direction sections"]){overflow:visible;flex-wrap:wrap;padding:0 0 4px;gap:3px;margin-bottom:14px}
+  .subnav:is([aria-label="learn sections"],[aria-label="direction sections"]) .chip{padding-inline:8px}
+}
 """
