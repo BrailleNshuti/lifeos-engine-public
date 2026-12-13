@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, sqldrill, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, skillproof, sqldrill, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -194,6 +194,13 @@ def _ask_drill(home, api, kind, now, title=""):
         api.send("No rubric yet: add plan/rubrics/<topic>.md (topic | points | task | concept: keywords; ...).")
         return
     i = n % len(tasks)
+    if now.weekday() == 6 and now.hour == LAST_HOUR and title:
+        index, concept = skillproof.teachback(home, tasks)
+        if concept:
+            fingerprint = hashlib.sha256(json.dumps(concept, sort_keys=True).encode()).hexdigest()
+            _add(home, {"t": "writeask", "at": now.isoformat(timespec="minutes"), "i": index, "teachback": fingerprint})
+            api.send(lead + f"Teach-back: Explain {concept['label']} in four sentences.")
+            return
     _add(home, {"t": "writeask", "at": now.isoformat(timespec="minutes"), "i": i})
     api.send(lead + f"Written task ({tasks[i]['points']:g} points): {tasks[i]['task']}\n\nReply in full sentences.")
 
@@ -206,7 +213,15 @@ def _mark_drill(home, api, drill, text, now):
         _add(home, {"t": "sqlmark", "at": at, "id": t["id"], "earned": got, "points": t["points"]})
         api.send(f"{got:g}/{t['points']}: {why}" + ("" if got == t["points"] else f"\nReference: {' '.join(t['ref'])}"))
         return
-    task = _rubric_tasks(home)[drill["i"]]
+    tasks = _rubric_tasks(home)
+    task = tasks[drill["i"]] if drill["i"] < len(tasks) else None
+    if drill.get("teachback") and task:
+        concepts = [c for c in task["concepts"] if hashlib.sha256(json.dumps(c, sort_keys=True).encode()).hexdigest() == drill["teachback"]]
+        task = {**task, "concepts": concepts} if concepts else None
+    if task is None:
+        _add(home, {"t": "writemark", "at": at, "earned": 0, "points": 0, "expired": True})
+        api.send("The rubric changed. Send /write for a fresh task.")
+        return
     got, hit, missing = writing.mark(task, text)
     _add(home, {"t": "writemark", "at": at, "earned": got, "points": task["points"], "missing": missing})
     if missing:
