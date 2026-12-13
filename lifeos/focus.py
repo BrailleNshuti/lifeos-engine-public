@@ -57,7 +57,7 @@ def _answers(home):
 
 
 def _accuracy(rows):
-    last = sorted(rows)[-WINDOW:]
+    last = sorted(rows, key=lambda r: r[0])[-WINDOW:]  # stable: same-day answers keep their order
     right = sum(ok for _, ok in last)
     return (right + 1) / (len(last) + 2), len(last), right
 
