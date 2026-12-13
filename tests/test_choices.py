@@ -187,3 +187,15 @@ def test_button_from_an_older_ask_of_the_same_question_is_refused(tmp_path, monk
     telegram.tick(home, api, 42, at(10, 40))
     assert sum(e["t"] == "answered" for e in events(home)) == 0
     assert "already closed" in api.sent[-1]
+
+
+def test_every_tap_on_a_generated_question_is_graded_by_position():
+    import random
+    from lifeos import genq, answercheck
+    for topic, gens in genq.GENERATORS.items():
+        for seed in range(40):
+            q = genq.make(topic, seed)
+            if not q:
+                continue
+            for w in q["wrong"]:
+                assert not answercheck.same_answer(w, q["answer"]), (topic, seed, w, q["answer"])

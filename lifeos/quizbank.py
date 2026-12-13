@@ -63,8 +63,8 @@ _SERVED = {}  # proof -> qid for every question handed out and not yet graded; a
 
 def _proof(qid):
     proof = secrets.token_hex(10)
-    if len(_SERVED) > 5000:
-        _SERVED.clear()
+    while len(_SERVED) > 5000:
+        _SERVED.pop(next(iter(_SERVED)))  # drop the oldest proof first
     _SERVED[proof] = str(qid)
     return proof
 
@@ -88,7 +88,11 @@ def make_quiz(home, kind, topic=None, seed=None):
 def grade_quiz(home, answers, proofs=None):
     """Grade `{qid: option text}`. Unknown ids are ignored; text that is not one of the options counts as wrong."""
     items, missed = [], []
-    for qid, given in list((answers or {}).items())[:40]:
+    answers = dict(answers or {})
+    for qid, proof in list((proofs or {}).items())[:40]:  # a served question you did not answer counts as blank and wrong
+        if qid not in answers and _SERVED.get(str(proof)) == str(qid)[:60]:
+            answers[qid] = ""
+    for qid, given in list(answers.items())[:40]:
         if _SERVED.pop(str((proofs or {}).get(qid, "")), None) != str(qid)[:60]:
             continue  # only questions this server handed out, and only once each, are graded
         q = find_question(home, str(qid)[:60])
@@ -104,6 +108,8 @@ def grade_quiz(home, answers, proofs=None):
     score = sum(i["ok"] for i in items)
     total = len(items)
     result = {"kind": "choice", "score": score, "total": total, "percent": round(100 * score / total) if total else 0, "items": items}
+    if not total:
+        result["error"] = "This quiz expired (the server restarted or it was already handed in). Start a new one."
     if total:
         path = Path(home) / "logs" / "drill.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -51,5 +51,5 @@ def best_hour(home, today):
             age = 0
         score = gain * exam.get("weight", 1) * 30 / (30 + days) * 0.5 ** (age / 30)  # nearer exam, higher weight, fresher mock count more
         if gain > 0 and (best is None or score > best[0]):
-            best = (score, {"topic": exam["topic"], "part": part, "gain": round(gain), "days_left": days, "concepts": _concepts(home, exam["topic"])})
+            best = (score, {"topic": exam["topic"], "part": part, "part_code": str(part).strip()[:1].upper(), "gain": round(gain), "days_left": days, "concepts": _concepts(home, exam["topic"])})
     return best[1] if best else None

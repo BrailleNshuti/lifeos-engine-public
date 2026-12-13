@@ -70,6 +70,11 @@ def _askref(qid, salt=""):
     return f"{_ref(qid)}:{hashlib.sha1(str(salt).encode()).hexdigest()[:4]}"
 
 
+def _tap_right(question, option):
+    """A tapped option is right only when it is the option that holds the answer, not when a near-equal wrong option matches the fuzzy check."""
+    return " ".join(str(option).lower().split()) == " ".join(str(question["answers"][0]).lower().split())
+
+
 def _is_right(question, answer):
     if not any(answercheck.says(answer, a) for a in question["answers"]):
         return False
@@ -402,7 +407,7 @@ def _handle_reply(home, api, text, now):
         api.send("Noted.")
         return
     question = find_question(home, pending["qid"])
-    ok = bool(question) and _is_right(question, text)
+    ok = bool(question) and (_tap_right(question, text) if pick else _is_right(question, text))
     row = {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": text, "ok": ok}
     if pick and sure:
         row["sure"] = True
