@@ -3,3 +3,5 @@
 215f41c4ee77 lifeos/demo.py  # fake key built from parts, never a real secret
 # The first version of the demo guard check wrote the fake key next to "token ="; the later commit builds it from parts.
 7fb06b9404fa lifeos/demo.py  # fake key built from parts, never a real secret
+# After the history rewrite of 2026-12-13 the same two reviewed commits have new hashes.
+97bb496233c6 lifeos/demo.py  # fake key built from parts, never a real secret
