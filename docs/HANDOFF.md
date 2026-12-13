@@ -409,3 +409,12 @@ Tests first; `pytest -q` and `lifeos guard $(git ls-files)` before finishing; on
 Keep each review tied to a branch and commit. Ask Claude to review the public diff with synthetic fixtures, reproduce actionable findings locally, and record the outcome in the pull request. Keep course notes and learner data out of review prompts. Review at implementation and before merge.
 
 The Study audit validates source-backed practice. Telegram labels custom hourly questions as unverified. A future integration needs an explicit sharing decision before sending source-derived material to Telegram, and must test stale source exclusion and in-flight question replies after source changes.
+
+## History rewrite, 2026-12-13 (read before touching any branch)
+
+The history of `main` was rewritten so the owner is the only author and committer-of-record; every commit hash changed. The tree of `main` is identical to the one before. Tags v0.3.0 to v0.5.2 were moved to the matching new commits.
+
+- Rebase every open branch onto the new `main` (`git fetch origin`, then `git rebase --onto origin/main <old-base> <branch>`, or recreate the branch from `origin/main` and cherry-pick your commits). Do not merge the old `main` into a branch: that brings the old history back.
+- A fresh clone is simplest. Do not push old refs.
+- `.lifeos-history-allow` holds the new hashes of the two reviewed demo-key commits; update it if history is ever rewritten again.
+- Commit author for all work: the owner's identity. No Co-Authored-By, no session or "Generated with" lines. CI (`trailers`, `no-attribution`) also fails when an author or committer matches an AI tool name.
