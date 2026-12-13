@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Best next hour: from your newest mock, the exam part with the most missing points and the concepts you miss most; shown on Today and in the morning plan. Mocks now log part scores.
 - Fix: the practice quiz only grades questions this server handed out (each carries a proof), so a logged score cannot be made up.
 - Bot health: Today shows a card when the Telegram bot has not asked a question for 12 hours, or has errors this week.
 - Telegram: the order of the four options changes with every ask, so you learn the answer, not its letter. Mock screen: labelled answer boxes, topic names with quotes work.
