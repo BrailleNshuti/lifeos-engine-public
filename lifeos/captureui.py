@@ -30,13 +30,16 @@ function learningCard(){
 function deadlineLabel(days){
   return days < 0 ? Math.abs(days) + 'd overdue' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days';
 }
+function applicationOpen(status){
+  return !['done', 'rejected', 'offer', 'withdrawn', 'submitted'].includes(status);
+}
 function upcomingItems(today = isoLocal(new Date())){
   const out = [], days = iso => Math.round((Date.parse(iso) - Date.parse(today)) / 86400000);
   const validDate = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') && Number.isFinite(days(iso));
   const dueTasks = (DATA.tasks || []).filter(t => !['done', 'archived'].includes(t.status) && validDate(t.due));
   dueTasks.forEach(t => out.push({text: t.goal || t.id, days: days(t.due), task: t.id, detail: t.done_when, kind: 'Task deadline', hard: true}));
   const applications = DATA.applications || {};
-  (applications.rows || applications.due || []).filter(a => !['done', 'rejected', 'offer', 'withdrawn', 'submitted'].includes(a.status)).forEach(a => {
+  (applications.rows || applications.due || []).filter(a => applicationOpen(a.status)).forEach(a => {
     const remaining = validDate(a.date) ? days(a.date) : a.days_left;
     if(a.item && Number.isFinite(remaining)) out.push({text: a.item, days: remaining, detail: a.next, kind: 'Application deadline', hard: true});
   });
@@ -59,7 +62,7 @@ function commitmentCard(item, gentle){
   if(!item) return '';
   return `<h2>${esc(item.text)}</h2><p class="commitment-meta">${esc(item.kind)} · ${deadlineLabel(item.days)}</p>${item.detail ? '<p>' + esc(item.detail) + '</p>' : ''}
     ${gentle ? '<p>Spend ten minutes on the first step, then decide what to move.</p>' : ''}
-    <div>${item.task ? `<button class="btn primary" data-task="${esc(item.task)}" onclick="openTask(this.dataset.task)">Open task</button>` : '<a class="btn primary" href="#upcoming" onclick="return openUpcoming()">Open deadlines</a>'}</div>`;
+    <div>${item.task ? `<button class="btn primary" data-task="${esc(item.task)}" onclick="openTask(this.dataset.task)">Open task</button>` : item.kind === 'Application deadline' || item.kind === 'Start by' ? '<a class="btn primary" href="#applications">Open applications</a>' : '<a class="btn primary" href="#upcoming" onclick="return openUpcoming()">Open deadlines</a>'}</div>`;
 }
 function openUpcoming(){
   const section = document.getElementById('upcoming');

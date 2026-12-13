@@ -13,6 +13,8 @@ function radarStyle(){
 .rd-find{max-width:320px}.rd-list{display:grid}.rd-row{border-top:1px solid var(--hair);padding:2px 0}.rd-row:first-child{border-top:0}.rd-row summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;cursor:pointer;list-style:none;padding:11px 2px}.rd-row summary::-webkit-details-marker{display:none}.rd-row summary:hover{background:color-mix(in srgb,var(--blue) 5%,transparent)}
 .rd-row .t{font-weight:650;font-size:.92rem}.rd-row .m{display:flex;gap:10px;align-items:center;font:.72rem var(--font-mono);color:var(--faint)}.rd-row .m a{color:var(--blue)}.rd-row p{margin:0 2px 12px;color:var(--muted);font-size:.88rem;line-height:1.6;max-width:80ch}.rd-dot{width:8px;height:8px;border-radius:50%;background:var(--moss);display:inline-block}.rd-dot.stale{background:var(--red)}
 .rd-row .m a{display:inline-flex;align-items:center;min-height:44px;padding-inline:8px}
+.application-list li{align-items:flex-start;gap:12px}.application-list li>div{min-width:0;overflow-wrap:anywhere}
+.application-list h3,.application-list p{margin:0 0 4px}.application-date{flex:none;color:var(--muted);font-size:var(--fs-2)}
 @media (max-width:700px){.rd-row summary{grid-template-columns:1fr}}`;
   document.head.appendChild(st);
 }
@@ -39,5 +41,19 @@ function renderRadar(){
   const tabs = Object.entries(groups).map(([k, g]) => `<button class="rd-tab ${k === kind ? 'on' : ''}" onclick="radarSet(${esc(JSON.stringify(k))})">${esc(label(k))}<b>${g.count || 0}</b></button>`).join('');
   return `<section class="hero"><span class="eyebrow">Radars</span><h1>Every row has a date and a link.</h1><p>${staleAll ? staleAll + ' row(s) are stale: check them on Sunday.' : 'Nothing is stale.'} Tap a row for the detail.</p></section>
     <section class="card"><div class="rd-head"><div class="rd-tabs">${tabs}</div><input class="input rd-find" placeholder="Search this radar" value="${esc(state.radarQuery || '')}" oninput="radarFind(this.value)"></div><div id="rd-body">${radarBody()}</div></section>`;
+}
+function renderApplications(){
+  radarStyle();
+  const rows = ((DATA.applications || {}).rows || []).slice().sort((a,b) => a.date.localeCompare(b.date));
+  const open = rows.filter(r => applicationOpen(r.status));
+  const history = rows.filter(r => !applicationOpen(r.status)).reverse();
+  const renderRow = (r, active) => `<li><div><h3>${esc(r.item)}</h3><span class="mono">${esc(r.kind)} · ${esc(r.status)} · <time datetime="${esc(r.date)}">${esc(r.date)}</time></span>
+    ${active && r.next ? '<p>' + esc(r.next) + '</p>' : ''}</div>
+    ${active && Number.isFinite(r.days_left) ? '<b class="application-date">' + esc(deadlineLabel(r.days_left)) + '</b>' : ''}</li>`;
+  return `<header class="page-heading"><h1>Applications</h1></header>
+    <section class="card"><h2>Open deadlines</h2>
+    ${open.length ? '<ul class="list application-list">' + open.map(r => renderRow(r, true)).join('') + '</ul>' :
+      `<p>No application deadlines are recorded.</p><button class="btn" onclick="setTab('radar')">Browse research and opportunities</button>`}</section>
+    ${history.length ? '<details class="card quiet-details"><summary>Application history</summary><ul class="list application-list">' + history.map(r => renderRow(r, false)).join('') + '</ul></details>' : ''}`;
 }
 """

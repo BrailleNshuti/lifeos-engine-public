@@ -30,6 +30,23 @@ def test_page_has_the_radar_tab_and_script(home):
     assert 'data-tab="radar"' in html and "function renderRadar" in html and "state.tab === 'radar'" in html
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_direction_applications_keep_open_deadlines_and_history_distinct():
+    data = {"applications": {"rows": [
+        {"item": "Programme <A>", "date": "2027-01-15", "kind": "masters", "status": "in progress", "next": "Request record", "days_left": 10},
+        {"item": "Completed placement", "date": "2026-01-15", "kind": "job", "status": "submitted", "days_left": -100},
+    ]}}
+    code = (
+        "const esc=s=>String(s).replace(/</g,'&lt;').replace(/>/g,'&gt;');"
+        f"const DATA={json.dumps(data)};const state={{}};"
+        "const deadlineLabel=d=>d+' days';const applicationOpen=s=>s!=='submitted';"
+        f"{radarui.RADAR_JS} console.log(renderApplications());"
+    )
+    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    assert "Programme &lt;A&gt;" in out and "Request record" in out and "10 days" in out
+    assert out.index("Programme &lt;A&gt;") < out.index("<summary>Application history") < out.index("Completed placement")
+
+
 def test_script_only_links_http_and_escapes(home):
     assert "https?:" in radarui.RADAR_JS and "rel=\"noopener" in radarui.RADAR_JS
 

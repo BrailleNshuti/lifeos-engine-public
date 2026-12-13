@@ -43,6 +43,29 @@ def test_empty_projects_has_a_setup_action_without_empty_widgets():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_direction_keeps_role_evidence_next_to_the_project():
+    out = run("renderProjectChamber")
+    assert out.index("Toolkit") < out.index("Career evidence") < out.index("Project catalogue")
+    assert "tune a query" in out and "closed-book exam" in out
+    assert "1 of 2 skills at target" in out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_review_priorities_can_be_carried_into_a_task_draft_without_a_write():
+    script = """
+      const DATA = {now: {top3: ['Record a demo']}, capture: {wins: [{text: 'Finished a test'}]}};
+      const esc = String;
+      console.log(weeklyDecisions());
+    """
+    out = subprocess.run(
+        ["node", "-e", buildui.BUILD_JS + script],
+        capture_output=True, text=True, encoding="utf-8", check=True,
+    ).stdout
+    assert "Record a demo" in out and "Finished a test" in out
+    assert "planEvidence(this.dataset.proof)" in out and "apiPost" not in out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_project_text_is_escaped_and_knowledge_map_sorts_by_level():
     out = run("renderProjectChamber")
     assert "Toolkit &lt;b" in out and "Toolkit <b>" not in out
