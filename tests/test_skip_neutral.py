@@ -35,3 +35,28 @@ def test_quiz_topic_match_ignores_case(tmp_path):
     from lifeos import quizbank
     q = quizbank.make_quiz(tmp_path, "quiz", topic="SQL", seed=1)
     assert all(x["topic"].lower() == "sql" for x in q["questions"])
+
+
+def test_marking_a_sheet_twice_at_once_counts_once(tmp_path):
+    import datetime as dt
+    import threading
+    from lifeos import fullexam
+    (tmp_path / "logs").mkdir()
+    sheet, _ = fullexam.build(tmp_path, "robotics", 3, "2026-12-01", None, name="exam-robotics-2026-12-01-s3")
+    ts = [threading.Thread(target=fullexam.finish, args=(tmp_path, sheet, {1: "A"}, dt.date(2026, 12, 1))) for _ in range(8)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    rows = (tmp_path / "logs" / "mocks.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 1
+
+
+def test_overtime_uses_the_minutes_stored_in_the_key(tmp_path):
+    import datetime as dt
+    import json
+    from lifeos import fullexam
+    (tmp_path / "logs").mkdir()
+    sheet, total = fullexam.build(tmp_path, "robotics", 3, "2026-12-01", {"minutes_per_point": 0.5}, name="exam-x")
+    key = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
+    assert key["minutes"] == round(total * 0.5)
+    res = fullexam.finish(tmp_path, sheet, {1: "A"}, dt.date(2026, 12, 1), meta={"elapsed": (key["minutes"] + 1) * 60})
+    assert res["overtime"] is True
