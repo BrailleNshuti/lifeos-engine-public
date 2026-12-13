@@ -25,7 +25,7 @@ body.night .subnav .chip.on,body.night .dot.done,body.night #live-badge.hot{colo
 .page-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
 .page-heading h1{font-size:clamp(1.85rem,3vw,2.7rem);letter-spacing:-.04em}
 .page-heading p{margin:0 0 4px}.compass>.page-heading{margin-bottom:0}
-.today-primary{display:grid;gap:10px;border-inline-start:3px solid var(--blue)}
+.today-primary{display:grid;gap:10px}
 .today-primary p,.today-primary .next-card{margin:0}
 .today-grid .recommendation{grid-template-columns:1fr}
 .study-first .session-clock{font-size:clamp(2.7rem,6vw,4.2rem);line-height:1.1;margin:8px 0}
@@ -128,7 +128,7 @@ const GROUPS = [
   {id:'plan', tabs:[['projects','Tasks']]},
   {id:'learn', tabs:[['learning','Study desk'],['study','Sources'],['practice','Recall'],['drill','Practice lab'],['exam','Exams'],['mock','Mock exam'],['mastery','Knowledge map']]},
   {id:'life', tabs:[['life','Life']]},
-  {id:'direction', tabs:[['build','Projects'],['radar','Radars']]},
+  {id:'direction', tabs:[['goals','Goals'],['build','Projects'],['radar','Radars']]},
   {id:'review', tabs:[['reflection','Weekly review'],['system','System health'],['communications','Replies']]}
 ];
 const TAB_ALIAS = {tasks:'projects', recall:'practice', career:'mastery', loops:'reflection', agents:'system', reply:'communications'};

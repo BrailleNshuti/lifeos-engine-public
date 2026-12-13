@@ -6,13 +6,13 @@ LIGHT = {
     "bg": "#F6F4EF", "surface": "#FFFFFF", "raised": "#FBFAF7", "ink": "#1B1F24", "muted": "#566070",
     "faint": "#5F6873", "line": "#E3DFD6", "line_strong": "#B9B3A6", "accent": "#1F5C6E", "on_accent": "#FFFFFF",
     "accent_soft": "#E4EEF0", "win": "#8A5E0E", "ok": "#2E7D4F", "warn": "#9A5800", "bad": "#B3261E",
-    "rail": "#EFEDE6",
+    "rail": "#EFEDE6", "control": "#878172",
 }
 DARK = {
     "bg": "#111315", "surface": "#1A1D21", "raised": "#22262B", "ink": "#ECE8E1", "muted": "#A3ACB6",
     "faint": "#8F98A3", "line": "#2C3137", "line_strong": "#4A5159", "accent": "#7DBACB", "on_accent": "#0F1A1E",
     "accent_soft": "#1C3138", "win": "#E0B35A", "ok": "#6CC08F", "warn": "#E3A54A", "bad": "#F08A80",
-    "rail": "#0D0F11",
+    "rail": "#0D0F11", "control": "#70787F",
 }
 FONT_SANS = 'ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif'
 FONT_SERIF = 'ui-serif,"Iowan Old Style",Charter,Georgia,serif'
@@ -23,7 +23,7 @@ def _vars(p):
     return (f"--bg:{p['bg']};--surface:{p['surface']};--raised:{p['raised']};--ink:{p['ink']};--muted:{p['muted']};"
             f"--faint:{p['faint']};--line:{p['line']};--line-strong:{p['line_strong']};--accent:{p['accent']};"
             f"--on-accent:{p['on_accent']};--accent-soft:{p['accent_soft']};--win:{p['win']};--ok:{p['ok']};"
-            f"--warn:{p['warn']};--bad:{p['bad']};--rail:{p['rail']};")
+            f"--warn:{p['warn']};--bad:{p['bad']};--rail:{p['rail']};--control:{p['control']};")
 
 
 _ALIASES = ("--desk:var(--bg);--paper:var(--surface);--paper-2:var(--raised);--surface-2:var(--raised);--surface-3:var(--raised);"
@@ -65,4 +65,24 @@ body.night .btn.primary{color:var(--on-accent)}
 #view h1[tabindex="-1"]:focus{outline:none}
 @media (prefers-reduced-motion:no-preference){::view-transition-old(root),::view-transition-new(root){animation-duration:280ms;animation-timing-function:var(--ease-in)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+
+/* one button system (Opus review, 2026-12-13): one primary per screen */
+.btn,.tap,.chip,.rail-tool{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2);min-height:40px;padding:0 var(--sp-4);border-radius:var(--r-s);border:1px solid var(--control);background:var(--surface);color:var(--ink);font:600 var(--fs-2)/1 var(--font-sans);letter-spacing:0;text-transform:none;cursor:pointer;box-shadow:none;filter:none;transition:background-color 120ms var(--ease-in),border-color 120ms var(--ease-in)}
+.btn:hover,.tap:hover,.rail-tool:hover{background:var(--accent-soft);border-color:var(--accent);transform:none}
+.btn.primary,.tap.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:color-mix(in srgb,var(--accent) 86%,var(--ink));filter:none}
+.chip{border-color:transparent;background:transparent;color:var(--accent);padding:0 var(--sp-2);min-height:32px}
+.chip:hover,.chip.on{background:var(--accent-soft);color:var(--ink);border-color:transparent}
+.btn.danger{background:transparent;color:var(--bad);border-color:var(--bad)}.btn.danger:hover{background:color-mix(in srgb,var(--bad) 10%,transparent)}
+.btn.sm{min-height:32px;padding:0 var(--sp-3);font-size:var(--fs-1)}
+:is(.btn,.tap,.chip,.rail-tool):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:is(.btn,.tap,.chip):disabled,[aria-disabled="true"]{opacity:.5;cursor:not-allowed;pointer-events:none}
+.input,input.input,select.input,textarea.input{border-color:var(--control)}.dot{border-color:var(--control)}
+.card h2,.card h2.sub,.card>.eyebrow:first-child{font:600 var(--fs-3)/1.3 var(--font-sans);color:var(--ink);letter-spacing:0;margin:0;text-transform:none}
+#view .mono{font:400 var(--fs-1)/1.5 var(--font-sans);color:var(--muted);letter-spacing:0;text-transform:none}
+.card.quiet-details{display:block;padding:var(--sp-3) var(--sp-5)}.card.quiet-details[open]{padding:var(--sp-5)}
+.dots{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.dots .dot{width:auto;min-width:0;aspect-ratio:1}
+.now-grid>div{display:grid;gap:var(--sp-2);align-content:start}
+@media (pointer:coarse),(max-width:759px){.btn,.tap,.chip,.rail-tool{min-height:44px}.ring{display:none}.ms li{flex-direction:column;align-items:flex-start}}
+.rail-tool{white-space:nowrap;padding:0 var(--sp-3);min-height:36px}.chip{white-space:nowrap}
 """
