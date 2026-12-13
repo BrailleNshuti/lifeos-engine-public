@@ -17,7 +17,7 @@ def options(question):
     answers = question.get("answers") or []
     if not answers:
         return []
-    right, seen, wrong = str(answers[0]).strip(), {_key(answers[0])}, []
+    right, seen, wrong = str((question.get("shown") or answers)[0]).strip(), {_key(answers[0])}, []
     for item in question.get("wrong") or []:
         text = str(item).strip()
         if text and _key(text) not in seen and not any(_key(text) == _key(a) for a in answers):

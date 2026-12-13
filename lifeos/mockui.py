@@ -6,7 +6,7 @@ the server. Typing never re-renders the page, so no answer is lost; only the clo
 NAV_BUTTON = '<button class="nav" data-tab="mock"><span>Mock exam · 90 points</span><span class="mono">timed</span></button>'
 
 MOCK_JS = r"""
-state.mock = state.mock || {topics: null, topic: 'database', sheet: null, picks: {}, result: null, busy: false, endAt: 0, timer: null};
+state.mock = state.mock || {history: {}, sure: {}, startedAt: 0, topics: null, topic: 'database', sheet: null, picks: {}, result: null, busy: false, endAt: 0, timer: null};
 function mockStyle(){
   if(typeof document === 'undefined' || document.getElementById('mock-css')) return;
   const st = document.createElement('style'); st.id = 'mock-css';
@@ -22,25 +22,25 @@ function mockStyle(){
   document.head.appendChild(st);
 }
 function mockSave(){
-  try{ const m = state.mock; if(m.sheet && !m.result) sessionStorage.setItem('lifeos-mock', JSON.stringify({sheet: m.sheet, picks: m.picks, endAt: m.endAt})); else sessionStorage.removeItem('lifeos-mock'); }catch(e){}
+  try{ const m = state.mock; if(m.sheet && !m.result) sessionStorage.setItem('lifeos-mock', JSON.stringify({sheet: m.sheet, picks: m.picks, endAt: m.endAt, startedAt: m.startedAt, sure: m.sure})); else sessionStorage.removeItem('lifeos-mock'); }catch(e){}
 }
 function mockRestore(){
   try{
     const m = state.mock; if(m.sheet || m.restored) return; m.restored = true;
     const s = JSON.parse(sessionStorage.getItem('lifeos-mock') || 'null');
-    if(s && s.sheet){ m.sheet = s.sheet; m.picks = s.picks || {}; m.endAt = s.endAt || 0; mockTick(); }
+    if(s && s.sheet){ m.sheet = s.sheet; m.picks = s.picks || {}; m.endAt = s.endAt || 0; m.startedAt = s.startedAt || 0; m.sure = s.sure || {}; mockTick(); }
   }catch(e){}
 }
 async function mockLoad(){
   const m = state.mock; if(m.topics || m.loading) return; m.loading = true;
   const r = await apiPost('/api/exam/topics', {}); m.loading = false;
-  m.topics = r ? r.topics : []; if(m.topics.length && !m.topics.includes(m.topic)) m.topic = m.topics[0]; render();
+  m.topics = r ? r.topics : []; m.history = r && r.history ? r.history : {}; if(m.topics.length && !m.topics.includes(m.topic)) m.topic = m.topics[0]; render();
 }
 function mockPick(t){ state.mock.topic = t; render(); }
 async function mockBuild(){
   const m = state.mock; if(m.busy) return; m.busy = true; render();
   const r = await apiPost('/api/exam/new', {topic: m.topic}); m.busy = false;
-  if(r){ m.sheet = r; m.picks = {}; m.result = null; m.endAt = Date.now() + r.minutes * 60000; mockTick(); mockSave(); }
+  if(r){ m.sheet = r; m.picks = {}; m.result = null; m.endAt = Date.now() + r.minutes * 60000; m.startedAt = Date.now(); m.sure = {}; mockTick(); mockSave(); }
   render();
 }
 function mockSet(n, v, redraw){
@@ -64,7 +64,7 @@ async function mockMark(){
   const open = m.sheet.items.length - mockAnswered();
   if(open && !confirm(open + ' question(s) are empty and score 0. Mark it now?')) return;
   m.busy = true; render();
-  const r = await apiPost('/api/exam/mark', {id: m.sheet.id, answers: m.picks}); m.busy = false;
+  const r = await apiPost('/api/exam/mark', {id: m.sheet.id, answers: m.picks, sure: m.sure, elapsed: Math.round((Date.now() - (m.startedAt || Date.now())) / 1000)}); m.busy = false;
   if(r){ m.result = r; clearInterval(m.timer); mockSave(); } render();
 }
 function mockItem(it){
@@ -73,16 +73,21 @@ function mockItem(it){
   if(it.kind === 'mc') body = `<div class="mk-opts">${Object.entries(it.options).map(([l, t]) => `<button class="mk-opt ${state.mock.picks[it.n] === l ? 'on' : ''}" data-l="${l}" onclick="mockSet(${it.n},'${l}',true)"><b>${l}</b><span>${esc(t)}</span></button>`).join('')}</div>`;
   else body = `<pre>${esc(it.text.split('\n').slice(1).join('\n'))}</pre><textarea class="input mono" spellcheck="false" placeholder="${it.kind === 'sql' ? 'Write your SQL here' : 'Write your answer in your own words'}" oninput="mockSet(${it.n},this.value)">${esc(state.mock.picks[it.n] || '')}</textarea>`;
   const head = it.kind === 'mc' ? it.text : it.text.split('\n')[0];
-  return `<div class="mk-q ${String(state.mock.picks[it.n] || '').trim() ? 'done' : ''}" id="mq-${it.n}"><h3>${it.n}. ${esc(head)}${pts}</h3>${body}</div>`;
+  const sure = it.kind === 'mc' ? `<label class="mk-pts"><input type="checkbox" ${state.mock.sure[it.n] ? 'checked' : ''} onchange="state.mock.sure[${it.n}]=this.checked;mockSave()"> I am sure</label>` : '';
+  return `<div class="mk-q ${String(state.mock.picks[it.n] || '').trim() ? 'done' : ''}" id="mq-${it.n}"><h3>${it.n}. ${esc(head)}${pts}</h3>${body}${sure}</div>`;
 }
 function mockResult(r){
   const bars = Object.entries(r.parts).map(([k, v]) => { const pct = v[1] ? Math.round(100 * v[0] / v[1]) : 0; return `<div class="mk-bar2"><span>${esc(k)}</span><div class="mk-track"><div class="mk-fill" style="width:${pct}%"></div></div><b>${v[0]}/${v[1]}</b></div>`; }).join('');
   const lines = r.lines.map(l => `<li>${esc(l)}</li>`).join('');
-  return `<section class="hero"><span class="eyebrow">Mock exam · marked</span><div class="mk-grade">${r.grade.toFixed(1)}</div><h1>${r.points} of ${r.max} points · ${r.percent}%</h1><p>Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
+  return `<section class="hero"><span class="eyebrow">Mock exam · marked</span><div class="mk-grade">${r.grade.toFixed(1)}</div><h1>${r.points} of ${r.max} points · ${r.percent}%</h1><p>${r.overtime ? 'You went over the time. Note it: the real exam stops.' : 'Finished within the time.'} Sure and wrong: <b>${r.calibration ? r.calibration.sure_wrong : 0}</b> · unsure and right: <b>${r.calibration ? r.calibration.unsure_right : 0}</b>. Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
   <section class="card"><div class="mk-bars">${bars}</div></section>
   <section class="card"><span class="eyebrow">What to fix</span>${lines ? `<ul class="list">${lines}</ul>` : '<p>Nothing to fix.</p>'}
   <p>${r.to_recall ? r.to_recall + ' missed question(s) now wait in Recall and on your phone.' : 'No new questions were added to Recall.'}</p>
   <div class="chips"><button class="btn primary" onclick="setTab('practice')">Open Recall</button><button class="btn" onclick="state.mock.sheet=null;state.mock.result=null;mockSave();render()">Another mock</button></div></section>`;
+}
+function mockTrend(m){
+  const rows = Object.entries(m.history || {}).map(([t, v]) => `<div class="mk-bar2"><span>${esc(t)}</span><div class="mk-track"><div class="mk-fill" style="width:${v[v.length - 1].percent}%"></div></div><b>${v.map(x => x.percent + '%').join(' → ')}</b></div>`).join('');
+  return rows ? `<span class="eyebrow">Your mocks so far</span><div class="mk-bars">${rows}</div>` : '';
 }
 function renderMock(){
   mockStyle(); const m = state.mock, live = typeof location === 'undefined' || location.protocol !== 'file:';
@@ -98,6 +103,7 @@ function renderMock(){
   const chips = (m.topics || []).map(t => `<button class="dr-chip ${t === m.topic ? 'on' : ''}" onclick="mockPick('${esc(t)}')">${esc(t)}</button>`).join('');
   return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Sit the real shape: multiple choice, SQL, written.</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
     <section class="card"><div class="dr-row">${chips || '<span class="empty">' + (live ? 'Loading topics…' : 'Open the live cockpit: lifeos cockpit --serve') + '</span>'}</div>
+    ${mockTrend(m)}
     <p><button class="btn primary" onclick="mockBuild()" ${live && m.topics ? '' : 'disabled'}>${m.busy ? 'Building…' : 'Build 90-point mock'}</button></p></section>`;
 }
 """
