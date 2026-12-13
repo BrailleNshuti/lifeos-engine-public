@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from . import examstyle, genq, sqldrill, writing
+from .store import store_lock
 
 SQL_POINTS = (6, 6, 8)
 WRITTEN_POINTS = (8, 10, 10)
@@ -69,7 +70,7 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     base = Path(home) / "reviews" / (name or f"exam-{topic}-{date_iso}")
     base.parent.mkdir(parents=True, exist_ok=True)
     base.with_suffix(".md").write_text("\n".join(body) + "\n", encoding="utf-8")
-    base.with_suffix(".key.json").write_text(json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total}, ensure_ascii=False), encoding="utf-8")
+    base.with_suffix(".key.json").write_text(json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": round(total * mpp)}, ensure_ascii=False), encoding="utf-8")
     return base.with_suffix(".md"), total
 
 
@@ -219,6 +220,12 @@ def to_recall(home, key, wrong):
 
 
 def finish(home, sheet, answers, today, recall=True, meta=None):
+    """Mark a sheet once, even when two requests arrive together: the key is read again under the store lock."""
+    with store_lock(home):
+        return _finish(home, sheet, answers, today, recall, meta)
+
+
+def _finish(home, sheet, answers, today, recall=True, meta=None):
     """Mark a sheet once and write what the brain learns from it. `answers` is a dict {number: text} or an answer-file text.
     A sheet counts once: marking it again returns the first result and changes nothing."""
     keyp = Path(sheet).with_suffix(".key.json")

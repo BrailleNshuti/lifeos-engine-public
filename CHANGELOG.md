@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Fix: a mock sheet is marked once even when two requests arrive together; its time limit is stored in the key, so overtime is measured against the real limit.
 - Fix: skipped questions no longer count as wrong answers in focus, scorecard or the evening score. The Next quiz opens on the Practice lab with its topic.
 - Today shows a "Next: <topic> · quick quiz" button that opens a quiz on the topic most in need in one click.
 
