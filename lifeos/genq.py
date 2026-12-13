@@ -57,7 +57,35 @@ def _build(topic, question, answer, why, wrong, rng):
         take(w, tag)
     if len(picked) < 3:
         return None
+    picked = _spread(answer, picked, tags, rng)
     return {"topic": topic, "question": question, "answer": answer, "explanation": why, "wrong": picked[:3], "tags": {w: tags[w] for w in picked[:3]}}
+
+
+def _first(text):
+    m = re.search(r"-?\d+(?:\.\d+)?", text)
+    return float(m.group(0)) if m else None
+
+
+def _spread(answer, picked, tags, rng):
+    """Put the right answer at a random size rank: k wrong options below it and 3-k above, so the second-smallest is not a giveaway."""
+    a = _first(answer)
+    if a is None or any(_first(w) is None for w in picked):
+        return picked
+    pool = list(picked)
+    for step in range(1, 7):
+        for sign in (-1, 1):
+            w = re.sub(r"-?\d+(?:\.\d+)?", lambda m: _n(float(m.group(0)) + sign * step * max(0.5, abs(float(m.group(0))) * 0.1)), answer)
+            if w not in pool and not _same(w, answer):
+                tags.setdefault(w, "near-miss")
+                pool.append(w)
+    below = [w for w in pool if _first(w) < a]
+    above = [w for w in pool if _first(w) > a]
+    k = rng.randint(0, 3)
+    chosen = below[:k] + above[:3 - k]
+    for w in pool:
+        if len(chosen) < 3 and w not in chosen:
+            chosen.append(w)
+    return chosen[:3]
 
 
 # ---------------------------------------------------------------- robotics
