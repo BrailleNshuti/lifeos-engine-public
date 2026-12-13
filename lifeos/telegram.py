@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, sqldrill, tgstyle, writing
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, sqldrill, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -420,6 +420,9 @@ def _plan_text(home, now):
     if exams:
         nxt = exams[0]
         lines.append(f"📅 Nearest exam: {nxt['topic']} in {(nxt['date'] - now.date()).days} days" + (f" ({len(exams) - 1} more after it)." if len(exams) > 1 else "."))
+    best = yieldplan.best_hour(home, now.date())
+    if best:
+        lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")
     lines += _due_lines(home, now.date())
     lines.append("🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
