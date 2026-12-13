@@ -115,12 +115,12 @@ def _focus_topic(home, today):
     return focus.pick_topic(home, today, extra_topics=sorted(topics), only=topics)
 
 
-def _question_message(question, i=None, n=None):
+def _question_message(question, i=None, n=None, salt=""):
     """The text of a question, and its buttons: A-D when it has three written wrong options, plus Hint and Skip in a round."""
     text = f"{tgstyle.header(question['topic'], i, n)}\n{question['question']}"
     if str(question.get("qid", "")).startswith("h"):
         text += "\nCourse evidence unverified. Check the answer against your notes."
-    opts = choices.options(question)
+    opts = choices.options(question, salt)
     if not opts:
         return text, None
     text += "\n" + "\n".join(f"{letter}) {option}" for letter, option in zip(choices.LETTERS, opts)) + "\nTap a letter or type your answer."
@@ -129,8 +129,8 @@ def _question_message(question, i=None, n=None):
     return text, [row, [("💡 Hint", "hint"), ("⏭ Skip", "skip")]]
 
 
-def _send_question(api, question, i=None, n=None, lead=""):
-    text, buttons = _question_message(question, i, n)
+def _send_question(api, question, i=None, n=None, lead="", salt=""):
+    text, buttons = _question_message(question, i, n, salt)
     text = lead + "\n\n" + text if lead else text
     api.send(text, buttons=buttons) if buttons else api.send(text)
 
@@ -246,7 +246,7 @@ def _ask_in_round(home, api, now, lead=""):
     rnd = _round(events)
     question = _next_question(home, events, _focus_topic(home, now.date()), now.date(), mc=True)
     _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
-    _send_question(api, question, rnd["asked"] + 1 if rnd else None, rnd["size"] if rnd else None, lead)
+    _send_question(api, question, rnd["asked"] + 1 if rnd else None, rnd["size"] if rnd else None, lead, now.isoformat(timespec="minutes"))
 
 
 def _advance(home, api, now, feedback):
@@ -307,7 +307,7 @@ def _pause(home, api, text, now):
 def _hint(home, api):
     pending = _pending(read_events(home))
     question = find_question(home, pending["qid"]) if pending else None
-    opts = choices.options(question) if question else []
+    opts = choices.options(question, pending["at"]) if question else []
     wrong = [l for l, o in zip(choices.LETTERS, opts) if not _is_right(question, o)]
     api.send(f"💡 Hint: it is not {wrong[0]}." if wrong else "No hint: nothing with options is open. Send next or /round.")
 
@@ -375,7 +375,7 @@ def _handle_reply(home, api, text, now):
         return
     if pick:
         question = find_question(home, pending["qid"])
-        opts = choices.options(question) if question else []
+        opts = choices.options(question, pending["at"]) if question else []
         if not 1 <= int(pick.group(2)) <= len(opts):
             api.send("Tap A, B, C or D, or type your answer.")
             return
@@ -619,7 +619,7 @@ def _reply_body(home, api, text, now):
         else:
             question = _next_question(home, events, topic, now.date())
             _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
-        _send_question(api, question)
+        _send_question(api, question, salt=now.isoformat(timespec="minutes"))
     elif word in ("/sql", "/write"):
         _ask_drill(home, api, word[1:], now)
     elif word in ("/hint", "/skip"):

@@ -292,7 +292,7 @@ def test_hint_never_names_the_right_option_and_skip_moves_on(tmp_path):
     q = telegram.find_question(tmp_path, telegram._pending(telegram.read_events(tmp_path))["qid"])
     telegram.reply(tmp_path, api, "/hint", at(10, 7))
     letter = api.sent[-1].split("not ")[1][0]
-    opts = telegram.choices.options(q)
+    opts = telegram.choices.options(q, telegram._pending(telegram.read_events(tmp_path))["at"])
     assert not telegram._is_right(q, opts["ABCD".index(letter)])
     telegram.reply(tmp_path, api, "/skip", at(10, 8))
     assert "Skipped" in api.sent[-1] and "2 of 5" in api.sent[-1]
