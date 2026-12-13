@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit: one design-token module (`lifeos/tokens.py`): calmer paper-and-ink palette, system font stacks, type and spacing scales, dark mode that follows the system until you choose, one shared chip and focus style, no lifting buttons, motion off when the system asks.
 - Cockpit bug fixes from the front-end audit: no focus box around page titles; Mock topic chips styled; rules split and numbered correctly even when several share a line; no raw JSON in the monthly review; Plan opens on all lanes and lanes match whole words; the idle Live badge no longer reloads the page; Life says "No training plan yet" instead of "Rest"; stale connector wording removed.
 
 - Cockpit: Today leads with the next action and assessment, Learn puts study controls first, and Direction leads with the next deliverable or a single setup action.

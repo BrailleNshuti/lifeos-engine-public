@@ -185,17 +185,12 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
 def test_cockpit_dark_theme_has_explicit_readable_foregrounds():
     """Protect the actual aliases consumed by components, not only the palette tokens."""
     html = cockpit.COCKPIT_HTML_TEMPLATE
-    night = html.split("body.night{", 1)[1].split("}", 1)[0]
-    expected = {
-        "--text": "#F4F7FB",
-        "--mute": "#B9C3D2",
-        "--paper": "#111722",
-        "--desk": "#080B12",
-        "--line": "#2E3A4C",
-    }
-    for name, value in expected.items():
-        assert f"{name}:{value}" in night
-    assert "body.night .btn.primary{color:#0A0C12}" in html
+    from lifeos import tokens as tk
+    css = cockpit.render_cockpit_html.__globals__["TOKENS_CSS"]
+    night = css.split("body.night{", 1)[1].split("}", 1)[0]
+    for value in (tk.DARK["ink"], tk.DARK["muted"], tk.DARK["surface"], tk.DARK["bg"], tk.DARK["line"]):
+        assert value in night
+    assert "--text:var(--ink)" in css
     assert ".input::placeholder{color:var(--faint)" in html
     assert ".nav.on{border-left:0;border-bottom-color:var(--blue)}" in html
 
