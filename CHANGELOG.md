@@ -3,6 +3,8 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+
+## [0.5.2] - 2026-12-13
 - Your "sure" taps are now measured (Today card: right when ticked against unticked; a wrong sure answer gets a remember-this line); bot health is pause-aware and ignores future-dated errors; an interrupted exam marking closes the sheet instead of counting twice.
 - Outside bot alarm in the Cloudflare Worker: when GitHub stops running the hourly job, the Worker (hourly cron) messages you after 3 hours without a logged question; quiet at night and while paused.
 - Exam-eve sprint: in the last 3 days before an exactly dated exam every Telegram round is about that exam, and Today shows a sprint button.
