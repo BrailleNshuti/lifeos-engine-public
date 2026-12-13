@@ -418,6 +418,8 @@ def _handle_reply(home, api, text, now):
         feedback = tgstyle.right_line(n, _streak(after)) + (" " + question["why"] if question and question["why"] else "")
     else:
         feedback = (tgstyle.wrong_line(_shown(question), question["why"], n) if question else "❌ Not quite.") + "\nWhy? /slip · /concept · /misread · /guess"
+        if pick and sure:
+            feedback += "\n⚠️ You were sure and it was wrong: this is the one to remember. Say the right answer once in your own words."
     _advance(home, api, now, feedback)
 
 

@@ -233,9 +233,13 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
     key = json.loads(keyp.read_text(encoding="utf-8"))
     if key.get("result"):
         return {**key["result"], "again": True, "to_recall": 0}
+    if key.get("marking"):
+        raise ValueError("This sheet was interrupted while it was being marked. It is closed so nothing is counted twice; start a new mock.")
     total = len(key["mc"]) + len(key["sql"]) + len(key["written"])
     given = _answers(answers, set(range(1, total + 1))) if isinstance(answers, str) else {int(k): str(v) for k, v in answers.items()}
     lines, parts, picks, runs, gaps, topic = mark_given(key, given)
+    key["marking"] = True  # written before any log line, so a crash cannot make the next try count everything twice
+    atomic_write_bytes(keyp, json.dumps(key, ensure_ascii=False).encode("utf-8"))
     for rule, picked in picks:
         _append(home, "rulepicks.jsonl", {"date": today.isoformat(), "rule": rule, "picked": picked})
     for skill, ok in runs:

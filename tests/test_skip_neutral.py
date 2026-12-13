@@ -177,3 +177,18 @@ def test_best_hour_carries_a_part_code(tmp_path):
     from lifeos import yieldplan
     src = open(yieldplan.__file__, encoding="utf-8").read()
     assert "part_code" in src
+
+
+def test_an_interrupted_marking_is_closed_not_counted_twice(tmp_path):
+    import json
+    from lifeos import fullexam
+    sheet = tmp_path / "s.md"
+    sheet.write_text("x", encoding="utf-8")
+    sheet.with_suffix(".key.json").write_text(json.dumps({"topic": "t", "mc": [], "sql": [], "written": [], "total": 1, "marking": True}), encoding="utf-8")
+    import datetime as dt
+    try:
+        fullexam.finish(tmp_path, sheet, {}, dt.date(2026, 12, 13))
+        raised = False
+    except ValueError as err:
+        raised = "interrupted" in str(err)
+    assert raised

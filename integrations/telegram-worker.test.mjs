@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { handle, tick } from "./telegram-worker.js";
+import { handle, tick, watch } from "./telegram-worker.js";
 
 const env = { TELEGRAM_SECRET: "s3cret", TELEGRAM_CHAT_ID: "42", GH_REPO: "me/data", GH_TOKEN: "tok" };
 const calls = [];
@@ -38,7 +38,6 @@ assert.deepEqual(JSON.parse(calls[0].init.body), { event_type: "telegram-update"
 calls.length = 0;
 await handle(post({ update_id: 10, message: { chat: { id: 99 }, voice: { duration: 3 } } }), env, fakeFetch);
 assert.equal(calls.length, 0, "a stranger's voice note is ignored");
-console.log("worker ok");
 // Button taps (A to D under a question): forwarded as "/pick N" from your chat only; anything else is ignored.
 const tap = (chat, data) => ({ update_id: 11, callback_query: { id: "cb1", data, message: { chat: { id: chat } } } });
 calls.length = 0;
@@ -66,3 +65,27 @@ await handle(post(tap(42, "pick:2")), { ...env, TELEGRAM_BOT_TOKEN: "bot" }, fak
 assert.equal(calls.length, 2);
 assert.equal(calls[1].url, "https://api.telegram.org/botbot/answerCallbackQuery");
 assert.deepEqual(JSON.parse(calls[1].init.body), { callback_query_id: "cb1" });
+
+// Outside alarm: silent GitHub run -> one Telegram message at 3 hours, nothing at quiet hours, nothing while paused.
+const wenv = { ...env, TELEGRAM_BOT_TOKEN: "bot" };
+const NOON = Date.parse("2026-12-13T11:00:00Z");  // 12:00 in Berlin
+const hoursAgo = (h) => new Date(NOON - h * 3600000 - 60000).toISOString();
+const gh = (committed, rawText = "") => async (url, init) => {
+  calls.push({ url, init });
+  if (url.includes("/commits?")) return { ok: true, json: async () => [{ commit: { committer: { date: committed } } }] };
+  if (url.includes("/contents/")) return { ok: true, text: async () => rawText };
+  return { ok: true };
+};
+calls.length = 0;
+assert.equal(await watch(wenv, gh(hoursAgo(3)), NOON), "alarm sent");
+const sent = calls.find((c) => c.url.includes("api.telegram.org"));
+assert.ok(sent && JSON.parse(sent.init.body).chat_id === "42" && !JSON.parse(sent.init.body).text.includes("tok"));
+calls.length = 0;
+assert.equal(await watch(wenv, gh(hoursAgo(1)), NOON), "ok");
+assert.equal(await watch(wenv, gh(hoursAgo(4)), NOON), "ok", "one message per threshold, not one per hour");
+assert.equal(await watch(wenv, gh(hoursAgo(3)), Date.parse("2026-12-13T03:00:00Z")), "quiet hours");
+assert.equal(await watch({ ...env }, gh(hoursAgo(3)), NOON), "skipped", "no bot token, no alarm");
+assert.equal(calls.filter((c) => c.url.includes("api.telegram.org")).length, 0);
+assert.equal(await watch(wenv, gh(hoursAgo(3), '{"t":"pause","at":"2026-12-13T09:00","until":"2026-12-13T15:00"}\n'), NOON), "paused");
+assert.equal(await watch(wenv, gh(hoursAgo(3), '{"t":"pause","at":"2026-12-13T09:00","until":"2026-12-13T15:00"}\n{"t":"pause","at":"2026-12-13T10:00","until":""}\n'), NOON), "alarm sent");
+console.log("worker ok");
