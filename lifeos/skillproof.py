@@ -61,7 +61,7 @@ def lines(home):
     drills = _read(home, "drill.jsonl")
     mocks = _read(home, "mocks.jsonl")
     practice = _boolean_rows(_read(home, "skillruns.jsonl"))
-    bot = _boolean_rows(row for row in _rows(eventlog.lines(home)) if row.get("t") == "answered" and not row.get("skipped"))
+    bot = _boolean_rows(row for row in _rows(eventlog.display_lines(home)) if row.get("t") == "answered" and not row.get("skipped"))
     return (
         _summary(drills, "subject", "score", "total", "drills", "correct")
         + _summary((row for row in mocks if row.get("full")), "topic", "right", "n", "mocks", "points")

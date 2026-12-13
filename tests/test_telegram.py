@@ -349,3 +349,42 @@ def test_style_pieces_are_plain_text_and_scale_with_the_round():
     assert "🔥 3 in a row" in tgstyle.right_line(1, 3) and "🔥" not in tgstyle.right_line(1, 1)
     assert "Perfect" in tgstyle.recap(5, 5, 5) and "Tough" in tgstyle.recap(1, 5, 5)
     assert "Today: 15/15" in tgstyle.recap(3, 5, 99)
+
+
+def test_skip_resume_and_round_score_only_count_attempts(tmp_path):
+    api = Fake()
+    telegram.tick(tmp_path, api, 42, at(10))
+    telegram.reply(tmp_path, api, "/skip", at(10, 7))
+    telegram.reply(tmp_path, api, "next", at(10, 8))
+    assert "2 of 5" in api.sent[-1]
+    for i in range(4):
+        pending = telegram._pending(telegram.read_events(tmp_path))
+        q = telegram.find_question(tmp_path, pending["qid"])
+        telegram.reply(tmp_path, api, q["answers"][0], at(10, 9 + i))
+    rows = events(tmp_path)
+    asked = [e["qid"] for e in rows if e["t"] == "asked"]
+    assert len(set(asked)) == len(asked) == 5
+    assert rows[-1]["attempted"] == rows[-1]["right"] == 4
+    assert rows[-1]["skipped"] == 1
+    assert "4/4 attempted answers correct" in api.sent[-1]
+    assert telegram.daily_grade(tmp_path, at(10).date().isoformat())["wrong"] == []
+
+
+def test_round_prioritizes_focus_and_stops_before_repeating(tmp_path, monkeypatch):
+    from lifeos import quizbank
+    monkeypatch.setattr(quizbank, "BANK", ())
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "hourly.md").write_text(
+        "- python | Other topic? | c | why | w; x; y\n"
+        "- database | Focus one? | a | why | w; x; y\n"
+        "- database | Focus two? | b | why | w; x; y\n", encoding="utf-8")
+    monkeypatch.setattr(telegram, "_focus_topic", lambda *_: "database")
+    api = Fake()
+    telegram.reply(tmp_path, api, "/round", at(10))
+    for i in range(3):
+        pending = telegram._pending(telegram.read_events(tmp_path))
+        q = telegram.find_question(tmp_path, pending["qid"])
+        telegram.reply(tmp_path, api, q["answers"][0], at(10, 6 + i))
+    assert [r["topic"] for r in events(tmp_path) if r["t"] == "asked"] == ["database", "database", "python"]
+    assert "No more distinct questions" in api.sent[-1]
+    assert telegram._round(telegram.read_events(tmp_path)) is None

@@ -1,6 +1,7 @@
 """Focus: which course the next question should come from, decided by exam dates, weak spots and time since last practice.
 
 Reads `life/exams.md` in your home (one line per exam, case study or project: `- 2027-03-02 | topic | exam | weight`;
+append `| booked` or `| scheduled-on-demand` to an explicitly dated `written-exam` to enable exam-eve;
 a month alone, `2027-05`, counts as the 15th and is marked approximate; weight 1 to 3 is optional) and your answers in
 `logs/hourly.jsonl`. Per topic: urgency from the nearest date, weakness from the last 30 answers (with a prior, so two answers
 prove little), and staleness from the days since the last answer. Topics without a date stay in the list at a low baseline.
@@ -19,14 +20,26 @@ BASELINE = 0.05
 _LINE = re.compile(r"^\s*-\s*(\d{4})-(\d{2})(?:-(\d{2}))?\s*\|\s*([^|]+?)\s*(?:\|\s*([^|]*?)\s*)?(?:\|\s*(\d)\s*)?$")
 
 
-def read_exams(home, today):
-    """Upcoming dated lines of life/exams.md, nearest per topic; unreadable and past lines are left out."""
+_STATUSES = {"target", "window", "planned", "confirmed", "booked", "scheduled-on-demand"}
+_SITTING = {"confirmed", "booked", "scheduled-on-demand"}
+_WRITTEN = {"written", "written-exam"}
+
+
+def _exam_rows(home, today):
+    """Read each valid upcoming assessment and keep status separate from date precision."""
     path = Path(home) / "life" / "exams.md"
     if not path.is_file():
         return []
-    best = {}
-    for raw in path.read_text(encoding="utf-8-sig").splitlines():
-        m = _LINE.match(raw)
+    rows = []
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        return []
+    for raw in lines:
+        source, sep, suffix = raw.rpartition("|")
+        suffix = suffix.strip().lower()
+        status = suffix if sep and suffix in _STATUSES else "unverified"
+        m = _LINE.match(source if status != "unverified" else raw)
         if not m:
             continue
         year, month, day, topic, kind, weight = m.groups()
@@ -36,10 +49,18 @@ def read_exams(home, today):
             continue
         if date < today:
             continue
-        row = {"topic": topic.strip().lower(), "date": date, "approx": day is None, "kind": (kind or "exam").lower(),
-               "weight": min(3, max(1, int(weight or 1)))}
+        rows.append({"topic": topic.strip().lower(), "date": date, "approx": day is None,
+                     "kind": (kind or "exam").lower(), "status": status,
+                     "weight": min(3, max(1, int(weight or 1)))})
+    return sorted(rows, key=lambda r: (r["date"], r["topic"]))
+
+
+def read_exams(home, today):
+    """Upcoming assessments, nearest per topic, for ordinary weighted planning."""
+    best = {}
+    for row in _exam_rows(home, today):
         old = best.get(row["topic"])
-        if old is None or date < old["date"]:
+        if old is None or (row["date"] == old["date"] and row["status"] in _SITTING and old["status"] not in _SITTING):
             best[row["topic"]] = {**row, "weight": max(row["weight"], old["weight"]) if old else row["weight"]}
     return sorted(best.values(), key=lambda r: (r["date"], r["topic"]))
 
@@ -88,7 +109,7 @@ def ranked(home, today, extra_topics=()):
             days, score = None, BASELINE * need
         out.append({"topic": topic, "score": round(score, 4), "days_left": days, "accuracy": acc, "answers": n, "right": right, "stale_days": stale,
                     "date": exam["date"].isoformat() if exam else None, "kind": exam["kind"] if exam else None,
-                    "approx": bool(exam and exam["approx"])})
+                    "approx": bool(exam and exam["approx"]), "status": exam["status"] if exam else None})
     return sorted(out, key=lambda r: (-r["score"], r["topic"]))
 
 
@@ -96,12 +117,13 @@ SPRINT_DAYS = 3
 
 
 def sprint(home, today, only=None):
-    """The exam-eve sprint: the nearest exactly dated exam within 3 days (nothing for an approximate date), as {topic, days_left, date}."""
-    for r in read_exams(home, today):
+    """The nearest explicit written sitting within 3 days, restricted to available topics when supplied."""
+    for r in _exam_rows(home, today):
         days = (r["date"] - today).days
         if days > SPRINT_DAYS:
             break
-        if not r["approx"] and (only is None or r["topic"] in only):
+        if (not r["approx"] and r["kind"] in _WRITTEN and r["status"] in _SITTING
+                and (only is None or r["topic"] in only)):
             return {"topic": r["topic"], "days_left": days, "date": r["date"].isoformat()}
     return None
 
@@ -125,7 +147,7 @@ def text(home, today, extra_topics=()):
         return "No exams.md in life/: add one line per exam, e.g. `- 2027-03-02 | topic | exam`, and focus will rank your topics."
     lines = ["Focus now (most in need first):"]
     for n, r in enumerate(ranked(home, today, extra_topics), 1):
-        when = "no date" if r["days_left"] is None else f"{r['kind']} in {r['days_left']} days ({r['date']}{', about' if r['approx'] else ''})"
+        when = "no date" if r["days_left"] is None else f"{r['kind']} in {r['days_left']} days ({r['date']}{', about' if r['approx'] else ''}, {r['status']})"
         did = "not practised yet" if r["stale_days"] is None else f"last practised {r['stale_days']} days ago"
         acc = "no answers yet" if not r["answers"] else f"{r['right']} of {r['answers']} right"
         lines.append(f"{n}. {r['topic']}  score {r['score']:.2f} · {when} · {acc} · {did}")

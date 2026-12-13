@@ -368,7 +368,7 @@ def exam_radar(home, limit=10):
     if not (Path(home) / "life" / "exams.md").is_file():
         return []
     rows = [r for r in focus.ranked(home, clock.today()) if r["days_left"] is not None]
-    keep = ("topic", "kind", "date", "approx", "days_left", "score", "answers", "right")
+    keep = ("topic", "kind", "date", "approx", "status", "days_left", "score", "answers", "right")
     return [{k: r[k] for k in keep} for r in rows[:limit]]
 
 
@@ -392,6 +392,9 @@ def build_cockpit_data(home, week=None, month=None):
     packs = _list_study_packs(home)
     skills = _parse_skills(home)
     profile = _load_profile(home)
+    sprint = focus.sprint(home, clock.today())
+    if sprint:
+        sprint = focus.sprint(home, clock.today(), only={q["topic"] for q in quizbank.load_bank(home)})
     return {
         "now": _parse_now_sections(home),
         "plan_deadlines": deadlines.read(home, clock.today()),
@@ -416,11 +419,12 @@ def build_cockpit_data(home, week=None, month=None):
         "syllabus": syllabus.for_cockpit(home),
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
         "scorecard": scorecard.day_card(home, clock.today()),
+        "telegram_week": scorecard.telegram_week(home, week_data["from"], week_data["to"]),
         "radar": radar.summary(home, clock.today()),
         "exam_radar": exam_radar(home),
         "applications": applications.summary(home, clock.today()),
         "sure_cal": surecal.summary(home, clock.today()),
-        "sprint": focus.sprint(home, clock.today()),
+        "sprint": sprint,
         "item_flags": itemstats.summary(home),
         "app_plan": appplan.plan(home, clock.today())[:6],
         "bot": bothealth.summary(home, clock.now()),

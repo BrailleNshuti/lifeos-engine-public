@@ -94,6 +94,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
   <main class="main" id="view"></main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="studio-sync" id="studio-sync" role="status"></div>
 <script>
 const DATA = __LIFEOS_DATA_JSON__;
 const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
@@ -113,17 +114,18 @@ function toast(msg){
   window._toastTimer = setTimeout(()=>{ el.style.display = 'none'; }, 3200);
 }
 
-async function apiPost(path, payload){
+async function apiPost(path, payload, preserveDrafts=false){
+  let status='Not saved · retry'; studioPending++; studioSaveStatus('');
   try {
     const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-LifeOS-Nonce':WRITE_NONCE}, body:JSON.stringify(payload)});
     let d; try{ d = await r.json(); }catch(parseError){ throw new Error('The server did not answer properly (' + r.status + '). Try again.'); }
     if(!r.ok) throw new Error(d.error || 'Request failed');
-    if(!['/api/capture','/api/weekly','/api/study/submit','/api/study/attempt'].includes(path) && typeof draftsSent === 'function') draftsSent(payload);
-    return d;
+    if(!preserveDrafts && !['/api/capture','/api/weekly','/api/study/submit','/api/study/attempt'].includes(path) && typeof draftsSent === 'function') draftsSent(payload);
+    status='Saved'; return d;
   } catch(e) {
     toast(location.protocol === 'file:' ? 'This is a saved copy and cannot write. Open the live Cockpit to save: ' + e.message : 'Not saved: ' + e.message);
     return null;
-  }
+  } finally { studioPending--; studioSaveStatus(status); }
 }
 
 function showTab(tab){
@@ -131,12 +133,20 @@ function showTab(tab){
     render(); window.scrollTo(0, 0);
   const h = document.querySelector('#view h1'); if(h){ h.setAttribute('tabindex', '-1'); h.focus({preventScroll:true}); }
 }
-function setTab(tab){ location.hash = '#' + tab; showTab(tab); }
-window.addEventListener('hashchange', () => { const t = location.hash.replace('#', '') || 'today'; if(t !== state.tab) showTab(t); });
+function setTab(tab){ location.hash='#'+tab; activeStudioHash=location.hash; showTab(tab); }
+let activeStudioHash=null;
+function applyStudioRoute(hash){
+  if(hash===activeStudioHash) return;
+  activeStudioHash=hash;
+  const route=loadStudioRoute(hash); showTab(route.tab);
+  if(route.task) focusTaskCard(route.task);
+}
+window.addEventListener('hashchange', () => applyStudioRoute(location.hash));
 
 function toggleFocus(){
-  document.body.classList.toggle('focus-mode');
-  toast(document.body.classList.contains('focus-mode') ? 'Focus mode · the desk is now quiet' : 'Atelier navigation restored');
+  state.focusMode=!state.focusMode;
+  document.body.classList.toggle('focus-mode',state.focusMode);
+  render(); (state.focusMode ? document.getElementById('studio-exit') : document.querySelector('#view h1'))?.focus();
 }
 
 function toggleTheme(){
@@ -175,15 +185,16 @@ function nice(s){s=String(s||'').replace(/[-_]/g,' ');return s.length<=5?s.toUpp
 function examRadar(){
   const rows = DATA.exam_radar || [];
   if(!rows.length) return '';
-  const row = r => `<li class="radar-row"><span><b>${esc(nice(r.topic))}</b><br><span class="mono">${esc(r.kind)} · ${r.answers ? r.right + ' of ' + r.answers + ' right' : 'not practised yet'}</span></span><span class="radar-days${r.days_left <= 30 ? ' soon' : ''}">${r.days_left}<small>${r.approx ? '~' : ''} days</small></span></li>`;
+  const row = r => `<li class="radar-row"><span><b>${esc(nice(r.topic))}</b><br><span class="mono">${esc(r.kind)}${r.status ? ' · '+esc(r.status.replace(/-/g,' ')) : ''} · ${r.answers ? r.right + ' of ' + r.answers + ' right' : 'not practised yet'}</span></span><span class="radar-days${r.days_left <= 30 ? ' soon' : ''}">${r.days_left}<small>${r.approx ? '~' : ''} days</small></span></li>`;
   return `<span class="eyebrow">Exams · most in need first</span><ul class="list">${rows.slice(0,5).map(row).join('')}</ul>` + (rows.length > 5 ? `<details class="quiet-details"><summary>${rows.length - 5} more</summary><ul class="list">${rows.slice(5).map(row).join('')}</ul></details>` : '');
 }
 
 function renderLearning(){
   const l = DATA.learning;
   const s = DATA.study_engine;
+  const goal = studioTask(state.studioTask);
   const focus = (l.focus_tasks || []).map((t, i) => `
-    <li><span><b title="${esc(t.goal)}">${i+1}. ${esc(clip(t.goal,90))}</b><br><span class="mono">${esc(t.id)}${t.due ? ' · due '+esc(t.due) : ''}</span></span><span class="pill copper">${esc(t.status)}</span></li>
+    <li><span><b title="${esc(t.goal)}">${i+1}. ${esc(clip(t.goal,90))}</b><br><span class="mono">${esc(t.id)}${t.due ? ' · due '+esc(t.due) : ''}</span></span><button class="chip" data-task="${esc(t.id)}" onclick="openStudyTask(this.dataset.task)">Prepare</button></li>
   `).join('') || '<li><span>No open study task. Choose one source and define a proof.</span></li>';
   const mins = String(Math.floor(state.timerSec/60)).padStart(2,'0');
   const secs = String(state.timerSec%60).padStart(2,'0');
@@ -200,12 +211,13 @@ function renderLearning(){
     <div class="atelier study-first">
       <section class="work-surface desk-paper focus-card">
         <h2>Study session</h2>
-        <div class="session-clock" id="session-clock">${mins}:${secs}</div>
+        ${goal ? `<div class="studio-proof"><b>${esc(goal.goal)}</b>${goal.done_when ? '<p>Done when: '+esc(goal.done_when)+'</p>' : ''}<button class="chip" data-task="${esc(goal.id)}" onclick="openTask(this.dataset.task)">Open exact task</button></div>` : ''}
+        <div class="session-clock" id="session-clock" role="timer">${mins}:${secs}</div>
         <div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" aria-pressed="${state.plannedMin===n}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div>
-        <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':'Start study session'}</button>${s.due_count ? `<button class="btn" onclick="setTab('practice')">Review ${s.due_count} due</button>` : `<button class="btn" onclick="setTab('study')">${s.source_count ? 'Browse sources' : 'Set up a source'}</button>`}</div>
+        <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':(state.timerSec>0&&state.timerSec<state.plannedMin*60?'Resume study session':'Start study session')}</button>${s.due_count ? `<button class="btn" onclick="setTab('practice')">Review ${s.due_count} due</button>` : `<button class="btn" onclick="setTab('study')">${s.source_count ? 'Browse sources' : 'Set up a source'}</button>`}</div>
         <label for="session-topic">Study topic</label>
-        <select id="session-topic" class="input">${(l.focus_tasks||[]).map(t=>`<option value="${esc(t.goal)}">${esc(clip(t.goal,70))}</option>`).join('')}<option value="Independent recall practice">Independent recall practice</option></select>
-        <input id="session-proof" class="input" placeholder="One proof: query, code or explanation">
+        <select id="session-topic" class="input">${(l.focus_tasks||[]).map(t=>`<option value="${esc(t.goal)}"${goal?.id===t.id?' selected':''}>${esc(clip(t.goal,70))}</option>`).join('')}<option value="Independent recall practice">Independent recall practice</option></select>
+        <input id="session-proof" data-draft-key="session:${esc(goal?.id||'general')}" class="input" placeholder="One proof: query, code or explanation">
         <div class="chips"><button class="btn" onclick="finishStudySession()">Log session</button><button class="btn" onclick="toggleFocus()">Focus mode</button></div>
         <div class="radar-box">${examRadar()}</div>
       </section>
@@ -531,7 +543,7 @@ function saveInterviewAnswer(){
 function recoveryMode(){
   state.plannedMin = 10;
   state.timerSec = 10 * 60;
-  state.timerRunning = false;
+  state.timerRunning = false; state.timerEnds=null; clearInterval(window._timerInt); studioSave();
   setTab(DATA.study_engine.due_count ? 'practice' : 'learning');
   toast('Recovery mode · one small proof, no backlog debt');
 }
@@ -738,31 +750,15 @@ function saveCheckin(val){
 }
 
 function toggleTimer(){
-  if(!state.timerRunning && state.timerSec <= 0) state.timerSec = 10 * 60;
-  state.timerRunning = !state.timerRunning;
-  if(window._timerInt) clearInterval(window._timerInt);
-  const button = document.getElementById('timer-toggle');
-  if(button) button.textContent = state.timerRunning ? 'Pause' : 'Start study session';
   if(state.timerRunning){
-    const endsAt = Date.now() + state.timerSec * 1000;
-    window._timerInt = setInterval(()=>{
-      state.timerSec = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
-      if(state.timerSec > 0){
-        const clock = document.getElementById('session-clock');
-        if(clock){
-          const mins = String(Math.floor(state.timerSec/60)).padStart(2,'0');
-          const secs = String(state.timerSec%60).padStart(2,'0');
-          clock.textContent = mins + ':' + secs;
-        }
-      } else {
-        state.timerRunning = false;
-        clearInterval(window._timerInt);
-        const endClock = document.getElementById('session-clock'); if(endClock) endClock.textContent = '00:00';
-        const endButton = document.getElementById('timer-toggle'); if(endButton) endButton.textContent = 'Start study session';
-        toast('Attempt-first block complete. Explain the answer before opening AI feedback.');
-      }
-    }, 1000);
+    studioTick(); state.timerRunning=false; state.timerEnds=null; clearInterval(window._timerInt);
+  } else {
+    if(state.timerSec<=0) state.timerSec=state.plannedMin*60;
+    state.timerRunning=true; state.timerEnds=Date.now()+state.timerSec*1000;
+    clearInterval(window._timerInt);
+    window._timerInt=setInterval(studioTick,1000);
   }
+  studioSave(); studioUpdateClock();
 }
 
 function renderCommunications(){
@@ -820,23 +816,37 @@ async function copyReply(){ const value=document.getElementById('reply-draft').v
 function setSessionLength(minutes){
   if(state.timerRunning){ toast('Pause the current block before changing its length.'); return; }
   state.plannedMin = minutes;
-  state.timerSec = minutes * 60;
+  state.timerSec = minutes * 60; studioSave();
   render();
 }
 
 async function finishStudySession(){
+  if(state.studioSaving) return;
+  if(state.timerRunning) studioTick();
   const elapsedMin = state.plannedMin - (state.timerSec / 60);
   if(elapsedMin < 1){ toast('Study for at least one minute before logging the session.'); return; }
   const topicEl = document.getElementById('session-topic');
   const proofEl = document.getElementById('session-proof');
   const topic = topicEl ? topicEl.value : 'Study session';
-  const proof = proofEl ? proofEl.value.trim() : '';
+  const originalProof=proofEl?.value || '';
+  const proof=originalProof.trim();
   const hours = Math.round((elapsedMin / 60) * 100) / 100;
   const note = (topic + (proof ? ' · proof: ' + proof : ' · recall proof pending')).slice(0,200);
-  state.timerRunning = false;
-  if(window._timerInt) clearInterval(window._timerInt);
-  const res = await apiPost('/api/log', {action:'hours', area:'study', hours, note});
-  if(res){ toast('Learning session logged: ' + elapsedMin.toFixed(0) + ' min'); refreshState(); }
+  state.timerRunning=false; state.timerEnds=null; clearInterval(window._timerInt); studioSave(); studioUpdateClock();
+  state.studioSaving=true;
+  try {
+    const res=await apiPost('/api/log',{action:'hours',area:'study',hours,note},true);
+    if(res){
+      if(proofEl){
+        const key=draftKey(proofEl), current=document.getElementById(proofEl.id);
+        if(current && draftKey(current)===key && current.value===originalProof) current.value='';
+        if(state.drafts[key]===originalProof) clearDraft(key);
+      }
+      state.timerSec=state.plannedMin*60; writeStudioRecord('study',null);
+      toast('Study session saved: '+elapsedMin.toFixed(0)+' min'+(proof?' · proof recorded':''));
+      await refreshState();
+    }
+  } finally { state.studioSaving=false; }
 }
 
 function markRecall(index, rating){
@@ -875,7 +885,14 @@ function render(){
   const FOCUSABLE = '#view button,#view input,#view select,#view textarea,#view summary';
   const active = document.activeElement, before = active && active.matches && active.matches(FOCUSABLE) ? [...document.querySelectorAll(FOCUSABLE)] : null;
   const index = before ? before.indexOf(active) : -1, tag = active && active.tagName, wasTab = state.tab;
+  const id=active?.id, key=id ? draftKey(active) : '', caret=active?.selectionStart, anchor=active?.selectionEnd;
   renderView();
+  const field=id && document.getElementById(id);
+  if(field && state.tab===wasTab && key===draftKey(field) && field.tagName===tag){
+    field.focus({preventScroll:true});
+    if(Number.isFinite(caret) && typeof field.setSelectionRange==='function') field.setSelectionRange(caret,anchor);
+    return;
+  }
   if(index >= 0 && state.tab === wasTab){
     const after = [...document.querySelectorAll(FOCUSABLE)];
     if(after.length === before.length && after[index] && after[index].tagName === tag && after[index] !== document.activeElement) after[index].focus({preventScroll: true});
@@ -905,7 +922,10 @@ function renderView(){
   afterRender(el);
 }
 __LIFEOS_DRILL_JS__
-render();
+restoreStudio();
+applyStudioRoute(location.hash);
+studioUpdateClock();
+if(state.weeklyFocus) weeklyClock();
 __LIFEOS_LIVE_JS__
 </script>
 </body>

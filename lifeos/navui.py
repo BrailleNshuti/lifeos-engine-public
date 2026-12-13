@@ -21,6 +21,12 @@ NAV_CSS = """
 #live-badge{min-height:40px}#live-badge.hot{background:var(--blue)!important;color:#fff!important}
 body.night .subnav .chip.on{color:var(--ink)!important}body.night .dot.done,body.night #live-badge.hot{color:#0A0C12!important}
 @media(max-width:759px){.subnav{overflow-x:auto;flex-wrap:nowrap;padding:3px 3px 8px}.subnav .chip{flex:none}}
+.studio-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 16px}.studio-bar .btn{min-height:44px}
+.studio-sync{position:fixed;right:14px;top:14px;z-index:102;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--text);font-size:.82rem}
+.studio-sync:empty{display:none}.studio-proof{display:grid;gap:6px;padding:10px 0}.studio-proof p{margin:0}
+.focus-mode #view>.subnav,.focus-mode .phone-tools,.focus-mode .focus-card .radar-box,.focus-mode .compass .col-side,.focus-mode .compass .col-main>div:not(.t-o0){display:none!important}
+.focus-mode .compass .today-cols{display:block}.focus-mode .work-surface{width:100%;margin-inline:auto}
+@media(max-width:759px){.studio-sync{top:auto;bottom:72px;max-width:85vw}}
 .page-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
 .page-heading h1{font-size:clamp(1.85rem,3vw,2.7rem);letter-spacing:-.04em}
 .page-heading p{margin:0 0 4px}.compass>.page-heading{margin-bottom:0}
@@ -83,23 +89,35 @@ function findClose(){
   if(findFrom && findFrom.focus) findFrom.focus(); findFrom = null;
 }
 function openTask(id){
-  state.lane = 'all'; state.status = 'all'; state.highlightTask = id; setTab('projects');
-  const el = document.getElementById('task-' + id);
-  if(el){ el.scrollIntoView({block:'center'}); el.setAttribute('tabindex', '-1'); el.focus({preventScroll:true}); }
-  const timer = setTimeout(() => {
-    if(state.highlightTask === id) state.highlightTask = '';
-    document.getElementById('task-' + id)?.classList.remove('hl');
-  }, 2500);
+  if(typeof navigateStudio==='function' && typeof location!=='undefined'){
+    navigateStudio('projects','task',id); return;
+  }
+  state.lane='all'; state.status='all'; state.highlightTask=id; setTab('projects'); focusTaskCard(id);
+}
+function focusTaskCard(id){
+  const el=document.getElementById('task-'+id);
+  if(el){ el.scrollIntoView({block:'center'}); el.setAttribute('tabindex','-1'); el.focus({preventScroll:true}); }
+  const timer=setTimeout(()=>{
+    if(state.highlightTask===id) state.highlightTask='';
+    document.getElementById('task-'+id)?.classList.remove('hl');
+  },2500);
   if(timer && timer.unref) timer.unref();
 }
+function selectExactSource(path){
+  const se=DATA.study_engine || {}, idx=(se.sources || []).findIndex(x=>x.path===path);
+  if(idx<0) return false;
+  const ci=(se.curricula || []).findIndex(c=>(c.steps || []).some(r=>r.source_path===path));
+  state.selectedSource=idx;
+  if(ci>=0) state.selectedCurriculum=ci;
+  state.soloSource=ci>=0 ? '' : path;
+  return true;
+}
 function findGo(i){
-  const r = findList[i]; if(!r) return; findClose();
-  if(r.kind === 'source'){
-    const se = DATA.study_engine || {}, idx = (se.sources || []).findIndex(x => x.path === r.key);
-    const ci = (se.curricula || []).findIndex(c => (c.steps || []).some(s => s.source_path === r.key));
-    if(idx >= 0){ state.selectedSource = idx; if(ci >= 0) state.selectedCurriculum = ci; state.soloSource = ci >= 0 ? '' : r.key; }
-    setTab('study');
-  } else if(r.kind === 'task') openTask(r.key);
+  const r=findList[i]; if(!r) return; findClose();
+  if(r.kind==='source'){
+    if(typeof navigateStudio==='function' && typeof location!=='undefined') navigateStudio('study','source',r.key);
+    else { selectExactSource(r.key); setTab('study'); }
+  } else if(r.kind==='task') openTask(r.key);
   else setTab(r.key);
 }
 function findPaint(){
@@ -158,19 +176,20 @@ function draftOk(f){ return !!(f && f.id && (f.tagName === 'TEXTAREA' || f.tagNa
 function draftStore(){ try{ return typeof sessionStorage !== 'undefined' ? sessionStorage : null; }catch(e){ return null; } }
 function draftPersist(){ const s = draftStore(); if(s){ try{ s.setItem(DRAFT_KEY, JSON.stringify(state.drafts)); }catch(e){} } }
 function draftsLoad(){ const s = draftStore(); if(!s) return; try{ Object.assign(state.drafts, JSON.parse(s.getItem(DRAFT_KEY) || '{}')); }catch(e){} }
-function draftSave(f){ if(!draftOk(f)) return; if(f.value) state.drafts[f.id] = f.value; else delete state.drafts[f.id]; draftPersist(); }
+function draftKey(f){ return f.dataset?.draftKey || f.id; }
+function draftSave(f){ if(!draftOk(f)) return; const k=draftKey(f); if(f.value) state.drafts[k] = f.value; else delete state.drafts[k]; draftPersist(); }
 function clearDraft(id){ delete state.drafts[id]; draftPersist(); }
 function draftsSent(payload){
   const vals = [], walk = o => { if(typeof o === 'string') vals.push(o); else if(o && typeof o === 'object') Object.values(o).forEach(walk); };
   walk(payload);
-  Object.keys(state.drafts).forEach(id => { const v = state.drafts[id]; if(vals.some(x => x === v || (v.length >= 3 && x.includes(v)))) delete state.drafts[id]; });
+  Object.keys(state.drafts).forEach(id => { if(id.startsWith('recall-draft-') || id.startsWith('session:')) return; const v = state.drafts[id]; if(vals.some(x => x === v || (v.length >= 3 && x.includes(v)))) delete state.drafts[id]; });
   draftPersist();
 }
 draftsLoad();
 function afterRender(el){
-  el.insertAdjacentHTML('afterbegin', subnavHtml(state.tab));
+  el.insertAdjacentHTML('afterbegin', studioFocusBar() + subnavHtml(state.tab));
   el.querySelectorAll('input,select,textarea').forEach(f => {
-    if(draftOk(f) && !f.value && state.drafts[f.id]) f.value = state.drafts[f.id];
+    if(draftOk(f) && !f.value && state.drafts[draftKey(f)]) f.value = state.drafts[draftKey(f)];
     if(f.type === 'hidden' || f.getAttribute('aria-label') || f.getAttribute('aria-labelledby') || (f.id && el.querySelector('label[for="' + f.id + '"]'))) return;
     const name = f.getAttribute('placeholder') || f.getAttribute('title') || (f.previousElementSibling && f.previousElementSibling.textContent) || f.id || 'field';
     f.setAttribute('aria-label', String(name).trim().slice(0, 80));
@@ -229,5 +248,79 @@ function mdSafe(src){
   });
   flush(); close();
   return out.join('');
+}
+function studioRoute(hash){
+  const [tab,query='']=String(hash||'').replace(/^#/,'').split('?');
+  const args=new URLSearchParams(query);
+  return {tab:tab||'today',task:tab==='projects' ? args.get('task')||'' : '',source:tab==='study' ? args.get('source')||'' : ''};
+}
+function loadStudioRoute(hash){
+  const route=studioRoute(hash);
+  if(route.task && (DATA.tasks||[]).some(t=>t.id===route.task)){
+    state.lane='all'; state.status='all'; state.highlightTask=route.task;
+  }
+  if(route.source) selectExactSource(route.source);
+  return route;
+}
+function navigateStudio(tab,param,value){
+  const hash='#'+tab+'?'+new URLSearchParams([[param,value]]).toString();
+  if(location.hash!==hash) location.hash=hash;
+  applyStudioRoute(hash);
+}
+function readStudioRecord(key){
+  try { const row=JSON.parse(window.localStorage.getItem('lifeos_studio_'+key) || 'null'); return row && typeof row==='object' ? row : null; } catch(e){ return null; }
+}
+function writeStudioRecord(key,row){
+  try{ if(row) window.localStorage.setItem('lifeos_studio_'+key, JSON.stringify(row)); else window.localStorage.removeItem('lifeos_studio_'+key); }catch(e){}
+}
+function studioRemaining(row, now=Date.now()){
+  return Math.max(0, Math.ceil(Number.isFinite(row.ends) ? (row.ends-now)/1000 : (Number(row.seconds)||0)));
+}
+function studioUpdateClock(){
+  const n=state.timerSec;
+  const clock=document.getElementById('session-clock');
+  if(clock) clock.textContent=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  const button=document.getElementById('timer-toggle');
+  if(button) button.textContent=state.timerRunning ? 'Pause' : (n>0 && n<state.plannedMin*60 ? 'Resume study session' : 'Start study session');
+}
+function studioSave(){
+  writeStudioRecord('study',{ends:state.timerEnds,seconds:state.timerSec,minutes:state.plannedMin,task:state.studioTask||'',updated:Date.now()});
+}
+function studioTick(){
+  state.timerSec=studioRemaining({ends:state.timerEnds,seconds:state.timerSec});
+  if(!state.timerSec){ state.timerRunning=false; state.timerEnds=null; clearInterval(window._timerInt); studioSave(); }
+  studioUpdateClock();
+}
+function studioTask(id){ return (DATA.tasks || []).find(t=>t.id===id); }
+function openStudyTask(id){
+  if(!studioTask(id) || state.timerRunning) return;
+  state.studioTask=id; studioSave(); setTab('learning'); document.getElementById('timer-toggle')?.focus();
+}
+function restoreStudio(){
+  const r=readStudioRecord('study');
+  if(r && [10,25,35,45].includes(r.minutes) && Number.isFinite(r.updated) && Date.now()-r.updated<86400000){
+    state.plannedMin=r.minutes;
+    state.studioTask=studioTask(r.task) ? r.task : '';
+    state.timerSec=Math.min(r.minutes*60,studioRemaining(r));
+    state.timerRunning=Number.isFinite(r.ends) && state.timerSec>0;
+    state.timerEnds=state.timerRunning ? r.ends : null;
+    if(state.timerRunning) window._timerInt=setInterval(studioTick,1000);
+  }
+  if(typeof restoreWeeklyFocus==='function') restoreWeeklyFocus();
+}
+function studioFocusBar(){
+  if(!state.focusMode && !(state.timerRunning && state.tab!=='learning')) return '';
+  const resume=state.timerRunning && state.tab!=='learning' ? "<button class='btn' onclick='setTab(&quot;learning&quot;)'>Resume study block</button>" : '';
+  return '<div class="studio-bar"><span class="mono">'+(state.focusMode ? 'Focus desk · distractions hidden' : 'Study block running')+'</span>'+resume+
+    (state.focusMode ? '<button class="btn" id="studio-exit" onclick="toggleFocus()">Exit Focus</button>' : '')+'</div>';
+}
+let studioPending=0,studioStatusTimer=null;
+function studioSaveStatus(stateText){
+  const node=document.getElementById('studio-sync');
+  if(node){
+    clearTimeout(studioStatusTimer);
+    node.textContent=studioPending>0 ? 'Saving…' : stateText;
+    if(!studioPending) studioStatusTimer=setTimeout(()=>{node.textContent='';},3500);
+  }
 }
 """
