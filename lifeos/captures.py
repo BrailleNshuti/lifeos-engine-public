@@ -44,7 +44,7 @@ def load(home):
         m = re.match(r"- (\d{4}-\d{2}-\d{2}) (.+)$", l)
         if m:
             wins.append({"date": m.group(1), "text": m.group(2)})
-    return {"inbox": inbox[::-1][:LIMIT], "wins": wins[::-1][:LIMIT]}
+    return {"inbox": inbox[::-1][:LIMIT], "wins": wins[::-1][:LIMIT], "reminders": [{"date": d, "text": t} for d, _, t in _reminders(home)]}
 
 
 def clear(home, index):
@@ -57,12 +57,48 @@ def clear(home, index):
     (Path(home) / "captures.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _reminders(home):
+    out = []
+    for n, l in enumerate(_lines(home, "reminders.md")):
+        m = re.match(r"- \[ \] (\d{4}-\d{2}-\d{2}) (.+)$", l)
+        if m:
+            out.append((m.group(1), n, m.group(2)))
+    return sorted(out)[:20]
+
+
+def add_reminder(home, date, text):
+    try:
+        dt.date.fromisoformat(str(date))
+    except ValueError as e:
+        raise ValueError("Pick a date.") from e
+    line, path = f"- [ ] {date} {_clean(text)}", Path(home) / "reminders.md"
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    path.write_text(old + ("" if not old or old.endswith("\n") else "\n") + line + "\n", encoding="utf-8")
+    return line
+
+
+def remind_done(home, index):
+    items, lines = _reminders(home), _lines(home, "reminders.md")
+    if not 0 <= index < len(items):
+        raise ValueError("That reminder does not exist.")
+    n = items[index][1]
+    lines[n] = lines[n].replace("- [ ]", "- [x]", 1)
+    (Path(home) / "reminders.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def apply(home, body):
     if body.get("action") == "add":
         return add(home, body.get("kind", ""), body.get("text", ""))
     if body.get("action") == "clear":
         try:
             return clear(home, int(body.get("index", -1)))
+        except (TypeError, OverflowError) as e:
+            raise ValueError("Those values do not look right.") from e
+    if body.get("action") == "remind":
+        return add_reminder(home, body.get("date", ""), body.get("text", ""))
+    if body.get("action") == "remind_done":
+        try:
+            return remind_done(home, int(body.get("index", -1)))
         except (TypeError, OverflowError) as e:
             raise ValueError("Those values do not look right.") from e
     raise ValueError("Unknown capture action.")

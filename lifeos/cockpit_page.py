@@ -357,6 +357,7 @@ function renderToday(){
         ${nearest ? `<p class="mono">Next assessment · ${esc(nearest.topic)} · ${nearest.days_left === 0 ? 'today' : 'in ' + nearest.days_left + (nearest.days_left === 1 ? ' day' : ' days')}</p>` : ''}
       </section>
       ${captureCard()}
+      ${upcomingCard()}
       ${shape.gentle ? '' : dueCard() + (botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : '')}
       ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}</section>` : ''}
       <div class="today-grid">

@@ -20,7 +20,7 @@ GOALS = [
 def run(data, js):
     pre = (ESC + f"const DATA={json.dumps(data)};const state={{}};const posts=[];const toasts=[];const toast=m=>toasts.push(m);const refreshState=()=>{{}};"
            "const apiPost=async(p,b)=>{posts.push([p,b]);return {ok:true}};"
-           "const document={addEventListener(){},getElementById(){return null}};const emptyState=(l,f)=>`<div class=\"empty-state\">${l}${f||''}</div>`;")
+           "const isoLocal=d=>d.toISOString().slice(0,10);const document={addEventListener(){},getElementById(){return null}};const emptyState=(l,f)=>`<div class=\"empty-state\">${l}${f||''}</div>`;")
     p = subprocess.run(["node", "-e", pre + captureui.CAPTURE_JS + js], capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 0, p.stderr[:500]
     return p.stdout
@@ -77,3 +77,34 @@ def test_saving_an_idea_and_logging_a_win_post_to_the_capture_endpoint():
 def test_page_places_the_strip_and_card_on_today(tmp_path):
     html = cockpit.render_cockpit_html(tmp_path)
     assert "${whyStrip()}" in html and "${captureCard()}" in html
+
+
+def upcoming_data():
+    g = [dict(GOALS[0], milestones=[{"text": "Speak ten minutes", "done": False, "date": "2099-03-01"}, {"text": "Done thing", "done": True, "date": "2099-01-01"}])]
+    return data(goals=g, capture={"inbox": [], "wins": [], "reminders": [{"date": "2000-01-01", "text": "Old one"}, {"date": "2099-02-01", "text": "Future one"}]},
+                exam_radar=[{"topic": "Statistics", "days_left": 12, "kind": "exam"}, {"topic": "Past", "days_left": -3, "kind": "exam"}])
+
+
+@NODE
+def test_upcoming_merges_reminders_open_milestones_and_exams_soonest_first():
+    out = run(upcoming_data(), "console.log(JSON.stringify(upcomingItems().map(i=>i.text)))")
+    assert json.loads(out) == ["Old one", "Exam: Statistics", "Future one", "Speak ten minutes"]
+
+
+@NODE
+def test_overdue_reminder_is_marked_and_can_be_done_and_the_card_escapes_text():
+    d = upcoming_data()
+    d["capture"]["reminders"][0]["text"] = "<i>x</i>"
+    out = run(d, "console.log(upcomingCard())")
+    assert "overdue" in out and "&lt;i&gt;" in out and "<i>x" not in out and "remindDone(0)" in out
+
+
+@NODE
+def test_adding_a_reminder_posts_date_and_text():
+    out = run(data(), "remindSend('2026-12-18','Permit proof');setTimeout(()=>console.log(JSON.stringify(posts)),10)")
+    assert json.loads(out) == [["/api/capture", {"action": "remind", "date": "2026-12-18", "text": "Permit proof"}]]
+
+
+@NODE
+def test_page_places_the_upcoming_card_on_today(tmp_path):
+    assert "${upcomingCard()}" in cockpit.render_cockpit_html(tmp_path)
