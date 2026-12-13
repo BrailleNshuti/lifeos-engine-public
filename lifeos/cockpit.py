@@ -708,17 +708,27 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     self._send_json(200, {"topics": fullexam.topics(home)})
                     return
                 if parsed.path == "/api/exam/new":
-                    topic = str(body.get("topic", "")).lower()
-                    if topic not in fullexam.topics(home):
+                    wanted = str(body.get("topic", "")).strip().lower()
+                    topic = next((t for t in fullexam.topics(home) if t.lower() == wanted), None)
+                    if topic is None:
                         raise ValueError("Unknown topic.")
                     seed = secrets.randbelow(900_000) + 1
                     style = examstyle.load(home)
-                    name = f"exam-{topic}-{clock.today().isoformat()}-s{seed}"
+                    slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-") or "topic"
+                    name = f"exam-{slug}-{clock.today().isoformat()}-s{seed}"
                     fullexam.build(home, topic, seed, clock.today().isoformat(), style, name=name)
-                    self._send_json(200, fullexam.public(home, name, style))
+                    sheet = fullexam.public(home, name, style)
+                    if self._tailnet() and any(i.get("kind") == "sql" for i in sheet["items"]):
+                        for suffix in (".md", ".key.json"):  # a sheet that cannot be marked here is not kept
+                            (Path(home) / "reviews" / (name + suffix)).unlink(missing_ok=True)
+                        self._send_json(403, {"error": "This topic has SQL questions, which are marked only on the laptop. Open the Cockpit there."})
+                        return
+                    self._send_json(200, sheet)
                     return
                 if parsed.path == "/api/exam/mark":
-                    if self._tailnet():
+                    key_file = fullexam.sheet_path(home, str(body.get("id", ""))).with_suffix(".key.json")
+                    has_sql = bool(json.loads(key_file.read_text(encoding="utf-8")).get("sql")) if key_file.exists() else True
+                    if self._tailnet() and has_sql:
                         self._send_json(403, {"error": "SQL marking runs only on the laptop itself."})
                         return
                     answers = body.get("answers") or {}
