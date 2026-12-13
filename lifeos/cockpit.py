@@ -39,12 +39,12 @@ from .cockpit_page import COCKPIT_HTML_TEMPLATE
 
 
 def _classify_lane(task_id, goal):
-    combined = f"{task_id} {goal}".lower()
-    if any(k in combined for k in ("prompt", "lab", "card", "console")):
+    words = set(re.findall(r"[a-z0-9]+", f"{task_id} {goal}".lower()))
+    if words & {"prompt", "lab", "card", "cards", "console"}:
         return "work"
-    if any(k in combined for k in ("study", "exam", "language", "course", "math", "stats", "python")):
+    if words & {"study", "exam", "exams", "language", "course", "math", "stats", "python"}:
         return "study"
-    if any(k in combined for k in ("engine", "kernel", "ask", "mcp", "github", "plugin")):
+    if words & {"engine", "kernel", "mcp", "github", "plugin", "plugins"}:
         return "lab"
     return "personal"
 
@@ -171,12 +171,12 @@ def _parse_laws(home):
         return []
     m = re.search(r"^## The Code.*?\n(.*?)(?=^## |\Z)", text, flags=re.M | re.S)
     laws = []
-    for line in (m.group(1).splitlines() if m else []):
-        n = re.match(r"\s*\d+\.\s+(.*\S)", line)
-        if n:
-            split = re.match(r"(.*?[.!?:])(?:\s+(.*))?$", n.group(1), re.S)
-            title, detail = (split.group(1), split.group(2)) if split else (n.group(1), "")
-            laws.append({"title": title.strip(), "detail": (detail or "").strip()})
+    body = m.group(1) if m else ""
+    for num, text in re.findall(r"(?:^|\s)(\d{1,2})\.\s+(.*?)(?=\s\d{1,2}\.\s+\S|\Z)", body, flags=re.S):
+        text = " ".join(text.split())
+        split = re.match(r"(.*?[.!?:])(?=\s|$)(?:\s+(.*))?$", text, re.S)
+        title, detail = (split.group(1), split.group(2)) if split else (text, "")
+        laws.append({"n": int(num), "title": title.strip(), "detail": (detail or "").strip()})
     return laws[:20]
 
 
@@ -355,8 +355,8 @@ def _load_communications(home):
     default = {
         "schema_version": 1,
         "channels": [
-            {"id": "gmail", "label": "Gmail", "status": "setup", "detail": "ChatGPT connector available; account authorization still required."},
-            {"id": "outlook", "label": "Outlook", "status": "setup", "detail": "ChatGPT connector available; account authorization still required."},
+            {"id": "gmail", "label": "Gmail", "status": "setup", "detail": "Not connected yet. Connect your mail account to read on request."},
+            {"id": "outlook", "label": "Outlook", "status": "setup", "detail": "Not connected yet. Connect your mail account to read on request."},
             {"id": "whatsapp", "label": "WhatsApp Business", "status": "planned", "detail": "Requires an official Meta business number, Cloud API and HTTPS webhooks."},
         ],
         "policy": {"read": "manual", "draft": "allowed", "send": "explicit_confirmation", "delete": "never"},

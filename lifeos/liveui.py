@@ -23,7 +23,7 @@ LIVE_JS = r"""
         const d = await (await fetch('/api/version', {cache:'no-store'})).json();
         if(await refreshState()){ seenData = d.data; kind = ''; note('Live · ' + new Date().toTimeString().slice(0, 5), false); }
       }catch(e){}
-    } else location.reload();
+    } else if(kind === 'code') location.reload();
   };
   document.body.appendChild(badge);
   const typed = () => Array.from(document.querySelectorAll('textarea,input:not([type=checkbox]):not([type=radio]):not([type=button])')).some(a => (a.value || '').length > 0);
