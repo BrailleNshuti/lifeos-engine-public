@@ -9,7 +9,7 @@ def _page():
 def test_drill_script_has_start_next():
     assert "function startNext(" in drillui.DRILL_JS
     body = drillui.DRILL_JS.split("function startNext(", 1)[1].split("\nfunction ", 1)[0]
-    assert "newChoice()" in body and "setTab('practice')" in body
+    assert "newChoice()" in body and "setTab('drill')" in body
 
 
 def test_today_renders_next_card_from_exam_radar():
