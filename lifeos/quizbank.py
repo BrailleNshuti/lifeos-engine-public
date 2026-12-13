@@ -6,8 +6,6 @@ checks the options you tapped and logs one line to `logs/drill.jsonl` (kind `cho
 import datetime as dt
 import hashlib
 import json
-import hashlib
-import hmac
 import random
 import secrets
 from pathlib import Path
@@ -47,7 +45,7 @@ def load_bank(home):
             if len(parts) in (4, 5) and all(parts[:4]):
                 items.append({"qid": _hid(parts[0], parts[1]), "topic": parts[0], "question": parts[1][:600],
                               "answers": [a.strip().lower() for a in parts[2].split(";") if a.strip()], "shown": [a.strip() for a in parts[2].split(";") if a.strip()], "why": parts[3][:600],
-                              "wrong": [a.lower() for a in choices.split_wrong(parts[4])] if len(parts) == 5 else []})
+                              "wrong": list(choices.split_wrong(parts[4])) if len(parts) == 5 else []})
     items += [{k: v for k, v in q.items() if k != "date"} for q in daily.questions(home)]
     return items
 
@@ -60,11 +58,15 @@ def _norm(text):
     return " ".join(str(text).lower().strip(" .!?").split())
 
 
-_SECRET = secrets.token_bytes(16)
+_SERVED = {}  # proof -> qid for every question handed out and not yet graded; a proof works once
 
 
 def _proof(qid):
-    return hmac.new(_SECRET, str(qid).encode(), hashlib.sha256).hexdigest()[:20]
+    proof = secrets.token_hex(10)
+    if len(_SERVED) > 5000:
+        _SERVED.clear()
+    _SERVED[proof] = str(qid)
+    return proof
 
 
 def make_quiz(home, kind, topic=None, seed=None):
@@ -72,11 +74,13 @@ def make_quiz(home, kind, topic=None, seed=None):
     if kind not in KINDS:
         raise ValueError(f"kind must be one of: {', '.join(KINDS)}")
     seed = int(seed) if seed is not None else random.SystemRandom().randrange(1, 10**6)
-    pool = [q for q in load_bank(home) if choices.options(q) and topic in (None, "") or str(topic).lower() == str(q["topic"]).lower()]
+    pool = [q for q in load_bank(home) if choices.options(q) and (topic in (None, "") or str(topic).lower() == str(q["topic"]).lower())]
+    fallback = False
     if not pool:
+        fallback = bool(topic)
         pool = [q for q in load_bank(home) if choices.options(q)]
     picked = random.Random(seed).sample(pool, min(KINDS[kind], len(pool)))
-    return {"kind": "choice", "seed": seed, "questions": [
+    return {"kind": "choice", "seed": seed, "fallback": fallback, "questions": [
         {"id": f"q{n}", "qid": q["qid"], "topic": q["topic"], "type": "choice", "prompt": q["question"], "options": choices.options(q), "proof": _proof(q["qid"])}
         for n, q in enumerate(picked, 1)]}
 
@@ -85,8 +89,8 @@ def grade_quiz(home, answers, proofs=None):
     """Grade `{qid: option text}`. Unknown ids are ignored; text that is not one of the options counts as wrong."""
     items, missed = [], []
     for qid, given in list((answers or {}).items())[:40]:
-        if not hmac.compare_digest(str((proofs or {}).get(qid, "")), _proof(str(qid)[:60])):
-            continue  # only questions this server handed out are graded
+        if _SERVED.pop(str((proofs or {}).get(qid, "")), None) != str(qid)[:60]:
+            continue  # only questions this server handed out, and only once each, are graded
         q = find_question(home, str(qid)[:60])
         if q is None:
             continue

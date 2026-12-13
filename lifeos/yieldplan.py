@@ -2,6 +2,7 @@
 shortfall (points missing), weighted by how close the exam is, plus the concepts you missed most often on that topic.
 
 Counts only: part names, points, concept tags. A topic without a full mock with part scores is not ranked. Read only."""
+import datetime as dt
 import json
 from pathlib import Path
 
@@ -21,10 +22,11 @@ def _rows(home, name):
 
 
 def _concepts(home, topic, limit=2):
+    topic = str(topic).lower()
     counts = {}
     for r in _rows(home, "misses.jsonl"):
         rule = str(r.get("rule", ""))
-        if r.get("topic") == topic and rule.startswith("missing:"):
+        if str(r.get("topic", "")).lower() == topic and rule.startswith("missing:"):
             counts[rule[8:]] = counts.get(rule[8:], 0) + 1
     return [c for c, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]]
 
@@ -34,16 +36,20 @@ def best_hour(home, today):
     latest = {}
     for r in _rows(home, "mocks.jsonl"):
         if r.get("full") and r.get("parts"):
-            latest[r["topic"]] = r
+            latest[str(r["topic"]).lower()] = r
     best = None
     for exam in focus.read_exams(home, today):
-        mock = latest.get(exam["topic"])
+        mock = latest.get(str(exam["topic"]).lower())
         if not mock:
             continue
         part, (got, top) = max(mock["parts"].items(), key=lambda kv: kv[1][1] - kv[1][0])
         gain = top - got
         days = max((exam["date"] - today).days, 0)
-        score = gain * 30 / (30 + days)
+        try:
+            age = max((today - dt.date.fromisoformat(str(mock.get("date"))[:10])).days, 0)
+        except ValueError:
+            age = 0
+        score = gain * exam.get("weight", 1) * 30 / (30 + days) * 0.5 ** (age / 30)  # nearer exam, higher weight, fresher mock count more
         if gain > 0 and (best is None or score > best[0]):
             best = (score, {"topic": exam["topic"], "part": part, "gain": round(gain), "days_left": days, "concepts": _concepts(home, exam["topic"])})
     return best[1] if best else None
