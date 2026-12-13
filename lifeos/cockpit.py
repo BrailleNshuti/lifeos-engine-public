@@ -551,10 +551,12 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
         def _authorized_write(self):
             return secrets.compare_digest(self.headers.get("X-LifeOS-Nonce") or "", write_nonce)
 
-        def _send_html(self, body):
-            packed = "gzip" in (self.headers.get("Accept-Encoding") or "")
+        def _send_html(self, body, status=200):
+            encoding = self.headers.get("Accept-Encoding") or ""
+            packed = any(re.fullmatch(r"gzip(?:\s*;\s*q\s*=\s*(?:1(?:\.0*)?|0\.\d*[1-9]\d*))?", value.strip(), re.I)
+                         for value in encoding.split(","))
             body = gzip.compress(body, 6) if packed else body
-            self.send_response(200)
+            self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             if packed:
                 self.send_header("Content-Encoding", "gzip")
@@ -615,7 +617,11 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             try:
                 page = render_cockpit_html(home, write_nonce=write_nonce)
             except ValueError:
-                self._send_json(503, {"error": "The privacy guard blocked this page. Run: lifeos guard"})
+                self._send_html(b'<!doctype html><html lang="en"><meta charset="utf-8">'
+                                b'<meta name="viewport" content="width=device-width, initial-scale=1">'
+                                b'<title>Cockpit unavailable</title><main><h1>Cockpit unavailable</h1>'
+                                b'<p>The privacy guard blocked this page. Check your local data with '
+                                b'<code>lifeos guard</code> and reload.</p></main></html>', 503)
                 return
             self._send_html(page.encode("utf-8"))
 

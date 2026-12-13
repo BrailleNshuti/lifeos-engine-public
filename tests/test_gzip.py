@@ -26,3 +26,8 @@ def test_page_is_gzipped_when_the_browser_accepts_it(tmp_path):
 def test_page_is_plain_without_accept_encoding(tmp_path):
     body, h = _get(tmp_path, {"Accept-Encoding": "identity"})
     assert h.get("Content-Encoding") is None and b"LifeOS" in body
+
+
+def test_gzip_opt_out_is_respected(tmp_path):
+    body, headers = _get(tmp_path, {"Accept-Encoding": "gzip;q=0, identity;q=1"})
+    assert headers.get("Content-Encoding") is None and b"LifeOS" in body
