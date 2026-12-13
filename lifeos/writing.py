@@ -27,6 +27,9 @@ def parse(text):
 NEGATIONS = ("not", "no", "never", "without", "isn't", "isnt", "doesn't", "doesnt", "don't", "dont", "cannot", "nor")
 
 
+ADMISSIONS = ("do not know", "don't know", "dont know", "no idea", "not sure", "just a guess")
+
+
 def _has(low, key):
     """The keyword as a whole word (a plural s is fine) and not negated in the three words before it."""
     for m in re.finditer(r"(?<![\w'])" + re.escape(key) + r"(?:s|es|ed|d|ing)?(?![\w'])", low):
@@ -47,6 +50,8 @@ def mark(task, answer):
     cap = min(1.0, len(words) / (2 * len(task["concepts"])))
     if share > 0.85:
         cap = min(cap, 0.3)
+    if any(p in low for p in ADMISSIONS):
+        cap = min(cap, 0.5)  # an admission such as "I do not know the rest" earns at most half
     frac = min(len(hit) / len(task["concepts"]), cap)
     return round(task["points"] * frac * 2) / 2, hit, missing
 
