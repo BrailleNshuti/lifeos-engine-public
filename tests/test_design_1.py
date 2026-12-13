@@ -85,20 +85,22 @@ def html(demo):
 
 
 def test_light_tokens_meet_aa(html):
-    t = tokens(html, "light")
-    pairs = [("ink", "desk"), ("muted", "paper"), ("muted", "paper-2"), ("faint", "paper"), ("faint", "paper-2"), ("ochre", "desk"),
-             ("ochre", "paper"), ("ochre", "paper-2"), ("blue", "paper"), ("moss", "paper"), ("red", "paper")]
+    from lifeos import tokens as tk
+    t = tk.LIGHT
+    pairs = [("ink", "bg"), ("muted", "surface"), ("muted", "raised"), ("faint", "surface"), ("faint", "raised"), ("warn", "surface"),
+             ("win", "surface"), ("accent", "surface"), ("ok", "surface"), ("bad", "surface")]
     bad = {f"{a}/{b}": round(ratio(t[a], t[b]), 2) for a, b in pairs if ratio(t[a], t[b]) < 4.5}
     assert not bad, bad
-    assert ratio("#FFFFFF", t["blue"]) >= 4.5
+    assert ratio(t["on_accent"], t["accent"]) >= 4.5
 
 
 def test_dark_tokens_meet_aa_and_dark_ink_on_accent_fills(html):
-    t = tokens(html, "night")
-    pairs = [("ink", "paper"), ("muted", "paper"), ("faint", "paper"), ("ochre", "paper"), ("blue", "paper"), ("moss", "paper"), ("red", "paper")]
+    from lifeos import tokens as tk
+    t = tk.DARK
+    pairs = [("ink", "surface"), ("muted", "surface"), ("faint", "surface"), ("warn", "surface"), ("accent", "surface"), ("ok", "surface"), ("bad", "surface")]
     bad = {f"{a}/{b}": round(ratio(t[a], t[b]), 2) for a, b in pairs if ratio(t[a], t[b]) < 4.5}
     assert not bad, bad
-    assert ratio("#0A0C12", t["blue"]) >= 7 and ratio("#0A0C12", t["moss"]) >= 7
+    assert ratio("#0A0C12", t["accent"]) >= 7 and ratio("#0A0C12", t["ok"]) >= 7
 
 
 def test_finder_row_and_active_subnav_count_stay_readable(html):
@@ -109,7 +111,7 @@ def test_finder_row_and_active_subnav_count_stay_readable(html):
 # ---------------------------------------------------------------- one shape language
 
 def test_one_corner_scale_and_no_sharp_chips(html):
-    assert "--r-s:8px" in html and "--r:14px" in html and "--r-lg:20px" in html
+    assert "--r-s:6px" in html and "--r:10px" in html and "--r-lg:14px" in html
     assert "border-radius:2px" not in html
     assert re.search(r"\.hero\{[^}]*border-radius:var\(--r-lg\)", html)
     assert re.search(r"\.compass-hero\{[^}]*border-radius:var\(--r-lg\)", html)
