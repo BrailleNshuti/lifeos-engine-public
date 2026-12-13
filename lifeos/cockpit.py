@@ -476,6 +476,10 @@ def _safe_message(err):
     return text
 
 
+PROXY_HEADERS = ("Tailscale-User-Login", "Tailscale-User-Name", "Tailscale-Headers-Info", "X-Forwarded-For", "X-Forwarded-Host",
+                 "X-Forwarded-Proto", "Forwarded", "X-Real-Ip")
+
+
 def make_cockpit_handler(home, allow_hosts=(), owner=""):
     """Create a localhost HTTP handler serving the cockpit UI and JSON write endpoints.
 
@@ -514,7 +518,14 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 return ""
 
         def _tailnet(self):
-            return self._host_name() not in loopback
+            """A request counts as local only when its Host is loopback, it carries no proxy headers and its peer is loopback.
+            The Host header is written by the sender, so it alone proves nothing."""
+            if self._host_name() not in loopback:
+                return True
+            if any(self.headers.get(h) for h in PROXY_HEADERS):
+                return True
+            peer = (self.client_address or ("",))[0]
+            return peer not in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
         def _person_ok(self):
             """Through Tailscale Serve only the configured owner gets in; the proxy adds the verified login header."""

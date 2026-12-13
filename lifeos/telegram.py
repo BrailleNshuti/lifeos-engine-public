@@ -566,10 +566,22 @@ def _notes_text(home, now):
 def reply(home, api, text, now, update_id=None):
     """Handle one message right now (live mode): a command, or an answer to the open question. No polling.
     With an update id, a delivery Telegram or the Worker repeats is handled once."""
+    if update_id is not None and any(e["t"] == "seen" and e.get("id") == update_id for e in read_events(home)):
+        return
+    try:
+        _reply_body(home, api, text, now)
+    except Exception as err:  # noqa: BLE001  (logged, and the sender is told; the update is not marked seen, so a resend works)
+        _add(home, {"t": "error", "at": now.isoformat(timespec="minutes"), "update": update_id, "kind": type(err).__name__})
+        try:
+            api.send("Something went wrong with that message. Please send it again.")
+        except Exception:  # noqa: BLE001
+            pass
+        return
     if update_id is not None:
-        if any(e["t"] == "seen" and e.get("id") == update_id for e in read_events(home)):
-            return
         _add(home, {"t": "seen", "id": update_id})
+
+
+def _reply_body(home, api, text, now):
     word = " ".join(str(text or "").lower().split())
     if word in ("/start", "/help"):
         api.send(HELP)
