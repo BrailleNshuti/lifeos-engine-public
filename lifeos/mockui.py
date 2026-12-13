@@ -82,8 +82,8 @@ function mockResult(r){
   return `<section class="hero"><span class="eyebrow">Mock exam · marked</span><div class="mk-grade">${r.grade.toFixed(1)}</div><h1>${r.points} of ${r.max} points · ${r.percent}%</h1><p>${r.overtime ? 'You went over the time. Note it: the real exam stops.' : 'Finished within the time.'} Sure and wrong: <b>${r.calibration ? r.calibration.sure_wrong : 0}</b> · unsure and right: <b>${r.calibration ? r.calibration.unsure_right : 0}</b>. Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
   <section class="card"><div class="mk-bars">${bars}</div></section>
   <section class="card"><span class="eyebrow">What to fix</span>${lines ? `<ul class="list">${lines}</ul>` : '<p>Nothing to fix.</p>'}
-  <p>${r.to_recall ? r.to_recall + ' missed question(s) now wait in Recall and on your phone.' : 'No new questions were added to Recall.'}</p>
-  <div class="chips"><button class="btn primary" onclick="setTab('practice')">Open Recall</button><button class="btn" onclick="state.mock.sheet=null;state.mock.result=null;mockSave();render()">Another mock</button></div></section>`;
+  <p>${r.to_recall ? r.to_recall + ' missed question(s) come back in your Telegram rounds.' : 'No new questions were added to your rounds.'}</p>
+  <div class="chips"><button class="btn primary" onclick="setTab('drill')">Practice lab</button><button class="btn" onclick="state.mock.sheet=null;state.mock.result=null;mockSave();render()">Another mock</button></div></section>`;
 }
 function mockTrend(m){
   const rows = Object.entries(m.history || {}).map(([t, v]) => `<div class="mk-bar2"><span>${esc(t)}</span><div class="mk-track"><div class="mk-fill" style="width:${v[v.length - 1].percent}%"></div></div><b>${v.map(x => x.percent + '%').join(' → ')}</b></div>`).join('');
