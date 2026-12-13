@@ -28,18 +28,21 @@ function renderProjectChamber(){
   buildStyle();
   const c = DATA.project_chamber || {};
   const projects = c.projects || [];
+  if (!projects.length) return `<header class="page-heading"><h1>Direction</h1></header>
+    <section class="card pj-next"><h2>Plan a project</h2><p>In Plan, create a task for one project deliverable and define the proof you’ll keep.</p>
+    <button class="btn primary" onclick="setTab('projects')">Open Plan</button></section>`;
   const done = shippedSet();
   const shipped = projects.filter(p => done.has(p.id)).length;
-  const pct = projects.length ? Math.round(shipped * 100 / projects.length) : 0;
   const tracks = ['all', ...new Set(projects.map(p => p.track).filter(Boolean))];
   const stages = ['all', ...new Set(projects.map(p => p.stage).filter(Boolean))];
   const shown = projects.filter(p => (state.projectTrack === 'all' || p.track === state.projectTrack) && (state.projectStage === 'all' || p.stage === state.projectStage));
   const next = shown.find(p => !done.has(p.id));
   const nextCard = next ? `<section class="card pj-next"><span class="eyebrow">Start here · ${esc(next.id)} · ${esc(next.scope || '')}</span>
-      <h2>${esc(next.title)}</h2><p>${esc(next.outcome)}</p>
+      <h2>${esc(next.title)}</h2><p><b>Deliverable:</b> ${esc(next.outcome)}</p>
+      ${next.proofs?.[0] ? `<p><b>Proof to keep:</b> ${esc(next.proofs[0])}</p>` : ''}
       <ol>${(next.procedure || []).slice(0, 3).map(x => `<li>${esc(x)}</li>`).join('')}</ol>
       <div class="chips"><button class="btn primary" onclick="state.catOpen=true;state.pOpen=${esc(JSON.stringify(next.id))};render();document.getElementById(${esc(JSON.stringify('pj-' + next.id))}).scrollIntoView({behavior:'smooth',block:'center'})">Open the full plan</button></div></section>`
-    : `<section class="card"><h2>${projects.length ? 'Everything here is shipped. Choose a harder track.' : 'No projects yet.'}</h2></section>`;
+    : `<section class="card"><h2>${shipped === projects.length ? 'All projects shipped' : 'No open projects in this filter'}</h2></section>`;
   const rows = shown.map(p => {
     const isDone = done.has(p.id);
     const proofs = (p.proofs || []).map(x => `<li><span>${esc(x)}</span><span class="pill mint">Evidence</span></li>`).join('');
@@ -64,9 +67,7 @@ function renderProjectChamber(){
   const signals = (c.market_signals || []).map(s => `<li><span><b>${esc(s.name || s.signal)}</b><br><span class="mono">${esc(s.demand || s.why || '')}</span></span></li>`).join('');
   const method = (c.build_method || []).map(s => `<li><b>${esc(s.stage || s.name)}</b><br><span class="mono">${esc(s.done_when || s.outcome || '')}</span></li>`).join('');
   const sources = (c.sources || []).filter(s => /^https?:\/\//.test(s.url || '')).map(s => `<li><span>${esc(s.label)}</span><a href="${esc(s.url)}" target="_blank" rel="noreferrer" class="mono">open</a></li>`).join('');
-  return `<section class="hero pj-hero"><div class="pj-ring" style="--p:${pct}"><b>${shipped}/${projects.length}</b></div>
-      <div><div class="eyebrow">Projects · one proof at a time</div><h1>Build what you can defend</h1>
-      <p>${shipped ? shipped + ' shipped.' : 'Nothing shipped yet, so the first one counts the most.'} ${next ? 'Next: ' + esc(next.title) + '.' : ''} Region: ${esc(c.region || 'Germany / EU')}.</p></div></section>
+  return `<header class="page-heading"><h1>Direction</h1><p class="mono">${shipped}/${projects.length} projects shipped</p></header>
     ${nextCard}
     ${projectFold('Project catalogue (' + projects.length + ') · browse when you pick the next one', `    <div class="pj-filter">${tracks.map(x => `<button class="chip ${state.projectTrack === x ? 'on' : ''}" onclick="state.projectTrack=${esc(JSON.stringify(x))};render()">${esc(x)}</button>`).join('')}</div>
     <div class="pj-filter">${stages.map(x => `<button class="chip ${state.projectStage === x ? 'on' : ''}" onclick="state.projectStage=${esc(JSON.stringify(x))};render()">${esc(x)}</button>`).join('')}</div>

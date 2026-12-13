@@ -58,9 +58,21 @@ def test_laws_fall_back_to_empty_and_page_shows_the_owners_rules_only(tmp_path, 
 
 def test_today_leads_with_one_rescue_action_and_an_honest_scorecard(demo):
     html = page(demo)
-    assert "rescueCard()" in html and "Answer the next due question without notes" in html
+    assert "rescueCard(hour)" in html and "Answer the next due question without notes" in html
     body = fn(html, "scoreCard")
     assert "Minimum day done" in body and "Misses never carry over" in body and "Daily pack" not in body
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_next_action_chooses_recall_daytime_study_or_evening_checkin(demo):
+    helper = next(line for line in page(demo).splitlines() if line.startswith("function rescueCard("))
+    script = ("const DATA={study_engine:{due_count:0},scorecard:{tier:'none'}};"
+              + helper + "\nconsole.log(JSON.stringify([rescueCard(10), rescueCard(20),"
+              "(DATA.study_engine.due_count=2, rescueCard(10))]));")
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    day, evening, recall = json.loads(result.stdout)
+    assert "Open study desk" in day and "check-in" not in day
+    assert "Open check-in" in evening and "Start recall" in recall
 
 
 def test_project_catalogue_is_folded_so_one_next_proof_leads(demo):

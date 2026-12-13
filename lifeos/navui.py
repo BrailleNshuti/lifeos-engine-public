@@ -22,6 +22,17 @@ NAV_CSS = """
 #live-badge{min-height:40px}#live-badge.hot{background:var(--blue)!important;color:#fff!important}
 body.night .subnav .chip.on,body.night .dot.done,body.night #live-badge.hot{color:#0A0C12!important}
 @media(max-width:759px){.subnav{overflow-x:auto;flex-wrap:nowrap;padding:3px 3px 8px}.subnav .chip{flex:none}}
+.page-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.page-heading h1{font-size:clamp(1.85rem,3vw,2.7rem);letter-spacing:-.04em}
+.page-heading p{margin:0 0 4px}.compass>.page-heading{margin-bottom:0}
+.today-primary{display:grid;gap:10px;border-inline-start:3px solid var(--blue)}
+.today-primary p,.today-primary .next-card{margin:0}
+.today-grid .recommendation{grid-template-columns:1fr}
+.study-first .session-clock{font-size:clamp(2.7rem,6vw,4.2rem);line-height:1.1;margin:8px 0}
+.study-first .focus-card label{display:block;color:var(--muted);font-size:.875rem;margin-top:12px}
+@media(min-width:760px){.study-first{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.study-first .evidence-margin{grid-column:2}.study-first .work-surface{grid-row:span 2}}
+@media(min-width:1120px){.study-first{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}.study-first .evidence-margin{grid-column:auto}.study-first .work-surface{grid-row:auto}}
+.focus-mode .study-first{display:block}
 .phone-tools{display:none}
 .nav-ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.gnav{justify-content:flex-start!important;gap:10px}
 .hl{outline:3px solid var(--blue);outline-offset:3px;transition:outline-color .3s}

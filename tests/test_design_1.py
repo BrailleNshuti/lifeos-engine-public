@@ -137,7 +137,7 @@ def test_toast_sits_above_the_phone_bar(html):
 
 
 def test_rescue_card_is_calm_and_has_a_real_button(html):
-    card = re.search(r"function rescueCard\(\).*?\n", html).group(0)
+    card = re.search(r"function rescueCard\([^\n]*", html).group(0)
     assert 'class="chip"' not in card and 'class="btn primary"' in card and "streak" not in card.lower() and 'class="q"' not in card
 
 

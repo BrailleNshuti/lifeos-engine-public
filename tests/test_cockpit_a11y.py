@@ -49,3 +49,12 @@ def test_mobile_nav_and_radar_links_have_accessible_dimensions():
     assert "overflow-x:auto;flex-wrap:nowrap" in nav
     assert "aria-current" in nav
     assert ".rd-row .m a{display:inline-flex;align-items:center;min-height:44px" in radar
+
+
+def test_daily_and_study_actions_precede_secondary_content():
+    page = (LIFEOS / "cockpit_page.py").read_text(encoding="utf-8")
+    today = page.split("function renderToday()", 1)[1].split("function renderTasks()", 1)[0]
+    learn = page.split("function renderLearning()", 1)[1].split("function renderPractice()", 1)[0]
+    assert today.index('class="card today-primary"') < today.index("Your week")
+    assert 'botCard()' not in today
+    assert learn.index('id="timer-toggle"') < learn.index('aria-label="Queue and sources"')
