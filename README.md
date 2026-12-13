@@ -17,6 +17,7 @@ lifeos demo
 |---|---|
 | Guard score on generated fake identifiers | `lifeos canary` |
 | Whole proof in one file | `lifeos prove --out proof.md` |
+| Measured study evidence for a CV | `lifeos proof cv` |
 | Secrets anywhere in the git history | `lifeos history-scan` |
 | Facts about the engine, one page | `lifeos numbers --html numbers.html` |
 

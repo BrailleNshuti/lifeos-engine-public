@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from . import __version__
+from . import skillproof
 from . import commandsdoc, dashdata, egress, nextup, ratewalk, selfcheck, sunday, taskclose, waiting
 from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, focus, forge, brain, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
 from .delegate import run_delegate
@@ -838,6 +839,9 @@ def build_parser():
     prv_p.add_argument("--out")
     prv_p.add_argument("--skip-tests", action="store_true")
     prv_p.set_defaults(func=cmd_prove)
+    cv_p = sub.add_parser("proof", help="show measured skill evidence")
+    cv_p.add_argument("action", choices=("cv",))
+    cv_p.set_defaults(func=lambda args: print("\n".join(skillproof.lines(find_home(args.home)))) or 0)
     dig_p = sub.add_parser("digest", help="Sunday review in numbers: did every part earn its place this week?")
     dig_p.add_argument("--json", action="store_true")
     dig_p.set_defaults(func=cmd_digest)

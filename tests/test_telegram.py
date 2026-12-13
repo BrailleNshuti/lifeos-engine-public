@@ -6,6 +6,23 @@ from lifeos import telegram
 TZ = dt.timezone.utc
 
 
+def test_sunday_teachback_is_sent_and_marked(tmp_path):
+    rubrics = tmp_path / "plan" / "rubrics"
+    rubrics.mkdir(parents=True)
+    (rubrics / "alpha.md").write_text("alpha | 4 | Explain the technique | Trees: branch; Hashing: digest\n",
+                                    encoding="utf-8")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    rows = [{"topic": "alpha", "rule": "missing:" + label} for label in ["Trees", "Hashing", "Trees", "Trees"]]
+    (logs / "misses.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    now = dt.datetime(2027, 1, 3, 21, tzinfo=TZ)
+    api = Fake()
+    telegram.tick(tmp_path, api, 42, now)
+    assert "Explain Trees in four sentences" in api.sent[-1]
+    telegram.reply(tmp_path, api, "Trees organize items in a hierarchy. Each branch connects to smaller branches. The root is the starting node. Leaves have no children.", now)
+    assert api.sent[-1].startswith("4/4")
+
+
 class Fake:
     def __init__(self, incoming=()):
         self.sent, self.incoming, self.offsets = [], list(incoming), []

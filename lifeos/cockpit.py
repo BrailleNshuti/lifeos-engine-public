@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse, urlsplit
 
 from .guard import private_patterns, scan_text
 from . import clock
+from . import skillproof
 from .appicon import icon_png, manifest_json
 from .dayview import day_view
 from .kaizen import system_health
@@ -413,6 +414,7 @@ def build_cockpit_data(home, week=None, month=None):
         "prompt_cards": _list_prompt_cards(home),
         "skills": skills,
         "career_direction": _career_direction(profile, skills),
+        "skill_proof": skillproof.lines(home),
         "learning": _learning_profile(home, detailed_tasks, packs, skills, week_data),
         "study_engine": study.study_snapshot(home, include_content=True),
         "project_chamber": _load_project_chamber(home),
