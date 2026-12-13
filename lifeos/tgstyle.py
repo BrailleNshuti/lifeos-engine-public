@@ -37,3 +37,24 @@ def recap(right, size, answered_today, streak_days=0):
 
 def challenge_title(first):
     return "🌅 Morning challenge: one detailed task to wake the brain up." if first else "🌙 Last call: one detailed task before you close the day."
+
+
+def split_message(text, limit=3500):
+    """Split a long message at line breaks into parts of at most `limit` characters, labelled (1/n) when there is more than one."""
+    parts, cur = [], ""
+    for line in str(text).split("\n"):
+        while len(line) > limit:
+            if cur:
+                parts.append(cur)
+                cur = ""
+            parts.append(line[:limit])
+            line = line[limit:]
+        if cur and len(cur) + 1 + len(line) > limit:
+            parts.append(cur)
+            cur = line
+        else:
+            cur = f"{cur}\n{line}" if cur else line
+    parts.append(cur)
+    if len(parts) > 1:
+        parts = [f"{p} ({i}/{len(parts)})" if len(p) + 8 <= limit else p for i, p in enumerate(parts, 1)]
+    return parts
