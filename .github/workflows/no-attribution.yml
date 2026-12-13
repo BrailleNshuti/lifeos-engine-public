@@ -16,6 +16,10 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
+          if git log --format='%an <%ae>%n%cn <%ce>' "$BASE..$HEAD" | grep -Eiq "claude|anthropic|codex|openai|gemini|noreply@anthropic"; then
+            echo "A commit in this pull request names an AI as author or committer. Set git user.name and user.email to the owner before committing."
+            exit 1
+          fi
           if git log --format=%B "$BASE..$HEAD" | grep -Eiq "^co-authored-by:.*(anthropic|claude)|^claude-session:|generated with .*claude"; then
             echo "A commit in this pull request carries an AI attribution line. Remove it (git rebase, edit the message) before merging."
             exit 1

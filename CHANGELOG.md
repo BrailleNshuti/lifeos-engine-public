@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Fixes from audit round 3: a tapped right answer is graded by position (no fuzzy mis-grade); generated wrong options can no longer match the answer fuzzily; the best-hour button sends a one-letter part code; unanswered served quiz questions count as wrong and an expired quiz says so; a deadline row with contact details keeps date and item and hides the step; `needs: letters 30 days` works; CI also rejects an AI as commit author.
 - Telegram answer buttons carry a short hash of when the question was asked, so a button on an older message of a re-asked question is refused instead of graded against the new option order (older buttons without the hash still work).
 - New `appplan`: lead times in an application row (`needs: copies 21d; letters 30d`) become start-by dates; the Today due card lists what to start within 14 days.
 - Best next hour opens the right practice by exam part (written parts: Mock tab, SQL part: SQL drill); bot-health wording says the log may be stale and uses the clock module; exam keys are written atomically and the lock folder is always created; location and course-unit details removed from public code.
