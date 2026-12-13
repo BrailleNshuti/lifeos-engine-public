@@ -34,3 +34,10 @@ def test_sections_do_not_skip_from_h1_to_h3():
     for needle in ("5-Question Diagnostic", "Synthetic Offline Prompt Cards", "${esc(ch.label)}"):
         assert f"<h3>{needle}" not in page
         assert f'<h2 class="sub">{needle}' in page
+
+
+def test_topic_chips_say_which_one_is_pressed_and_headings_show_no_mouse_focus_box():
+    drill = (LIFEOS / "drillui.py").read_text(encoding="utf-8")
+    page = (LIFEOS / "cockpit_page.py").read_text(encoding="utf-8")
+    assert 'class="dr-chip ${v === d[field] ? \'on\' : \'\'}" aria-pressed=' in drill
+    assert "#view h1:focus:not(:focus-visible){outline:none}" in page
