@@ -103,9 +103,9 @@ def test_real_page_with_nothing_due_offers_verify_and_with_nothing_at_all_says_s
     quiet = _render_practice({"due": [], "banks": [GROUNDED]})
     assert "Check each draft against its source." in quiet
     back = _render_practice({"due": [], "banks": [GROUNDED]}, "recall")
-    assert "No verified question is due" in back and "Verify questions" in back
+    assert "No verified question is due" in back and "Verify 1 question" in back
     empty = _render_practice({"due": [], "banks": []})
-    assert "No verified question is due" in empty and "Open sources" in empty
+    assert "No verified question is due" in empty and "Add a source" in empty
 
 
 def test_feedback_stays_paired_with_its_question_after_queue_refresh():

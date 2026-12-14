@@ -179,7 +179,7 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert all(f'data-tab="{t}"' in html for t in ("projects", "reflection", "system", "build", "communications"))
     assert "Build what you can defend" in html or "function renderProjectChamber" in html and "Communication Hub" in html
     assert "explicit confirmation" in html and "lifeos_reply_draft_v1" in html
-    assert "Learning Journey" in html and "Evidence streak" in html
+    assert "Open quiet reader" in html and "Evidence streak" in html
     assert "/api/study/submit" in html and "/api/study/refresh" in html
     assert "How to study" in html and "Start study session" in html
     assert "fonts.googleapis.com" not in html and "fonts.gstatic.com" not in html

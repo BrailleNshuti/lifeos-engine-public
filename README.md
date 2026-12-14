@@ -21,7 +21,7 @@ lifeos demo
 | Secrets anywhere in the git history | `lifeos history-scan` |
 | Facts about the engine, one page | `lifeos numbers --html numbers.html` |
 
-[GitHub’s proof workflow](https://github.com/BrailleNshuti/lifeos-engine-public/actions/workflows/proof.yml) now reports which synthetic journeys passed for
+The [proof workflow](.github/workflows/proof.yml) in GitHub Actions now reports which synthetic journeys passed for
 the exact checked-out commit: capture and resume, source-backed study, Telegram receipts, and weekly review.
 Open the run summary or its `proof` artifact. It is not evidence that a private Cockpit or handset was tested.
 

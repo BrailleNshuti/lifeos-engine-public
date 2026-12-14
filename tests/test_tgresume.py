@@ -3,7 +3,7 @@ import datetime as dt
 
 import pytest
 
-from lifeos import quizbank, study, telegram
+from lifeos import quizbank, study, telegram, tgkeep, tgresume
 
 NOW = dt.datetime(2026, 12, 14, 11, 12)
 
@@ -141,3 +141,9 @@ def test_keep_never_overrides_new_confirmed_written_exam(tmp_path):
     telegram.tick(tmp_path, bot, 42, NOW + dt.timedelta(hours=1))
     assert "New hour, new round" in bot.sent[-1][0]
     assert not any(e["t"] == "keep_used" for e in telegram.read_events(tmp_path))
+
+
+
+def test_resume_fingerprint_is_independent_of_mapping_order_and_keep_expires():
+    assert tgresume.fingerprint({"a": 0, "b": 1}) == tgresume.fingerprint({"b": 1, "a": 0})
+    assert not tgkeep.held([], NOW, None, False)

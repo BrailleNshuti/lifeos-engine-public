@@ -41,9 +41,9 @@ def test_heading_focus_has_no_ring():
     assert 'h1[tabindex="-1"]:focus' in cockpit_page.COCKPIT_HTML_TEMPLATE
 
 
-def test_mock_tab_loads_the_chip_styles():
+def test_mock_tab_loads_its_labeled_topic_picker_styles():
     src = open(mockui.__file__, encoding="utf-8").read()
-    assert "drillStyle()" in src
+    assert "mockStyle()" in src and ".mk-setup-control" in src and 'for="mock-topic"' in src
 
 
 def test_idle_live_badge_does_not_reload_the_page():

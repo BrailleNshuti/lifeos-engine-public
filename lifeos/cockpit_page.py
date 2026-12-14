@@ -465,7 +465,7 @@ function renderStudy(){
         ${curriculum ? `<button class="btn" onclick="refreshCurriculum(${esc(JSON.stringify(curriculum.id))})">Generate missing questions</button>` : ''}
       </aside>
       <section class="work-surface study-source-surface">${studySourcePanel(selected)}</section>
-      <aside class="evidence-margin" aria-label="Source tools"><h2 class="sub">Source tools</h2>
+      <aside class="evidence-margin" aria-labelledby="study-source-tools-heading"><h2 class="sub" id="study-source-tools-heading">Source tools</h2>
         ${selected ? `<div class="margin-note"><b>Question bank</b>${bank ? bank.question_count+' questions · '+((bank.counts.verified||0)+(bank.counts.trusted||0))+' ready for recall' : 'Not created yet'}</div><button class="btn" onclick="createQuestionBank(${esc(JSON.stringify(selected.path))})">${bank?'Regenerate grounded bank':'Create grounded questions'}</button><details class="quiet-details"><summary>Source details</summary><div class="margin-note"><b>Path</b>${esc(selected.path)}</div><div class="margin-note"><b>Source checksum</b>${esc(selected.sha256.slice(0,10))}</div></details>` : ''}
         <details class="quiet-details study-capture" id="study-capture" ${state.studyCaptureOpen || !selected?'open':''} ontoggle="state.studyCaptureOpen=this.open"><summary>Add a local note</summary>
           <label for="note-title">Title</label><input id="note-title" class="input" placeholder="e.g. Joins and row grain">

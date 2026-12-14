@@ -28,7 +28,8 @@ function openStudyTimer(){
   document.getElementById('timer-toggle')?.focus();
 }
 function recallInactive(study, learn){
-  const grounded=Number(study.trust_counts?.grounded)||0, sources=study.source_count||0, next=study.upcoming_reviews?.[0];
+  const grounded=Number(study.trust_counts?.grounded ?? (study.banks||[]).flatMap(b=>b.questions||[]).filter(q=>q.trust==='grounded').length)||0;
+  const sources=study.source_count||0, next=study.upcoming_reviews?.[0];
   const primary=grounded ? `<button class="btn primary" onclick="state.practiceMode='verify';setTab('practice')">Verify ${grounded} ${grounded===1?'question':'questions'}</button>` :
     learn && sources ? '<button class="btn primary" onclick="openStudyTimer()">Open study timer</button>' :
     `<a class="btn primary" href="#study"${sources?'':' onclick="state.studyCaptureOpen=true"'}>${sources?'Read a source':'Add a source'}</a>`;
