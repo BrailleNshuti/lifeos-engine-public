@@ -136,6 +136,25 @@ def test_telegram_requires_a_confirmation_and_distinguishes_explicit_rejections(
     remindsend.send_message(call, 25, TEXT)
 
 
+def test_reminder_outage_does_not_stop_the_rest_of_the_hourly_job(ready, monkeypatch):
+    sent = []
+
+    def offline(*args):
+        raise OSError("Temporary queue outage")
+
+    class Api:
+        def send(self, text, **kwargs):
+            sent.append(text)
+
+        def updates(self, offset):
+            return []
+
+    monkeypatch.setattr(telegram, "_send_reminders", offline)
+    telegram.tick(ready, Api(), 1, NOW)
+    assert sent
+    assert any(event.get("t") == "reminderror" for event in telegram.read_events(ready))
+
+
 @pytest.mark.skipif(shutil.which("git") is None, reason="Git is required for cloud checkpoint integration")
 def test_git_cloud_worker_catches_up_once_from_two_fresh_checkouts(tmp_path, monkeypatch):
     remote, seed, first, second = [tmp_path / name for name in ("remote.git", "seed", "first", "second")]

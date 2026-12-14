@@ -539,7 +539,10 @@ def _once(home, events, now, kind, make, api):
 
 
 def tick(home, api, chat_id, now):
-    _send_reminders(home, getattr(api, "send_reminder", api.send), read_events(home), now)
+    try:
+        _send_reminders(home, getattr(api, "send_reminder", api.send), read_events(home), now)
+    except (OSError, ValueError) as error:
+        _add(home, {"t": "reminderror", "at": now.isoformat(timespec="minutes"), "kind": type(error).__name__})
     """One hourly run. `api` has send(text) and updates(offset) -> list of Telegram updates."""
     events = read_events(home)
     offset = max([e["n"] for e in events if e["t"] == "offset"] or [0])
