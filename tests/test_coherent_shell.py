@@ -42,3 +42,10 @@ def test_today_columns_are_not_start_aligned_when_stacked():
     from lifeos.layoutui import LAYOUT_CSS
     rule = next(line for line in LAYOUT_CSS.splitlines() if "align-items:start" in line)
     assert ".today-cols" not in rule
+
+
+def test_today_schedule_is_open_by_day_and_capture_placeholder_fits_a_phone():
+    from lifeos.cockpit_page import COCKPIT_HTML_TEMPLATE
+    from lifeos.captureui import CAPTURE_JS
+    assert "now-card\" ${hour < 18 ? 'open' : ''}" in COCKPIT_HTML_TEMPLATE
+    assert 'placeholder="Idea or win"' in CAPTURE_JS
