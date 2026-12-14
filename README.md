@@ -126,7 +126,11 @@ Install the privacy guard as a pre-commit hook in the data repo: `scripts/instal
 
 In the live Cockpit, use Weekly Review to set up to three commitments with a visible outcome and a first small step. Today uses your available time to choose a commitment or suggest its first step. Record proof or carry unfinished work forward from Weekly Review. The commitment ledger stays in `logs/weekly-commitments.json` in your data home.
 
-Learn starts with a verified question. Checking an answer shows the cited passage and a retry date once the attempt is recorded. Direction can read optional `masters_intakes` entries from your private `cockpit.json`, with `intake` (YYYY-MM), `goal`, and `next` fields. These are intended intakes. Record actual deadlines in the application register.
+**Work from the Cockpit:** In Plan, open a task and choose **Set up exact work, finish lines and evidence**. Add the precise document link, a resume point, and outcomes that build on one another. Pin the task to Today. Its work card and reconstruction practice stay in this browser; they do not sync across devices. The deadline rail separates hard dates from planning windows, and **Why this is first** explains the current recommendation.
+
+**Study:** Checking a verified recall answer shows the cited passage and retry date. Use the reading view for one section at a time; it remembers the section in this browser. After a marked mock, supported SQL misses offer a synthetic repair and a different problem to rebuild without the original answer.
+
+**Direction:** Optional `masters_intakes` entries in your private `cockpit.json` take `intake` (YYYY-MM), `goal`, and `next`. Use `application_item` to match the exact item label in the application register. Optional `math_gap` / `math_source`, `proof_deadline` / `proof_source`, and `ur` / `wit` are owner-supplied notes, not admission decisions. Dates absent from the source remain unknown; a target month is not an application deadline.
 
 On Windows, double-click `scripts/open-learning-cockpit.cmd` to start the live Study Atelier and open `http://127.0.0.1:8765/#learning`. Keep its terminal window open; `Ctrl+C` stops the server.
 
@@ -138,7 +142,7 @@ Private patterns that must never be committed (your street, your phone number) g
 - The allow marker works only for reviewed file scans; outbound context and model answers cannot exempt themselves.
 - The guard cannot reliably recognize natural-language health, tenant or employer information. Those remain policy rules: do not put them in a task or context pack.
 - The execution gate conservatively detects recognizable health, banking, identity-document, tenant, tax and salary context in task facts. `ask` and `review` refuse remote providers for those tasks and require local Qwen/Ollama; the byte-pattern guard remains the final credential/identifier backstop.
-- The live Cockpit accepts writes only from localhost pages holding its per-process token, validates the Host and content type, limits request size, emits restrictive browser headers, and returns generic errors. Static export has no write capability or external font/network dependency.
+- The live Cockpit accepts writes only from localhost pages holding its per-process token, validates the Host and content type, limits request size, emits restrictive browser headers, and returns generic errors. Static export cannot write to the server or external font/network dependency.
 - Model CLIs run in an empty temporary working directory, which reduces accidental context but is not an operating-system sandbox. Keep CLI permissions narrow and review each tool's configuration.
 
 ## Checks

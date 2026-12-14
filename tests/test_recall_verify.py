@@ -16,7 +16,8 @@ DOC = "const document={addEventListener(){},getElementById(){return null},queryS
 def run(js):
     base = ("const state={tab:'practice',drafts:{},practiceMode:''};const DATA={};" + ESC + DOC +
             "const setTab=()=>{};const toast=()=>{};let rendered=0;function render(){rendered++}")
-    p = subprocess.run(["node", "-e", base + navui.NAV_JS + js], capture_output=True, text=True, encoding="utf-8")
+    # The combined script can exceed Windows’ command-line limit; stream the same script to Node.
+    p = subprocess.run(["node", "-"], input=base + navui.NAV_JS + js, capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 0, p.stderr[:500]
     return p.stdout
 

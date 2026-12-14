@@ -3,6 +3,9 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit: a deadline rail and recommendation explanation separate hard dates from targets, while preserving urgent priorities. A global Capture Inbox and cross-tab focus handrail remain reachable from the narrow layout.
+- Study: a quiet section reader with a keyboard outline and same-browser resume.
+- Review and Direction: a filterable commitments agenda and a target-intake comparison with explicit unknowns.
 - Cockpit: pin one project work card to Today with exact artifact and brief links, a resume checkpoint, 12/25/50-minute outcomes, and separate draft, submission and grading evidence.
 - Cockpit: grouped keyboard-accessible Finder, quieter connection status, and recent Telegram answer receipts in Weekly Review.
 - Study: next-step paper mock review, synthetic SQL regression and reconstruction exercises, and opt-in reviewed short-answer cards for Telegram.

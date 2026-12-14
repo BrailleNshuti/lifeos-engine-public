@@ -15,6 +15,7 @@ function buildStyle(){
 .pj-next{border-left:5px solid var(--blue);display:grid;gap:10px}.pj-next ol{margin:0;padding-left:20px;display:grid;gap:4px;font-size:.9rem}
 .direction-evidence .km-tracks{grid-template-columns:1fr;gap:0}.direction-evidence .km-track{border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0}
 .direction-evidence .km-track p{margin:3px 0}.direction-evidence .km-track summary{min-height:44px}.direction-evidence .km-track .btn{margin-top:5px}
+.intake-facts{margin:0;display:grid;gap:3px}.intake-facts dt{color:var(--muted);font-size:.82rem}.intake-facts dd{margin:0 0 7px;overflow-wrap:anywhere}
 .direction-stack{display:grid;gap:14px;min-width:0}
 .direction-paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
 .direction-path{display:grid;gap:6px;border-inline-start:3px solid #478d6d;padding-inline-start:12px;overflow-wrap:anywhere}
@@ -66,11 +67,16 @@ function mastersDesk(){
   const applications=((DATA.applications || {}).rows || []).filter(r=>r.kind==='masters');
   const cards=targets.map(target=>{
     const month=new Date(target.intake+'-01T12:00:00Z').toLocaleDateString(undefined,{month:'long',year:'numeric',timeZone:'UTC'});
-    return `<article class="direction-path"><h3>${esc(month)}</h3><p>${esc(target.goal)}</p>${target.next ? `<details class="quiet-details"><summary>Next step</summary><p>${esc(target.next)}</p>
+    const match=applications.filter(r=>target.application_item && r.item===target.application_item);
+    const register=match.length ? match.map(r=>`<time datetime="${esc(r.date)}">${esc(r.date)}</time> (${esc(r.status)})`).join(', ') : 'Not linked';
+    const math=target.math_gap ? `${esc(target.math_gap)} (${target.math_source ? 'source recorded: '+esc(target.math_source) : 'unverified'})` : 'Unknown';
+    const due=target.proof_deadline ? `<time datetime="${esc(target.proof_deadline)}">${esc(target.proof_deadline)}</time> (${target.proof_source ? 'source recorded: '+esc(target.proof_source) : 'unverified'})` : 'Unknown';
+    const transcripts=['ur','wit'].filter(key=>target[key]).map(key=>`<dt>${key.toUpperCase()} transcript</dt><dd>${esc(target[key])} (acceptance not confirmed here)</dd>`).join('');
+    return `<article class="direction-path"><h3>${esc(month)}</h3><p>${esc(target.goal)}</p><dl class="intake-facts"><dt>Application register</dt><dd>${register}</dd><dt>Math gap</dt><dd>${math}</dd><dt>Completion proof deadline</dt><dd>${due}</dd>${transcripts}</dl>${target.next ? `<details class="quiet-details"><summary>Next step</summary><p>${esc(target.next)}</p>
       <button class="btn" data-proof="${esc(target.next)}" onclick="planEvidence(this.dataset.proof)" aria-label="Draft next step for ${esc(month)}">Draft next step</button></details>` : ''}</article>`;
   }).join('');
   return `<section class="week-sheet" aria-labelledby="masters-heading"><h2 id="masters-heading">Master’s pathway</h2>
-    ${cards ? `<p>Target intakes</p><div class="direction-paths">${cards}</div>` : '<p>Review programme research and add dates to the application register as you confirm them.</p>'}
+    ${cards ? `<p>Compare target intakes. An application date is not a completion-proof deadline.</p><div class="direction-paths">${cards}</div>` : '<p>Review programme research and add dates to the application register as you confirm them.</p>'}
     <div class="chips"><a class="btn" href="#applications">Application deadlines${applications.length ? ' ('+applications.length+')' : ''}</a>
     <a class="btn" href="#radar" onclick="state.radarKind='masters';state.radarQuery=''">Programme research${research ? ' ('+research+')' : ''}</a></div></section>`;
 }
