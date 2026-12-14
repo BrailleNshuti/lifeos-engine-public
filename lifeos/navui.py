@@ -4,12 +4,14 @@ Today, Plan, Learn, Life, Direction, Review. The older tabs stay reachable as mo
 so nothing is lost but the rail stops showing how the engine is built. On a phone the rail becomes a bottom bar.
 The module also gives every field an accessible name and keeps unsent text when you switch tabs."""
 
-NAV_HTML = """    <button class="nav on gnav" data-tab="today" data-group="today"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><span>Today</span></button>
+NAV_HTML = """    <nav class="workspace-nav" aria-label="Workspace">
+    <button class="nav on gnav" data-tab="today" data-group="today"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><span>Today</span></button>
     <button class="nav gnav" data-tab="projects" data-group="plan"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.5 1.5L7 5M3.5 12l1.5 1.5L7 11M3.5 18l1.5 1.5L7 17"/></svg><span>Plan</span></button>
     <button class="nav gnav" data-tab="learning" data-group="learn"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C7 4.5 9.5 5 12 7c2.5-2 5-2.5 8-1.5v13c-3-1-5.5-.5-8 1.5-2.5-2-5-2.5-8-1.5z"/><path d="M12 7v13"/></svg><span>Learn</span></button>
     <button class="nav gnav" data-tab="life" data-group="life"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.4A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Life</span></button>
     <button class="nav gnav" data-tab="build" data-group="direction"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Direction</span></button>
-    <button class="nav gnav" data-tab="reflection" data-group="review"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 17v-5M12 17V6M17 17v-8"/></svg><span>Review</span></button>"""
+    <button class="nav gnav" data-tab="reflection" data-group="review"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 17v-5M12 17V6M17 17v-8"/></svg><span>Review</span></button>
+    </nav>"""
 
 NAV_CSS = """
 #find{position:fixed;inset:0;z-index:300;background:rgba(10,12,18,.45);display:flex;align-items:flex-start;justify-content:center;padding:12vh 12px 0}
@@ -70,6 +72,48 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:calc(env(safe
 .rail .nav-ic{width:20px;height:20px}
 .dots{gap:6px}.dot{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important}}
 @media (min-width:760px) and (max-width:919px){.shell{grid-template-columns:200px minmax(0,1fr)!important}.rail{position:sticky;top:0;height:100dvh}}
+/* One perimeter for the study workspace; content keeps its own layout. */
+.workspace-nav{display:grid;gap:4px;min-width:0}
+.rail .brand{margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid color-mix(in srgb,var(--rail-text) 18%,transparent)}
+.rail .brand>b{display:block;font-size:1.28rem;letter-spacing:-.03em}
+.rail .brand>#week-badge{display:block;margin-top:3px;opacity:.72}
+.rail .rail-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:16px;padding-top:12px;gap:4px;border-top:1px solid color-mix(in srgb,var(--rail-text) 18%,transparent)}
+.rail .rail-tool{margin:0;min-height:44px;text-align:start;background:transparent;border-color:transparent;padding:4px 8px;color:var(--rail-text);opacity:.84}
+.rail .rail-tool:hover,.rail .rail-tool:focus-visible{opacity:1;background:color-mix(in srgb,var(--rail-text) 13%,transparent)}
+.rail .gnav{min-height:44px;border:0;border-radius:var(--r-s);font-weight:550;padding:8px 11px;background:transparent}
+.rail .gnav.on{font-weight:700;background:color-mix(in srgb,var(--rail-text) 15%,transparent);box-shadow:inset 2px 0 var(--accent)}
+.rail .gnav:hover{background:color-mix(in srgb,var(--rail-text) 11%,transparent)}
+.rail :is(.gnav,.rail-tool):focus-visible{outline:2px solid var(--rail-text);outline-offset:-3px}
+.subnav{scrollbar-width:thin;scroll-padding-inline:6px;overscroll-behavior-inline:contain}
+.subnav .chip{flex:none;white-space:nowrap;min-height:44px}
+.subnav .chip:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.workspace-context{display:flex;align-items:center;gap:8px;color:var(--muted);font:600 var(--fs-1)/1.2 var(--font-sans);flex:none;padding-inline-end:var(--sp-3);border-inline-end:1px solid var(--line);margin-block:8px}
+.studio-controls{margin-block:0 var(--sp-4)}
+.studio-controls .studio-bar{margin:0;gap:8px 14px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface)}
+.studio-controls .studio-bar span{min-width:0}
+.studio-controls .studio-bar small{display:block;color:var(--muted);font-weight:400}
+.studio-controls .studio-bar-actions{justify-content:flex-end}
+.studio-controls #studio-exit{min-width:44px;color:var(--ink);border-color:var(--line-strong);background:var(--paper)}
+.studio-controls .studio-handrail:not([hidden]){margin:-1px 0 0;border-radius:0 0 var(--r-s) var(--r-s);border-inline-start:3px solid var(--accent)}
+.studio-controls:has(.studio-handrail:not([hidden])) .studio-bar{border-end-start-radius:0;border-end-end-radius:0}
+@media(min-width:760px){.main{padding-top:clamp(24px,4vw,60px)}}
+@media(max-width:759px){
+  .workspace-nav{width:100%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+  .rail .gnav{min-height:52px;padding:5px 1px;border-radius:var(--r-s);box-shadow:none;font-size:clamp(.65rem,2.1vw,.77rem)}
+  .rail .gnav.on{box-shadow:inset 0 -2px var(--accent)}
+  .rail .gnav:hover{background:color-mix(in srgb,var(--rail-text) 12%,transparent)}
+  .workspace-context{display:none}
+  .rail .rail-tools{display:none}
+  .phone-tools{display:grid;grid-template-columns:repeat(4,minmax(44px,1fr));gap:3px;left:max(8px,env(safe-area-inset-left,0px));right:calc(clamp(94px,27vw,168px) + max(12px,env(safe-area-inset-right,0px)));align-items:center}
+  .phone-tools .rail-tool{min-height:44px;min-width:44px;padding:4px 2px;font:600 clamp(.66rem,2.5vw,.82rem)/1.12 var(--font-sans);color:var(--ink);background:var(--surface);border-color:var(--line)}
+  body::before{height:calc(56px + env(safe-area-inset-top,0px))}
+  body #live-badge{top:calc(env(safe-area-inset-top,0px) + 6px)!important;bottom:auto!important;right:max(8px,env(safe-area-inset-right,0px))!important;max-width:clamp(94px,27vw,168px)!important;width:clamp(94px,27vw,168px);height:44px;line-height:1.1;white-space:normal!important;text-wrap:balance;padding:4px 3px!important;font-size:clamp(.68rem,2.7vw,.82rem)}
+  .main{padding-top:calc(64px + env(safe-area-inset-top,0px))!important}
+  .focus-mode::before{display:none}
+  body.focus-mode .main{padding-top:calc(14px + env(safe-area-inset-top,0px))!important}
+  body.focus-mode #live-badge:not(.hot){display:none}
+  body.focus-mode #live-badge.hot{top:auto!important;bottom:calc(14px + env(safe-area-inset-bottom,0px))!important}
+}
 """
 
 NAV_JS = r"""
@@ -209,7 +253,8 @@ function tabCount(tab){
 function subnavHtml(tab){
   const t = TAB_ALIAS[tab] || tab, g = GROUPS.find(x => x.id === groupOf(tab));
   if(!g || g.tabs.length < 2) return '';
-  return '<nav class="subnav" aria-label="' + esc(g.id) + ' sections">' + g.tabs.map(p => '<button class="chip' + (p[0] === t ? ' on' : '') + '"' + (p[0] === t ? ' aria-current="page"' : '') + ' onclick="setTab(\'' + p[0] + '\')">' + esc(p[1]) + (tabCount(p[0]) ? '<span class="mono">' + esc(tabCount(p[0])) + '</span>' : '') + '</button>').join('') + '</nav>';
+  const label={learn:'Learn',direction:'Direction',review:'Review'}[g.id] || g.id;
+  return '<nav class="subnav" aria-label="' + esc(label) + ' views"><span class="workspace-context" aria-hidden="true">' + esc(label) + '</span>' + g.tabs.map(p => '<button class="chip' + (p[0] === t ? ' on' : '') + '"' + (p[0] === t ? ' aria-current="page"' : '') + ' onclick="setTab(\'' + p[0] + '\')">' + esc(p[1]) + (tabCount(p[0]) ? '<span class="mono">' + esc(tabCount(p[0])) + '</span>' : '') + '</button>').join('') + '</nav>';
 }
 state.drafts = state.drafts || {};
 const DRAFT_KEY = 'lifeos_drafts_v1';
@@ -227,8 +272,16 @@ function draftsSent(payload){
   draftPersist();
 }
 draftsLoad();
+function scrollActiveSubnav(el){
+  const strip=el.querySelector('.subnav'), active=el.querySelector('.subnav [aria-current="page"]');
+  if(!strip || !active) return;
+  const outer=strip.getBoundingClientRect(), item=active.getBoundingClientRect();
+  if(item.left<outer.left) strip.scrollLeft+=item.left-outer.left;
+  else if(item.right>outer.right) strip.scrollLeft+=item.right-outer.right;
+}
 function afterRender(el){
   el.insertAdjacentHTML('afterbegin', studioFocusBar() + subnavHtml(state.tab));
+  scrollActiveSubnav(el);
   const handrail=el.querySelector('#studio-handrail');
   if(handrail) handrail.dataset.last=handrail.innerHTML;
   if(typeof captureDrawerTools==='function'){ captureDrawerTools(el); captureDrawerRender(); }
@@ -396,7 +449,7 @@ function studioFocusBar(){
   const html=studioHandrailMarkup(studioHandrailState());
   const handrail=`<aside class="studio-handrail" id="studio-handrail" aria-label="Return to active work" ${html?'':'hidden'}>${html}</aside>`;
   if(!state.focusMode) return handrail;
-  return '<div class="studio-bar"><span class="mono">Focus desk · distractions hidden</span><div class="studio-bar-actions"><button type="button" class="btn capture-inline-trigger">Inbox</button><button class="btn" id="studio-exit" onclick="toggleFocus()">Exit Focus</button></div></div>'+handrail;
+  return '<section class="studio-controls" aria-label="Focus controls"><div class="studio-bar"><span><strong>Focus desk</strong><small>Navigation is hidden. Esc exits Focus.</small></span><div class="studio-bar-actions"><button type="button" class="btn capture-inline-trigger">Inbox</button><button class="btn" id="studio-exit" onclick="toggleFocus()">Exit Focus</button></div></div>'+handrail+'</section>';
 }
 let studioPending=0,studioStatusTimer=null;
 function studioSaveStatus(stateText){

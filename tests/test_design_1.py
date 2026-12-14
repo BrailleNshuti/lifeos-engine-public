@@ -24,7 +24,7 @@ def run(js):
     pre = (f"const log=[];const state={{tab:'today',selectedSource:0,selectedCurriculum:0,soloSource:'',lane:'study',status:'all',highlightTask:''}};"
            f"const DATA={json.dumps(DATA)};const esc=x=>x;const document={{addEventListener(){{}},getElementById(){{return null}},querySelector(){{return null}}}};"
            "const setTab=t=>log.push(t);")
-    out = subprocess.run(["node", "-e", pre + navui.NAV_JS + js], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    out = subprocess.run(["node", "-"], input=pre + navui.NAV_JS + js, capture_output=True, text=True, encoding="utf-8", check=True).stdout
     return json.loads(out)
 
 

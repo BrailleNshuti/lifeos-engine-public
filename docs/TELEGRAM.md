@@ -79,3 +79,9 @@ Request one of those cards on demand with `/studycard` or `/studycard sql`. This
 Receipts cover scored interactive quiz answers. Free-typed replies are matched to the currently open quiz question; buttons bind to a specific ask. A quiz receipt is not a written or SQL drill grade, and it does not certify exam readiness. Confidence taps describe what you believed at the time, not an extra point.
 
 A changed fetched Telegram log revision is included in Cockpit’s live data stamp. A reload is not required, and this does not automatically fetch or merge the log branch.
+
+### Pick up where you stopped
+
+Send `/resume` to see the same open quiz item, SQL fixture, or written task without opening anything new or revealing an answer. Choice buttons keep their original binding and order. If the task expired, changed, or is no longer allowed, the bot won’t silently replace it. Older items without a saved version check may need to be skipped or completed from the original message before starting something new.
+
+Use `/keep` during an open quiz to retain that round across its next normal hourly slot, once per round. The lesson cadence can still run; nothing is queued. Use `/resume` to continue or `/round` to switch now. A pause, booked written-exam focus or a scheduled opening/closing drill takes priority.

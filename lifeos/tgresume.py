@@ -1,0 +1,65 @@
+"""Render the existing Telegram task without asking, grading, or revealing its answer."""
+import hashlib
+import json
+from pathlib import Path
+
+from . import sqldrill, writing
+
+
+def fingerprint(task):
+    return hashlib.sha256(json.dumps(task, sort_keys=True).encode()).hexdigest()
+
+
+def rubric_tasks(home):
+    return [task for path in sorted((Path(home) / "plan" / "rubrics").glob("*.md"))
+            for task in writing.parse(path.read_text(encoding="utf-8-sig"))]
+
+
+def written_task(home, drill):
+    tasks = rubric_tasks(home)
+    i = drill.get("i")
+    if type(i) is not int or not 0 <= i < len(tasks):
+        return None
+    task = tasks[i]
+    if drill.get("fingerprint") and fingerprint(task) != drill["fingerprint"]:
+        return None
+    if drill.get("teachback"):
+        concepts = [c for c in task["concepts"] if fingerprint(c) == drill["teachback"]]
+        return {**task, "concepts": concepts} if concepts else None
+    return task
+
+
+def sql_prompt(task):
+    return (f"SQL task ({task['points']} points): {task['text']}\n\n{sqldrill.show(task)}"
+            "\n\nReply with your SQL (several statements are fine).")
+
+
+def written_prompt(task, teachback=False):
+    if teachback:
+        return f"Teach-back: Explain {task['concepts'][0]['label']} in four sentences."
+    return f"Written task ({task['points']:g} points): {task['task']}\n\nReply in full sentences."
+
+
+def resend(home, api, pending, drill, rnd, lookup, send_question):
+    if drill:
+        if drill["t"] == "sqlask" and type(drill.get("seed")) is int:
+            task = sqldrill.task_from(drill["seed"])
+            if fingerprint(task) == drill.get("fingerprint"):
+                api.send("Still open · SQL practice\n\n" + sql_prompt(task))
+                return
+        if drill["t"] == "writeask" and drill.get("fingerprint"):
+            task = written_task(home, drill)
+            if task:
+                api.send("Still open · Written practice\n\n" + written_prompt(task, bool(drill.get("teachback"))))
+                return
+        api.send("I can’t verify the original task. Nothing was changed. Use /skip to close it before starting a fresh task.")
+        return
+    if not pending:
+        api.send("No practice is open. Nothing was started. Use /round for a quiz, /sql for SQL, or /write for written practice.")
+        return
+    question = lookup(home, pending["qid"])
+    if question is None or fingerprint(question) != pending.get("fingerprint"):
+        api.send("I can’t verify the original question or it is no longer available. Nothing was changed. Use /skip to close it.")
+        return
+    send_question(api, question, rnd["asked"] if rnd else None, rnd["size"] if rnd else None,
+                  lead="Still open · Reply to this same question.", salt=pending.get("ask_id", pending["at"]))

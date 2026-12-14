@@ -22,7 +22,44 @@ function recallQuestion(study){
   const due=study.due || [];
   return state.recalledQuestion || due.find(q=>q.id===state.recallId) || due[0];
 }
-function recallDesk(study){
+function openStudyTimer(){
+  state.studyToolsOpen=true;
+  if(state.tab!=='learning') setTab('learning'); else render();
+  document.getElementById('timer-toggle')?.focus();
+}
+function recallInactive(study, learn){
+  const grounded=Number(study.trust_counts?.grounded)||0, sources=study.source_count||0, next=study.upcoming_reviews?.[0];
+  const primary=grounded ? `<button class="btn primary" onclick="state.practiceMode='verify';setTab('practice')">Verify ${grounded} ${grounded===1?'question':'questions'}</button>` :
+    learn && sources ? '<button class="btn primary" onclick="openStudyTimer()">Open study timer</button>' :
+    `<a class="btn primary" href="#study"${sources?'':' onclick="state.studyCaptureOpen=true"'}>${sources?'Read a source':'Add a source'}</a>`;
+  const note=grounded ? 'Check each draft against the original source before it enters practice.' :
+    next ? `The next review is ${recallDate(next.date)}. No catch-up is needed today.` :
+    sources ? 'Read one section, then explain the main idea without looking.' : 'Add a local note to create your first source-backed practice question.';
+  return `<p class="field-context">Start here</p><h2>${next?'You’re caught up for now':'No verified question is due'}</h2><p>${note}</p>
+    <div class="chips">${primary}${learn && sources && !grounded ? '<a class="btn" href="#study">Read a source</a>' : ''}</div>`;
+}
+function chooseStudySource(index){
+  const source=(DATA.study_engine.sources || [])[index];
+  if(!source) return;
+  selectRecallSource(source.path); state.studyReading=false; render();
+  document.getElementById('study-source-title')?.focus();
+}
+function studySourcePicker(sources, selected){
+  if(sources.length<2) return '';
+  const options=sources.map((source,i)=>`<option value="${i}"${source===selected?' selected':''}>${esc(source.title)}</option>`).join('');
+  return `<form class="study-source-picker" onsubmit="event.preventDefault();chooseStudySource(Number(this.elements.source.value))"><label for="study-source-picker">Local sources</label><div><select class="input" name="source" id="study-source-picker">${options}</select><button class="btn" type="submit">Show source</button></div></form>`;
+}
+function studySourcePanel(selected){
+  if(!selected) return `<p class="field-context">Start here</p><h2>The desk is empty</h2><p>Add one set of notes or a short topic summary. It stays in your local library.</p><button class="btn primary" onclick="openStudyCapture()">Add a local note</button>`;
+  return `<p class="field-context">${esc(selected.subject || 'Local source')}</p><h2 id="study-source-title" tabindex="-1">${esc(selected.title)}</h2>
+    <div class="chips"><button class="btn primary" id="open-quiet-reader" onclick="studyReaderToggle(true)">Open quiet reader</button></div>
+    <details class="quiet-details study-preview"><summary>Preview this source</summary><div class="note-body md">${mdSafe(selected.excerpt || selected.content)}</div></details>`;
+}
+function openStudyCapture(){
+  const panel=document.getElementById('study-capture');
+  if(panel){ panel.open=true; document.getElementById('note-title')?.focus(); }
+}
+function recallDesk(study, learn=false){
   const question=recallQuestion(study), result=state.revealedAnswer;
   if(question && !result && state.recallId!==question.id){
     state.recallId=question.id;
@@ -31,10 +68,11 @@ function recallDesk(study){
   const task=question ? `<p class="field-context">${question.last_rating ? 'Spaced retry' : 'Verified recall'}</p>
     <h2 id="recall-prompt" tabindex="-1">${esc(question.prompt)}</h2>
     ${result ? recallFeedback(result) : `<form class="recall-form" data-id="${esc(question.id)}" onsubmit="event.preventDefault();revealPractice(this.dataset.id);">
+      <p>Try from memory first. The answer and source stay hidden until you check.</p>
       <label for="recall-draft-${esc(question.id)}">Your answer</label>
       <textarea class="input" id="recall-draft-${esc(question.id)}" name="answer" required minlength="12" maxlength="12000" rows="4" autocomplete="off" placeholder="Explain it in your own words…" ${state.recallBusy?'disabled':''}></textarea>
       <div><button class="btn primary" type="submit" ${state.recallBusy?'disabled':''}>Check answer</button></div></form>`}` :
-    `<h2>No verified question is due</h2><p>Open a source to study or verify a grounded question to add it to your schedule.</p><div class="chips"><a class="btn primary" href="#study">Open sources</a><a class="btn" href="#practice" onclick="state.practiceMode='verify'">Verify questions</a></div>`;
+    recallInactive(study, learn);
   return `<div class="field-desk"><section class="field-work recall-focus" aria-label="Recall desk">${task}</section>${recallQueue(study)}</div>`;
 }
 function recallFeedback(result){
@@ -43,10 +81,10 @@ function recallFeedback(result){
   return `<section class="recall-feedback" aria-labelledby="recall-feedback" aria-live="polite">
     <h3 id="recall-feedback" tabindex="-1">Source-backed feedback</h3>
     ${rubric.graded ? `<p>${Math.round(rubric.score*100)}% of explicit rubric points matched.</p>${missed ? '<p>Revisit these points before the retry.</p><ul>'+missed+'</ul>' : ''}` : '<p>Compare your reasoning with the source, then rate your recall.</p>'}
-    <p><b>Your answer</b><br>${esc(state.committedResponse)}</p>
-    <p><b>Reference answer</b><br>${esc(result.answer)}</p>
-    ${result.source_excerpt ? `<details class="quiet-details"><summary>Read the cited passage</summary><blockquote>${esc(result.source_excerpt)}${result.excerpt_truncated?'…':''}</blockquote></details>` : ''}
-    <div class="recall-citation">${esc(result.citation)} ${result.source_path ? `<a class="btn" href="#study" data-source="${esc(result.source_path)}" onclick="selectRecallSource(this.dataset.source)">Open source</a>` : ''}</div>
+    <div class="recall-compare"><p><b>Your answer</b><br>${esc(state.committedResponse)}</p>
+    <p><b>Reference answer</b><br>${esc(result.answer)}</p></div>
+    <div class="recall-source-note"><div class="recall-citation"><b>Source</b> ${esc(result.citation)} ${result.source_path ? `<a class="btn" href="#study" data-source="${esc(result.source_path)}" onclick="selectRecallSource(this.dataset.source)">Open source</a>` : ''}</div>
+    ${result.source_excerpt ? `<details class="quiet-details"><summary>Read the cited passage</summary><blockquote>${esc(result.source_excerpt)}${result.excerpt_truncated?'…':''}</blockquote></details>` : ''}</div>
     ${due ? `<p class="recall-retry" tabindex="-1"><strong>Next retry</strong> <time datetime="${esc(due)}">${esc(recallDate(due))}</time></p>
       <div><button class="btn primary" onclick="finishRecall()" ${state.recallBusy?'disabled':''}>Continue to next question</button></div>` :
       `<div class="chips" role="group" aria-label="Rate your recall">${[['again','Missed'],['hard','Partial'],['good','Correct'],['easy','Fluent']].map(([value,label])=>`<button class="btn" onclick="ratePractice('${value}')" ${state.recallBusy?'disabled':''}>${label}</button>`).join('')}</div>`}</section>`;
@@ -151,4 +189,19 @@ LEARN_CSS = """
 .reader-page{border:1px solid var(--line);border-radius:14px;padding:clamp(16px,4vw,36px);background:var(--surface)}
 .reader-page h2{scroll-margin-block-start:18px}.reader-page .note-body{max-width:62ch;font-size:1.04rem;line-height:1.8}
 .reader-page pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.reader-pages{margin-block-start:24px}
+
+.field-work.recall-focus,.study-source-surface,.mk-paper{background:color-mix(in srgb,var(--surface) 92%,#a17743);color:var(--ink);box-shadow:none}
+.recall-focus{border-top-width:1px;border-inline-start:3px solid var(--blue);min-width:0}
+.recall-focus h2,#study-source-title{overflow-wrap:anywhere}
+.recall-source-note{padding:10px 12px;border:1px solid var(--line);border-radius:8px;min-width:0}
+.recall-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.recall-compare p{padding:10px 12px;border:1px solid var(--line);border-radius:8px;max-width:none}
+.recall-focus :is(button,input,summary),.study-source-surface :is(button,summary),.study-source-picker select{min-height:44px}
+.study-desk{margin-top:16px}.study-source-picker{max-width:54ch;margin:0 0 16px}.study-source-picker>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.study-source-picker .btn{min-height:44px}.study-source-picker label{display:block;font-weight:650;margin-bottom:4px}
+.study-source-surface{padding:clamp(18px,3vw,34px);border:1px solid var(--line);border-radius:14px;min-width:0;overflow-wrap:anywhere}
+.study-source-surface .note-body{max-width:62ch;line-height:1.75}.study-source-surface .quiet-details{margin-top:18px}
+.study-source-surface p{max-width:58ch}.study-source-surface h2{margin-block:4px 14px}
+.study-capture{margin-top:14px}.study-capture label{display:block;font-weight:650;margin-top:8px}
+.study-desk .evidence-margin .btn{min-height:44px;white-space:normal}.study-desk .evidence-margin{overflow-wrap:anywhere}
+@media(max-width:599px){.recall-compare{grid-template-columns:minmax(0,1fr)}}
 """

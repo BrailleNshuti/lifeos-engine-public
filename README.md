@@ -21,6 +21,10 @@ lifeos demo
 | Secrets anywhere in the git history | `lifeos history-scan` |
 | Facts about the engine, one page | `lifeos numbers --html numbers.html` |
 
+[GitHub’s proof workflow](https://github.com/BrailleNshuti/lifeos-engine-public/actions/workflows/proof.yml) now reports which synthetic journeys passed for
+the exact checked-out commit: capture and resume, source-backed study, Telegram receipts, and weekly review.
+Open the run summary or its `proof` artifact. It is not evidence that a private Cockpit or handset was tested.
+
 Why it is built this way, and what each choice costs: [docs/DESIGN.md](docs/DESIGN.md). What it promises and what it does not, with the test behind each promise: [docs/SECURITY.md](docs/SECURITY.md). File formats: [docs/LOGS.md](docs/LOGS.md). Every pull request also runs `lifeos prove` and `lifeos demo` in CI and attaches the proof as a build artifact.
 
 ## What it does

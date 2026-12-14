@@ -12,7 +12,7 @@ def js(source):
     node = shutil.which("node")
     if not node:
         pytest.skip("node not installed")
-    return json.loads(subprocess.run([node, "-e", source], capture_output=True, check=True, text=True).stdout)
+    return json.loads(subprocess.run([node, "-"], input=source, capture_output=True, check=True, text=True).stdout)
 
 
 def test_finder_matches_words_across_fields_and_filters_before_limit():

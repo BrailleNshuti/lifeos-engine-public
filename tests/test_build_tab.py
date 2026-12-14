@@ -102,3 +102,17 @@ def test_version_ignores_lock_and_temp_files_and_splits_code_from_data(tmp_path)
     (tmp_path / ".git").mkdir()
     (tmp_path / ".git" / "x").write_text("ignored", encoding="utf-8")
     assert livever.versions(tmp_path) == changed
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_knowledge_map_without_evidence_does_not_rank_roles_or_show_mastery_zero():
+    source = buildui.BUILD_JS + """
+      const DATA={skills:[],career_direction:{weakest_track:'Data role',tracks:[
+         {title:'Data role',evidence_pct:0,proved:0,total:2,next_skill:'SQL',next_proof:'Try a query'}]}};
+      const esc=String, state={};
+      const document={getElementById:()=>true};
+      console.log(renderCareer());
+    """
+    out = subprocess.run(["node", "-"], input=source, capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    assert "No skill evidence recorded yet" in out and "Role targets" in out and "Choose a project proof" in out
+    assert "Weakest track" not in out and "Mastery 0%" not in out

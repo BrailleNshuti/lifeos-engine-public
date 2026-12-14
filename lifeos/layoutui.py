@@ -50,3 +50,30 @@ LAYOUT_CSS += """
 #view .week-focus a.btn{text-decoration:none}
 #view .goals{align-items:stretch}
 """
+
+LAYOUT_CSS += """
+/* Reading rhythm and reachable controls, shared by every desk. */
+#view h1{font-size:clamp(1.7rem,2.4vw,2.25rem);line-height:1.13;text-wrap:balance;overflow-wrap:anywhere}
+#view :is(.page-heading,.hero,.lf-hero) .lead{max-inline-size:62ch;line-height:1.55;text-wrap:pretty}
+#view :is(.paper,.desk-paper,.note-body,.answer-sheet){font-size:var(--fs-3);line-height:1.65}
+#view :is(.paper,.desk-paper,.note-body,.answer-sheet) :is(p,ul,ol){max-inline-size:70ch;overflow-wrap:break-word}
+#view :is(.paper,.desk-paper,.note-body,.answer-sheet) :is(p,li) a:not(.btn,.chip){text-decoration:underline;text-underline-offset:.18em}
+#view :is(p,li,td) :is(code,kbd){overflow-wrap:anywhere}
+#view :is(.btn,.chip,.dr-chip,.rd-tab,.rail-tool){font-variant-numeric:tabular-nums}
+#view :is(input,textarea,select,button,a,summary){scroll-margin-block:var(--sp-3)}
+#view label:has(> :is(input.input,textarea.input,select.input)){color:var(--ink)}
+#view .input::placeholder{color:var(--faint);opacity:1}
+@media (pointer:coarse),(max-width:759px){
+  #view :is(.chip,.dr-chip,.rd-tab):not(.subnav .chip),#view .btn.sm,.subnav :is(.chip,.chip.on){min-height:44px}
+}
+@media(max-width:759px){
+  html{scroll-padding-block:calc(env(safe-area-inset-top) + 60px) calc(env(safe-area-inset-bottom) + 76px)}
+  #view .page-heading{gap:var(--sp-3);flex-wrap:wrap}
+  #view h1{font-size:clamp(1.5rem,5vw,1.8rem)}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
+@media(forced-colors:active){
+  :focus-visible{outline:2px solid Highlight!important;outline-offset:3px}
+  #view .chip[aria-pressed="true"],.nav[aria-current="page"]{outline:1px solid Highlight;outline-offset:-2px}
+}
+"""

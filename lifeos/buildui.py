@@ -15,11 +15,16 @@ function buildStyle(){
 .pj-next{border-left:5px solid var(--blue);display:grid;gap:10px}.pj-next ol{margin:0;padding-left:20px;display:grid;gap:4px;font-size:.9rem}
 .direction-evidence .km-tracks{grid-template-columns:1fr;gap:0}.direction-evidence .km-track{border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0}
 .direction-evidence .km-track p{margin:3px 0}.direction-evidence .km-track summary{min-height:44px}.direction-evidence .km-track .btn{margin-top:5px}
-.intake-facts{margin:0;display:grid;gap:3px}.intake-facts dt{color:var(--muted);font-size:.82rem}.intake-facts dd{margin:0 0 7px;overflow-wrap:anywhere}
 .direction-stack{display:grid;gap:14px;min-width:0}
-.direction-paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
-.direction-path{display:grid;gap:6px;border-inline-start:3px solid #478d6d;padding-inline-start:12px;overflow-wrap:anywhere}
-.direction-path h3{margin:0}.direction-path .btn{justify-self:start}
+.intake-compare{overflow-x:auto;border-block:1px solid var(--line);border-radius:8px}
+.intake-compare:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.intake-table{width:100%;border-collapse:collapse;line-height:1.35;table-layout:fixed}
+.intake-table th,.intake-table td{text-align:start;vertical-align:top;padding:10px clamp(6px,1.8vw,14px);overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.intake-table thead th{background:var(--accent-soft);color:var(--ink)}.intake-table tbody th{width:27%;color:var(--muted);font-size:.84rem}
+.intake-table tbody tr:last-child>*{border-bottom:0}.intake-table.more{min-width:660px}
+.intake-note{display:block;color:var(--muted);font-size:.84rem}
+.intake-next{border-block-end:1px solid var(--line);padding-block:3px}.intake-next .btn{margin-block:8px}
+@media(max-width:480px){.intake-table th,.intake-table td{font-size:.8rem}.intake-table tbody th{font-size:.76rem}}
 #career-evidence-title{margin-bottom:12px}.km-track h3{margin:0 0 5px}.km-track p{overflow-wrap:anywhere}
 .pj-filter{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.pj-row{padding:0;overflow:hidden}.pj-row>summary{list-style:none;cursor:pointer;padding:14px 18px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:center}.pj-row>summary::-webkit-details-marker{display:none}
 .pj-row .pj-id{font:700 .72rem var(--font-mono);color:var(--blue)}.pj-row h3{font-size:1rem}.pj-row .pj-meta{grid-column:2/4;display:flex;gap:6px;flex-wrap:wrap}.pj-body{padding:2px 18px 18px;display:grid;gap:10px;border-top:1px solid var(--hair)}.pj-row.done h3{text-decoration:line-through;color:var(--faint)}
@@ -65,18 +70,31 @@ function mastersDesk(){
   const targets=(DATA.profile || {}).masters_intakes || [];
   const research=((DATA.radar || {}).masters || {}).count || 0;
   const applications=((DATA.applications || {}).rows || []).filter(r=>r.kind==='masters');
-  const cards=targets.map(target=>{
-    const month=new Date(target.intake+'-01T12:00:00Z').toLocaleDateString(undefined,{month:'long',year:'numeric',timeZone:'UTC'});
-    const match=applications.filter(r=>target.application_item && r.item===target.application_item);
-    const register=match.length ? match.map(r=>`<time datetime="${esc(r.date)}">${esc(r.date)}</time> (${esc(r.status)})`).join(', ') : 'Not linked';
-    const math=target.math_gap ? `${esc(target.math_gap)} (${target.math_source ? 'source recorded: '+esc(target.math_source) : 'unverified'})` : 'Unknown';
-    const due=target.proof_deadline ? `<time datetime="${esc(target.proof_deadline)}">${esc(target.proof_deadline)}</time> (${target.proof_source ? 'source recorded: '+esc(target.proof_source) : 'unverified'})` : 'Unknown';
-    const transcripts=['ur','wit'].filter(key=>target[key]).map(key=>`<dt>${key.toUpperCase()} transcript</dt><dd>${esc(target[key])} (acceptance not confirmed here)</dd>`).join('');
-    return `<article class="direction-path"><h3>${esc(month)}</h3><p>${esc(target.goal)}</p><dl class="intake-facts"><dt>Application register</dt><dd>${register}</dd><dt>Math gap</dt><dd>${math}</dd><dt>Completion proof deadline</dt><dd>${due}</dd>${transcripts}</dl>${target.next ? `<details class="quiet-details"><summary>Next step</summary><p>${esc(target.next)}</p>
-      <button class="btn" data-proof="${esc(target.next)}" onclick="planEvidence(this.dataset.proof)" aria-label="Draft next step for ${esc(month)}">Draft next step</button></details>` : ''}</article>`;
-  }).join('');
+  const months=targets.map(target=>new Date(target.intake+'-01T12:00:00Z').toLocaleDateString(undefined,{month:'long',year:'numeric',timeZone:'UTC'}));
+  const unknown='<span class="intake-note">Unknown</span>';
+  const sourced=source=>`<small class="intake-note">${source ? 'Source recorded: '+esc(source) : 'Unverified'}</small>`;
+  const facts=[
+    ['Goal',target=>esc(target.goal)],
+    ['Application register',target=>{
+      const match=applications.filter(r=>target.application_item && r.item===target.application_item);
+      return match.length ? match.map(r=>`<div><time datetime="${esc(r.date)}">${esc(r.date)}</time> <span class="intake-note">${esc(r.status)}</span></div>`).join('') : '<span class="intake-note">Not linked</span>';
+    }],
+    ['Math gap',target=>target.math_gap ? esc(target.math_gap)+sourced(target.math_source) : unknown],
+    ['Completion proof deadline',target=>target.proof_deadline ? `<time datetime="${esc(target.proof_deadline)}">${esc(target.proof_deadline)}</time>`+sourced(target.proof_source) : unknown]
+  ];
+  for(const key of ['ur','wit']){
+    if(targets.some(t=>t[key])) facts.push([key.toUpperCase()+' transcript',target=>target[key] ?
+      esc(target[key])+'<small class="intake-note">Acceptance not confirmed here</small>' : '<span class="intake-note">Not recorded</span>']);
+  }
+  const comparison=targets.length ? `<p>Dates in the application register are not completion-proof deadlines.</p>
+    <div class="intake-compare" role="region" aria-label="Compare target intakes" tabindex="0">
+      <table class="intake-table ${targets.length>2 ? 'more' : ''}"><thead><tr><th scope="col">Target intake</th>${months.map(month=>`<th scope="col">${esc(month)}</th>`).join('')}</tr></thead>
+      <tbody>${facts.map(([label,display])=>`<tr><th scope="row">${esc(label)}</th>${targets.map(target=>`<td>${display(target)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    </div>` : '<p>No target intakes are recorded. Review programme research and add dates to the application register as you confirm them.</p>';
+  const next=targets.map((target,i)=>target.next ? `<details class="intake-next"><summary>${esc(months[i])} · next step</summary>
+    <p>${esc(target.next)}</p><button class="btn" data-proof="${esc(target.next)}" onclick="planEvidence(this.dataset.proof)" aria-label="Draft next step for ${esc(months[i])}">Draft next step</button></details>` : '').join('');
   return `<section class="week-sheet" aria-labelledby="masters-heading"><h2 id="masters-heading">Master’s pathway</h2>
-    ${cards ? `<p>Compare target intakes. An application date is not a completion-proof deadline.</p><div class="direction-paths">${cards}</div>` : '<p>Review programme research and add dates to the application register as you confirm them.</p>'}
+    ${comparison}${next}
     <div class="chips"><a class="btn" href="#applications">Application deadlines${applications.length ? ' ('+applications.length+')' : ''}</a>
     <a class="btn" href="#radar" onclick="state.radarKind='masters';state.radarQuery=''">Programme research${research ? ' ('+research+')' : ''}</a></div></section>`;
 }
@@ -169,19 +187,20 @@ function renderCareer(){
   const total = skills.length, started = skills.filter(s => s.level > 0).length;
   const pct = (DATA.learning || {}).mastery_pct || 0;
   const direction = DATA.career_direction || {tracks:[]};
-  const trackCards = (direction.tracks || []).map(t => `<div class="km-track"><div class="eyebrow">${esc(t.title)}</div><strong>${esc(t.evidence_pct)}%</strong><p class="mono">${esc(t.proved)}/${esc(t.total)} skills at target</p><p><b>${esc(t.next_skill)}</b><br>Next proof: ${esc(t.next_proof)}</p></div>`).join('');
+  const trackMeasured = (direction.tracks || []).some(t=>t.evidence_pct>0);
+  const trackCards = (direction.tracks || []).map(t => `<div class="km-track"><div class="eyebrow">${esc(t.title)}</div><strong>${t.evidence_pct>0 ? esc(t.evidence_pct)+'%' : 'No evidence yet'}</strong><p class="mono">${esc(t.proved)}/${esc(t.total)} skills at target</p><p><b>${esc(t.next_skill)}</b><br>Next proof: ${esc(t.next_proof)}</p></div>`).join('');
   const rows = skills.map(s => {
     const steps = [0, 1, 2, 3, 4].map(i => `<i class="${i < s.level ? 'on' : ''} ${i + 1 === s.target ? 'goal' : ''}"></i>`).join('');
     return `<div class="km-row"><div><b>${esc(s.skill)}</b><div class="mono">${s.proof ? 'Proved: ' + esc(s.proof) : 'No proof yet'}</div></div>
       <div class="km-steps" title="Level ${s.level} of target ${s.target}">${steps}</div><div class="km-next"><b>Next proof:</b> ${esc(s.next_proof || 'not set yet')}</div>${sylFold(s.skill)}</div>`;
   }).join('');
   const targets = ((DATA.profile || {}).targets || []).map((t, n) => `<li><span><b>${n + 1}. ${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · ' + esc(t.detail) : ''}</span></span></li>`).join('');
-  return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>Knowledge map</h1><p class="lead">${started} of ${total} skills started</p>
-      <p>Each bar has five steps: 0 fresh, 3 timed without AI, 4 shipped. Mastery ${esc(pct)}%. Pick the skill whose next proof takes under an hour.</p></section>
+  return `<section class="hero km-hero"><div class="eyebrow">Knowledge map · evidence, not course completion</div><h1>Knowledge map</h1><p class="lead">${total ? started+' of '+total+' skills started' : 'No skill evidence recorded yet.'}</p>
+      <p>${started ? 'Recorded mastery '+esc(pct)+'%. Pick a next proof that fits your time: 3 is timed without AI, 4 is shipped.' : 'Start with one skill and one check you can run without help. There is no mastery score yet.'}</p></section>
     ${sylReader()}
     ${(DATA.skill_proof || []).length ? projectFold('Measured practice evidence', '<ul>' + DATA.skill_proof.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>') : ''}
-    ${trackCards ? `<section class="card"><div class="eyebrow">Role evidence coverage · not an employability score</div><h2>Weakest track: ${esc(direction.weakest_track)}</h2><div class="km-tracks">${trackCards}</div></section>` : ''}
-    <section class="card">${rows || '<div class="empty">No skills listed yet.</div>'}</section>
+    ${trackCards ? `<section class="card"><div class="eyebrow">Role evidence coverage · not an employability score</div><h2>${trackMeasured ? 'Weakest track: '+esc(direction.weakest_track) : 'Role targets'}</h2><div class="km-tracks">${trackCards}</div></section>` : ''}
+    <section class="card">${rows || '<div class="empty-state"><p>No skills listed yet.</p><div><button class="btn" type="button" onclick="setTab(\'build\')">Choose a project proof</button></div></div>'}</section>
     ${projectFold('Exam and certification targets', `<ul class="list">${targets || '<li><span class="mono">No targets yet. Add them under "targets" in cockpit.json.</span></li>'}</ul>`)}`;
 }
 """

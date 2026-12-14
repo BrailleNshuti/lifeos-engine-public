@@ -3,6 +3,10 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit: one primary next move, quieter desktop and phone navigation, easier task filters, readable Study sources and mock recovery, more legible weekly and intake views, and explicit unmeasured skill states.
+- Cockpit: copy an editable work brief for a selected timed task without its private URLs; it is a draft, not an outbound message.
+- Telegram: `/resume` reopens the exact live exercise without advancing it; old prompts cannot be scored against changed source content. Opt in with `/keep` to hold one quiz through the next normal hour without adding a backlog.
+- GitHub CI: report the exact checkout commit and outcomes for the synthetic workbench journeys alongside the proof artifact.
 - Backend: make capture retries safe, surface an already-fetched Telegram receipt without restarting Cockpit, and stop failed dispatches from reporting success. Typed Study cards require an exact accepted answer.
 - Cockpit: a deadline rail and recommendation explanation separate hard dates from targets, while preserving urgent priorities. A global Capture Inbox and cross-tab focus handrail remain reachable from the narrow layout.
 - Study: a quiet section reader with a keyboard outline and same-browser resume.

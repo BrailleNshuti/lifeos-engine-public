@@ -12,7 +12,7 @@ DOC = "const document={addEventListener(){},getElementById(){return null},queryS
 
 
 def node(js):
-    p = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8")
+    p = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 0, p.stderr[:500]
     return p.stdout
 
@@ -47,8 +47,13 @@ def test_markdown_does_not_let_a_quote_break_out_of_an_attribute():
 
 
 def test_source_view_uses_the_safe_renderer():
-    page = cockpit_page_text()
-    assert "mdSafe(selected.content" in page.replace(" ", "") or "mdSafe(selected.co" in page
+    from lifeos import learnui
+
+    text = "## Example\n\n<script>bad()</script> [link](https://example.com/)"
+    source = json.dumps({"title": "Synthetic note", "subject": "SQL", "excerpt": text})
+    out = json.loads(nav(learnui.LEARN_JS + "console.log(JSON.stringify(studySourcePanel(" + source + ")))"))
+    assert "&lt;script&gt;" in out and "<script>" not in out
+    assert 'href="https://example.com/"' in out
 
 
 # ------------------------------------------------------------ refresh without reload
