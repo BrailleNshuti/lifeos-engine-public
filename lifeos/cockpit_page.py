@@ -352,15 +352,15 @@ function renderToday(){
   const botAlert = (DATA.bot || {}).state === 'stale';
   const recommendations = [];
   if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
-  if((DATA.now.top3 || []).length) recommendations.push({title:'Move the first weekly priority', detail:DATA.now.top3[0], tab:'projects'});
+  if((DATA.now.top3 || []).length) recommendations.push({title:'Move the first weekly priority', detail:String(DATA.now.top3[0]).split(' (tasks/')[0], tab:'projects'});
   else if(active.length) recommendations.push({title:'Advance the next open outcome', detail:active[0].goal, tab:'projects'});
   if(h.sleep_avg && h.sleep_avg < 7) recommendations.push({title:'Protect tonight’s recovery', detail:`Sleep is averaging ${h.sleep_avg} h. Choose a finish time before adding more work.`, tab:'life'});
-  else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg || 'not logged'}/5.`, tab:'life'});
+  else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg ? h.energy_avg + '/5' : 'not logged'}.`, tab:'life'});
   const recs = recommendations.slice(0, shape.moves).map(r => `<div class="recommendation"><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Open ${{practice:'Recall',projects:'Plan',life:'Life'}[r.tab]}</button></div></div>`).join('');
   const wk = weekStrip(), slot = currentSlot(), ck = Object.assign({gym:null, energy:null}, state.ck||{});
   const dayName = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()], gymToday = (life.gym||{})[dayName];
   const todayIso = isoLocal(new Date()), classToday = (life.classes||[]).filter(c => c.date === todayIso).map(c => c.what), nextClass = (life.classes||[]).find(c => c.date > todayIso), nowHm = new Date().toTimeString().slice(0,5), plan = (life.schedule||[]).filter(x => x.time >= nowHm).slice(0,4);
-  const classHtml = classToday.length ? `<div class="slot next"><span class="t">Class</span><span>${esc(classToday.join(' · '))}</span></div>` : (nextClass ? `<p class="empty">No class today. Next: ${esc(nextClass.date)} ${esc(nextClass.what)}</p>` : ''), planHtml0 = plan.length ? plan.map((x,i) => `<div class="slot ${i===0?'next':''}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') : `<p class="empty">${(life.schedule||[]).length ? 'Nothing else planned today. Rest counts.' : 'Nothing planned yet. Plan your day on the Life tab.'}</p>`;
+  const classHtml = classToday.length ? `<div class="slot"><span class="t">Class</span><span>${esc(classToday.join(' · '))}</span></div>` : (nextClass ? `<p class="empty">No class today. Next: ${esc(nextClass.date)} ${esc(nextClass.what)}</p>` : ''), planHtml0 = plan.length ? plan.map((x,i) => `<div class="slot ${i===0?'next':''}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') : `<p class="empty">${(life.schedule||[]).length ? 'Nothing else planned today. Rest counts.' : 'Nothing planned yet. Plan your day on the Life tab.'}</p>`;
   const planHtml = classHtml + planHtml0;
   return `
     <div class="compass">

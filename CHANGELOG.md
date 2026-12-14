@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Change: Today design pass. The next action leads the hero, the time choice is a segmented control, disclosures use a chevron, upcoming rows are one line with a coloured date pill, the sidebar tools are a quiet list, the capture box is one row. Fixes "energy not logged/5", raw task paths and two current slots.
 - Change: the big files cockpit, cli and telegram each lost 40-150 lines to new modules (cockpitdata, cliparse_tail, tgtext) so the next feature fits; Today opens the schedule by day, the score line sits in the week card, the capture box says "Idea or win", small labels are at least 11 px.
 - Fix: on phones and tablets the Today cards no longer shrink to their text width (the stacked columns were start-aligned).
 - Cockpit: one primary next move, quieter desktop and phone navigation, easier task filters, readable Study sources and mock recovery, more legible weekly and intake views, and explicit unmeasured skill states.
