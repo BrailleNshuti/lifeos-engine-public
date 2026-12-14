@@ -60,9 +60,20 @@ def load(home):
         m = re.match(r"- (\d{4}-\d{2}-\d{2}) (.+)$", l)
         if m:
             wins.append({"date": m.group(1), "text": m.group(2)})
-    reminders = (row for _, opened, row in _entries(_lines(home, "reminders.md"), _REMINDERS) if opened)
     return {"inbox": inbox[::-1][:LIMIT], "wins": wins[::-1][:LIMIT],
-            "reminders": sorted(reminders, key=lambda row: row["date"])[:20]}
+            "reminders": reminder_rows(home)[:20]}
+
+
+def reminder_rows(home, *, strict=False):
+    if strict:
+        try:
+            lines = (Path(home) / "reminders.md").read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            lines = []
+    else:
+        lines = _lines(home, "reminders.md")
+    rows = (row for _, opened, row in _entries(lines, _REMINDERS) if opened)
+    return sorted(rows, key=lambda row: row["date"])
 
 
 def _finish(home, action, identity):
