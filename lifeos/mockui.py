@@ -22,12 +22,13 @@ function mockStyle(){
   document.head.appendChild(st);
 }
 function mockSave(){
-  try{ const m = state.mock; if(m.sheet && !m.result) sessionStorage.setItem('lifeos-mock', JSON.stringify({sheet: m.sheet, picks: m.picks, endAt: m.endAt, startedAt: m.startedAt, sure: m.sure})); else sessionStorage.removeItem('lifeos-mock'); }catch(e){}
+  try{ const m = state.mock; if(m.result) sessionStorage.setItem('lifeos-mock', JSON.stringify({result: m.result})); else if(m.sheet) sessionStorage.setItem('lifeos-mock', JSON.stringify({sheet: m.sheet, picks: m.picks, endAt: m.endAt, startedAt: m.startedAt, sure: m.sure})); else sessionStorage.removeItem('lifeos-mock'); }catch(e){}
 }
 function mockRestore(){
   try{
     const m = state.mock; if(m.sheet || m.restored) return; m.restored = true;
     const s = JSON.parse(sessionStorage.getItem('lifeos-mock') || 'null');
+    if(s && s.result){ m.result = s.result; return; }
     if(s && s.sheet){ m.sheet = s.sheet; m.picks = s.picks || {}; m.endAt = s.endAt || 0; m.startedAt = s.startedAt || 0; m.sure = s.sure || {}; mockTick(); }
   }catch(e){}
 }
@@ -76,14 +77,67 @@ function mockItem(it){
   const sure = it.kind === 'mc' ? `<label class="mk-pts"><input type="checkbox" ${state.mock.sure[it.n] ? 'checked' : ''} onchange="state.mock.sure[${it.n}]=this.checked;mockSave()"> I am sure</label>` : '';
   return `<div class="mk-q ${String(state.mock.picks[it.n] || '').trim() ? 'done' : ''}" id="mq-${it.n}"><h3>${it.n}. ${esc(head)}${pts}</h3>${body}${sure}</div>`;
 }
+function mockTimeReview(r){
+  const review = r.time_review;
+  if(!review || !review.recorded) return 'Timing was not recorded.';
+  const used = Math.ceil(review.elapsed_seconds / 60);
+  if(review.overtime_seconds) return `Used ${used} min with ${review.limit_minutes} min allowed. Practise stopping on time.`;
+  return `Used ${used} of ${review.limit_minutes} min.`;
+}
+function mockRebuildRows(){
+  const raw=readStudioRecord('sql_rebuilds');
+  return Array.isArray(raw?.rows) ? raw.rows : [];
+}
+function mockSaveRebuild(button){
+  const r=state.mock.result, f=r?.sql_repairs?.find(x=>x.question===Number(button.dataset.rebuildQuestion));
+  if(!f) return;
+  const row={key:JSON.stringify([r.topic,f.question,f.rebuild_on,f.skill]), skill:f.skill, due:f.rebuild_on, prompt:f.rebuild, proof:''};
+  const rows=mockRebuildRows();
+  if(!rows.some(x=>x.key===row.key)) writeStudioRecord('sql_rebuilds',{rows:[row,...rows].slice(0,20)});
+  const saved=mockRebuildRows().some(x=>x.key===row.key);
+  const note=button.parentElement.querySelector('[data-rebuild-note]');
+  if(note) note.textContent=saved ? 'Saved on this device for '+row.due+'.' : 'This browser could not save the practice.';
+  if(saved) button.disabled=true;
+}
+function mockFinishRebuild(form){
+  const rows=mockRebuildRows(), row=rows[Number(form.dataset.rebuildIndex)];
+  const proof=String(new FormData(form).get('proof')||'').trim().slice(0,300);
+  if(!row || row.proof || !proof || row.due>isoLocal(new Date())) return false;
+  writeStudioRecord('sql_rebuilds',{rows:rows.map(x=>x.key===row.key?{...x,proof}:x)});
+  const saved=mockRebuildRows().find(x=>x.key===row.key)?.proof===proof;
+  if(saved) render();
+  else form.querySelector('[role=status]').textContent='This browser could not save your note.';
+  return false;
+}
+function mockRebuildShelf(){
+  const rows=mockRebuildRows(), today=isoLocal(new Date());
+  if(!rows.length) return '';
+  const items=rows.map((r,i)=>{
+    const unlocked=r.due<=today;
+    return `<li><strong>${esc(r.skill)}</strong> · <time datetime="${esc(r.due)}">${esc(r.due)}</time>
+      ${unlocked ? `<p>${esc(r.prompt)}</p>` : '<p>Opens on the review day.</p>'}
+      ${r.proof ? `<p>Your note: ${esc(r.proof)}</p>` : unlocked ? `<form class="stack" data-rebuild-index="${i}" onsubmit="return mockFinishRebuild(this)">
+      <label>What did you predict, run and verify independently?<textarea class="input" name="proof" maxlength="300" required></textarea></label>
+      <button class="btn" type="submit">Keep my evidence</button><small role="status"></small></form>` : ''}</li>`;
+  }).join('');
+  return `<section class="card"><h2>Rebuild without AI</h2><p>Start in a blank terminal. These notes stay on this device and are not an automatic grade.</p><ul class="list">${items}</ul></section>`;
+}
+function mockRepairReview(r){
+  const steps = ((r.time_review || {}).steps || []).map(s => `<li><strong>${esc(s.part)}</strong> (${s.points}/${s.max}): ${esc(s.next)}</li>`).join('');
+  const repairs = (r.sql_repairs || []).map(f => `<details class="quiet-details"><summary>Question ${f.question}: ${esc(f.skill)} regression fixture</summary>
+    <p>${esc(f.prompt)}</p><pre>${esc(f.setup)}</pre><details><summary>Check after trying</summary><p>${esc(f.check)}</p></details>
+    <p><strong>Reconstruct on ${esc(f.rebuild_on)}</strong>. Start without the old fixture or answer.</p><div><button class="btn" type="button" data-rebuild-question="${f.question}" onclick="mockSaveRebuild(this)">Save reconstruction practice</button> <small data-rebuild-note role="status"></small></div></details>`).join('');
+  return steps || repairs ? `<section class="card"><span class="eyebrow">From paper to practice</span><h2>Repair one missed step</h2>
+    ${steps ? '<ul class="list">' + steps + '</ul>' : ''}${repairs}</section>` : '';
+}
 function mockResult(r){
   const bars = Object.entries(r.parts).map(([k, v]) => { const pct = v[1] ? Math.round(100 * v[0] / v[1]) : 0; return `<div class="mk-bar2"><span>${esc(k)}</span><div class="mk-track"><div class="mk-fill" style="width:${pct}%"></div></div><b>${v[0]}/${v[1]}</b></div>`; }).join('');
   const lines = r.lines.map(l => `<li>${esc(l)}</li>`).join('');
-  return `<section class="hero"><span class="eyebrow">Mock exam · marked</span><div class="mk-grade">${r.grade.toFixed(1)}</div><h1>${r.points} of ${r.max} points · ${r.percent}%</h1><p>${r.overtime ? 'You went over the time. Note it: the real exam stops.' : 'Finished within the time.'} Sure and wrong: <b>${r.calibration ? r.calibration.sure_wrong : 0}</b> · unsure and right: <b>${r.calibration ? r.calibration.unsure_right : 0}</b>. Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
+  return `<section class="hero"><span class="eyebrow">Mock exam · marked</span><div class="mk-grade">${r.grade.toFixed(1)}</div><h1>${r.points} of ${r.max} points · ${r.percent}%</h1><p>${esc(mockTimeReview(r))} Sure and wrong: <b>${r.calibration ? r.calibration.sure_wrong : 0}</b> · unsure and right: <b>${r.calibration ? r.calibration.unsure_right : 0}</b>. Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
   <section class="card"><div class="mk-bars">${bars}</div></section>
   <section class="card"><span class="eyebrow">What to fix</span>${lines ? `<ul class="list">${lines}</ul>` : '<p>Nothing to fix.</p>'}
   <p>${r.to_recall ? r.to_recall + ' missed question(s) come back in your Telegram rounds.' : 'No new questions were added to your rounds.'}</p>
-  <div class="chips"><button class="btn primary" onclick="setTab('drill')">Practice lab</button><button class="btn" onclick="state.mock.sheet=null;state.mock.result=null;mockSave();render()">Another mock</button></div></section>`;
+  <div class="chips"><button class="btn primary" onclick="setTab('drill')">Practice lab</button><button class="btn" onclick="state.mock.sheet=null;state.mock.result=null;mockSave();render()">Another mock</button></div></section>${mockRepairReview(r)}${mockRebuildShelf()}`;
 }
 function mockTrend(m){
   const rows = Object.entries(m.history || {}).map(([t, v]) => `<div class="mk-bar2"><span>${esc(t)}</span><div class="mk-track"><div class="mk-fill" style="width:${v[v.length - 1].percent}%"></div></div><b>${v.map(x => x.percent + '%').join(' → ')}</b></div>`).join('');
@@ -105,6 +159,6 @@ function renderMock(){
   return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Mock exam</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
     <section class="card"><div class="dr-row">${chips || '<span class="empty">' + (live ? 'Loading topics…' : 'Open the live Cockpit to load topics') + '</span>'}</div>
     ${mockTrend(m)}
-    <p><button class="btn primary" onclick="mockBuild()" ${live && m.topics ? '' : 'disabled'}>${m.busy ? 'Building…' : 'Build a mock exam'}</button></p></section>`;
+    <p><button class="btn primary" onclick="mockBuild()" ${live && m.topics ? '' : 'disabled'}>${m.busy ? 'Building…' : 'Build a mock exam'}</button></p></section>${mockRebuildShelf()}`;
 }
 """

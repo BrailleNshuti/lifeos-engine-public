@@ -100,3 +100,22 @@ def test_latest_health_row_of_the_day_wins(tmp_path):
     _write(tmp_path, "logs/health.csv", f"date,sleep_h,gym,energy_1_5,note\n{DAY.isoformat()},5,no,2,\n{DAY.isoformat()},7,yes,4,\n")
     items = {i["label"]: i for i in scorecard.day_card(tmp_path, DAY)["items"]}
     assert items["Gym"]["done"] is True and items["Sleep logged"]["detail"] == "7"
+
+
+def test_receipts_show_only_saved_recent_attempts_once(tmp_path):
+    ref = "tg-" + "a" * 20
+    other = "tg-" + "b" * 20
+    ack = {"t": "answer_ack", "attempt_ref": ref}
+    event = {**_answered("private-question", True), "attempt_ref": ref, "update_id": 88}
+    missed = {**_answered("private-question", False), "attempt_ref": other}
+    _write(tmp_path, "logs/hourly.jsonl", _events(
+        {"t": "answer_ack", "attempt_ref": "tg-" + "d" * 20},
+        event, ack, event, missed, {**missed, "at": "bad", "skipped": True},
+    ))
+    date = DAY.isoformat()
+    recent = scorecard.recent_telegram_receipts(tmp_path, date, date)
+    assert recent == [
+        {"ref": ref, "at": f"{date}T10:00", "topic": "german", "correct": True, "feedback_sent": True},
+        {"ref": other, "at": f"{date}T10:00", "topic": "german", "correct": False, "feedback_sent": False},
+    ]
+    assert scorecard.telegram_week(tmp_path, date, date)["answered"] == 2

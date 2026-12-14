@@ -9,11 +9,12 @@ import hashlib
 import json
 import os
 import re
+import uuid
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, remindcloud, remindsend, skillproof, sqldrill, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, remindcloud, remindsend, skillproof, sqldrill, study, tgreceipt, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -43,10 +44,13 @@ def read_events(home):
     return out
 
 
-def _add(home, event):
-    _path(home).parent.mkdir(parents=True, exist_ok=True)
-    with _path(home).open("a", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+_add = tgreceipt.append
+
+
+def _lookup_question(home, qid):
+    if str(qid).startswith("study:"):
+        return next((q for q in study.telegram_cards(home) if q["qid"] == qid), None)
+    return find_question(home, qid)
 
 
 def _norm(text):
@@ -65,9 +69,9 @@ def _ref(qid):
 
 
 def _askref(qid, salt=""):
-    """Button id for one ask: the question id plus a 4-character hash of when it was asked, so a button on an older message of a
+    """Button id for one ask: the question id plus an ask-token hash (or a legacy timestamp hash), so a button on an older message of a
     re-asked question cannot be graded against the new option order."""
-    return f"{_ref(qid)}:{hashlib.sha1(str(salt).encode()).hexdigest()[:4]}"
+    return f"{_ref(qid)}:{hashlib.sha1(str(salt).encode()).hexdigest()[:12 if len(str(salt)) == 32 else 4]}"
 
 
 def _tap_right(question, option):
@@ -280,6 +284,13 @@ def _start_round(home, api, now, lead=""):
     _ask_in_round(home, api, now, lead)
 
 
+def _record_question(home, question, now):
+    ask = uuid.uuid4().hex
+    _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"],
+                "topic": question["topic"], "ask_id": ask})
+    return ask
+
+
 def _ask_in_round(home, api, now, lead=""):
     events = read_events(home)
     rnd = _round(events)
@@ -292,8 +303,8 @@ def _ask_in_round(home, api, now, lead=""):
     if question is None:
         _finish_round(home, api, now, rnd, lead + "\nNo more distinct questions are available in this bank.")
         return
-    _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
-    _send_question(api, question, rnd["asked"] + 1 if rnd else None, rnd["size"] if rnd else None, lead, now.isoformat(timespec="minutes"))
+    ask = _record_question(home, question, now)
+    _send_question(api, question, rnd["asked"] + 1 if rnd else None, rnd["size"] if rnd else None, lead, ask)
 
 
 def _advance(home, api, now, feedback):
@@ -365,8 +376,8 @@ def _pause(home, api, text, now):
 
 def _hint(home, api):
     pending = _pending(read_events(home))
-    question = find_question(home, pending["qid"]) if pending else None
-    opts = choices.options(question, pending["at"]) if question else []
+    question = _lookup_question(home, pending["qid"]) if pending else None
+    opts = choices.options(question, pending.get("ask_id", pending["at"])) if question else []
     wrong = [l for l, o in zip(choices.LETTERS, opts) if not _is_right(question, o)]
     api.send(f"💡 Hint: it is not {wrong[0]}." if wrong else "No hint: nothing with options is open. Send next or /round.")
 
@@ -378,7 +389,7 @@ def _skip(home, api, now):
         api.send("Nothing is open. Send next or /round.")
         return
     _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
-    q = find_question(home, pending["qid"])
+    q = _lookup_question(home, pending["qid"])
     _advance(home, api, now, "⏭ Skipped" + (f". It was: {_shown(q)}." if q else "."))
 
 
@@ -391,7 +402,7 @@ def _tap_text(data):
     return f"/pick {ref} {n}" if ref else f"/pick {n}"
 
 
-def _handle_reply(home, api, text, now):
+def _handle_reply(home, api, text, now, update_id=None):
     events = read_events(home)
     pending = _pending(events)
     drill = _open_drill(events, pending, now)
@@ -425,15 +436,16 @@ def _handle_reply(home, api, text, now):
         _skip(home, api, now)
         return
     pick = re.fullmatch(r"/pick (?:(\S{1,80}) )?(\d)", text)
-    if pick and pick.group(1) and (not pending or pick.group(1) not in (_askref(pending["qid"], pending["at"]), _ref(pending["qid"]))):
-        api.send("That question is already closed. Send next for a new one.")
-        return
-    if pick and not pending:
+    salt = pending.get("ask_id", pending["at"]) if pending else ""
+    refs = {_askref(pending["qid"], salt)} if pending else set()
+    if pending and "ask_id" not in pending:
+        refs.add(_ref(pending["qid"]))  # transition: legacy open question, not a freshly issued one
+    if pick and (not pending or (pick.group(1) not in refs and (pick.group(1) or "ask_id" in pending))):
         api.send("That question is already closed. Send next for a new one.")
         return
     if pick:
-        question = find_question(home, pending["qid"])
-        opts = choices.options(question, pending["at"]) if question else []
+        question = _lookup_question(home, pending["qid"])
+        opts = choices.options(question, salt) if question else []
         num = int(pick.group(2))
         sure = num > 4  # buttons 5 to 8 are A to D with "I am sure"
         num = num - 4 if sure else num
@@ -449,12 +461,19 @@ def _handle_reply(home, api, text, now):
         _add(home, {"t": "note", "at": now.isoformat(timespec="minutes"), "text": text})
         api.send("Noted.")
         return
-    question = find_question(home, pending["qid"])
+    question = _lookup_question(home, pending["qid"])
+    if question is None and str(pending["qid"]).startswith("study:"):
+        _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
+        api.send("That Study card is no longer approved or current. No answer was scored.")
+        return
     ok = bool(question) and (_tap_right(question, text) if pick else _is_right(question, text))
     row = {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": text, "ok": ok}
     if pick and sure:
         row["sure"] = True
-    _add(home, row)
+    receipt, new = tgreceipt.persist(home, pending, row, update_id)
+    if not new:
+        api.send(f"Answer already saved · {receipt}.")
+        return
     after = read_events(home)
     n = len([e for e in after if e["t"] == "answered"])
     if ok:
@@ -463,7 +482,8 @@ def _handle_reply(home, api, text, now):
         feedback = (tgstyle.wrong_line(_shown(question), question["why"], n) if question else "❌ Not quite.") + "\nWhy? /slip · /concept · /misread · /guess"
         if pick and sure:
             feedback += "\n⚠️ You were sure and it was wrong: this is the one to remember. Say the right answer once in your own words."
-    _advance(home, api, now, feedback)
+    _advance(home, api, now, feedback + f"\nRecorded by bot · {receipt}. Cockpit updates after sync.")
+    _add(home, {"t": "answer_ack", "at": now.isoformat(timespec="minutes"), "attempt_ref": receipt})
 
 
 def _due_lines(home, today, limit=3):
@@ -520,7 +540,7 @@ def _evening_text(home, now):
         best_text = f" · best {best['right']}/{best.get('attempted', best['size'])} attempted" if best else ""
         lines.append(f"🏁 Rounds closed: {len(rounds)}{best_text} · 📅 {_day_streak(ev, now.date())} day(s) in a row")
     for e in g["wrong"]:
-        q = find_question(home, e["qid"])
+        q = _lookup_question(home, e["qid"])
         if q:
             lines.append(f"Correction: {q['question']} -> {q['answers'][0]}. {q['why']}")
     day = day_view(home, iso)
@@ -550,20 +570,11 @@ def tick(home, api, chat_id, now):
         updates = api.updates(offset)
     except Exception:  # a webhook is set (live mode): messages arrive through `reply` instead
         updates = []
-    for update in updates:
-        offset = max(offset, update["update_id"] + 1)
-        _add(home, {"t": "offset", "n": offset})  # saved first: one bad update must not be replayed forever
-        try:
-            message = update.get("message") or {}
-            if (message.get("chat") or {}).get("id") == chat_id:
-                reply(home, api, message.get("text"), now)
-            tap = update.get("callback_query") or {}
-            data = str(tap.get("data"))
-            if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:(?:[\w.:-]{1,60}:)?\d|hint|skip", data):
-                _handle_reply(home, api, _tap_text(data), now)
-        except Exception as err:  # noqa: BLE001  (a bad reply is logged, never fatal)
-            _add(home, {"t": "error", "at": now.isoformat(timespec="minutes"), "update": update.get("update_id"), "kind": type(err).__name__})
+    offset, retry = tgreceipt.poll_updates(updates, offset, chat_id, _tap_text,
+                                            lambda msg, uid: reply(home, api, msg, now, update_id=uid))
     _add(home, {"t": "offset", "n": offset})
+    if retry:
+        return  # Do not rotate the outstanding question while a delivery needs replay.
     events = read_events(home)
     iso = now.date().isoformat()
     if now.hour == MORNING_HOUR:
@@ -614,7 +625,7 @@ def _detail_kind(home, now):
 
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
-        "/notes (saved today), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
+        "/notes (saved today), /receipt (latest quiz save), /studycard [topic] (verified typed recall), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
         "Voice notes are not read yet: please type.")
 
 
@@ -666,27 +677,29 @@ def _notes_text(home, now):
 def reply(home, api, text, now, update_id=None):
     """Handle one message right now (live mode): a command, or an answer to the open question. No polling.
     With an update id, a delivery Telegram or the Worker repeats is handled once."""
-    if update_id is not None and any(e["t"] == "seen" and e.get("id") == update_id for e in read_events(home)):
-        return
-    try:
-        _reply_body(home, api, text, now)
-    except Exception as err:  # noqa: BLE001  (logged, and the sender is told; the update is not marked seen, so a resend works)
-        _add(home, {"t": "error", "at": now.isoformat(timespec="minutes"), "update": update_id, "kind": type(err).__name__})
-        try:
-            api.send("Something went wrong with that message. Please send it again.")
-        except Exception:  # noqa: BLE001
-            pass
-        return
-    if update_id is not None:
-        _add(home, {"t": "seen", "id": update_id})
+    return tgreceipt.reply(home, api, text, now, update_id, read_events, _reply_body)
 
 
-def _reply_body(home, api, text, now):
+def _reply_body(home, api, text, now, update_id=None):
     word = " ".join(str(text or "").lower().split())
     if word in ("/start", "/help"):
         api.send(HELP)
     elif word in ("/voice", "voice"):
         api.send("I cannot read voice notes yet. Please type a short answer.")
+    elif word.split(" ", 1)[0] == "/studycard":
+        ev, topic = read_events(home), word.partition(" ")[2]
+        if _pending(ev) or _open_drill(ev, None, now) or _round(ev):
+            api.send("Finish or skip the open practice before requesting a Study card.")
+            return
+        cards = [q for q in study.telegram_cards(home) if not topic or q["topic"] == topic]
+        asked = [e["qid"] for e in ev if e["t"] == "asked"]
+        card = min(cards, key=lambda q: asked.count(q["qid"]), default=None)
+        if card is None:
+            api.send("No current, verified Study card has opted in for that topic.")
+            return
+        _send_question(api, card, lead="Verified Study recall. Type a short answer.", salt=_record_question(home, card, now))
+    elif word == "/receipt":
+        api.send(tgreceipt.status(read_events(home)))
     elif word == "/score":
         api.send(_score_text(home))
     elif word == "/focus":
@@ -708,19 +721,19 @@ def _reply_body(home, api, text, now):
             api.send("No topic '" + topic[:30] + "'. Topics: " + ", ".join(sorted({q["topic"] for q in load_bank(home)})))
             return
         if pending:
-            question = find_question(home, pending["qid"])
+            question = _lookup_question(home, pending["qid"])
         else:
             question = _next_question(home, events, topic, now.date())
             if not question:
                 api.send("No question is available for that topic.")
                 return
-            _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"], "topic": question["topic"]})
+            ask = _record_question(home, question, now)
         if not question:
             api.send("The open question is no longer in the bank. Send /skip to close it.")
             return
         rnd = _round(events) if pending else None
         _send_question(api, question, rnd["asked"] if rnd else None, rnd["size"] if rnd else None,
-                       salt=pending["at"] if pending else now.isoformat(timespec="minutes"))
+                       salt=pending.get("ask_id", pending["at"]) if pending else ask)
     elif word in ("/sql", "/write"):
         _ask_drill(home, api, word[1:], now)
     elif word in ("/hint", "/skip"):
@@ -737,7 +750,7 @@ def _reply_body(home, api, text, now):
     elif word == "/summary":
         api.send(_evening_text(home, now))
     else:
-        _handle_reply(home, api, text, now)
+        _handle_reply(home, api, text, now, update_id)
 
 
 class TelegramApi:  # pragma: no cover - needs the network and a real bot
@@ -754,7 +767,9 @@ class TelegramApi:  # pragma: no cover - needs the network and a real bot
         extra = {"reply_markup": json.dumps({"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in row] for row in rows]})} if rows else {}
         parts = tgstyle.split_message(text, 3500)
         for i, part in enumerate(parts):
-            self._call("sendMessage", chat_id=self.chat_id, text=part, **(extra if i == len(parts) - 1 else {}))
+            result = self._call("sendMessage", chat_id=self.chat_id, text=part, **(extra if i == len(parts) - 1 else {}))
+            if not result.get("ok"):
+                raise OSError("Telegram did not accept the message")
 
     def updates(self, offset):
         return self._call("getUpdates", offset=offset, timeout=0).get("result", [])

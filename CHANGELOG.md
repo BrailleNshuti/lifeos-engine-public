@@ -3,6 +3,11 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Cockpit: pin one project work card to Today with exact artifact and brief links, a resume checkpoint, 12/25/50-minute outcomes, and separate draft, submission and grading evidence.
+- Cockpit: grouped keyboard-accessible Finder, quieter connection status, and recent Telegram answer receipts in Weekly Review.
+- Study: next-step paper mock review, synthetic SQL regression and reconstruction exercises, and opt-in reviewed short-answer cards for Telegram.
+- Telegram: preserve one quiz attempt reference across retries, report receipt status, and reject old answer buttons. `/studycard` requests an opted-in reviewed card without changing the hourly plan.
+- MCP: package one model job and a second review against explicit acceptance criteria without executing it.
 - Sync open Cockpit reminders to an optional private GitHub queue and deliver them from the hourly Telegram job, with a durable claim before sending and retry only after a confirmed rejection.
 
 ## [0.5.3] - 2026-12-14

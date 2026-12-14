@@ -5,7 +5,7 @@ Everything stays inside the data repo: tasks/ and logs/ledger.csv. Every write g
 """
 import json
 
-from . import __version__, ask, bakeoff, cockpit, delegate, exam, kaizen, log, router, runs, selfcheck, showcase, waiting
+from . import __version__, ask, bakeoff, cockpit, delegate, exam, jobcontract, kaizen, log, router, runs, selfcheck, showcase, waiting
 from .context import build_pack, explain_pack, render_explanation, task_file
 from .store import new_run_id, validate_run_id
 from .tasks import list_tasks, new_task
@@ -29,6 +29,10 @@ TOOLS = [
      _schema({"sentence": STR}, ["sentence"])),
     ("lifeos_context", "Read a task with the rules (and, with full=true, now.md and me.md) as a context pack, or explain=true for provenance.",
      _schema({"task": STR, "budget": {"type": "integer"}, "full": {"type": "boolean"}, "explain": {"type": "boolean"}}, ["task"])),
+    ("lifeos_job_contract", "Prepare or check a local model job contract. Takes a task id, spec, writer label, "
+     "relative context paths, one artifact path, and acceptance criteria. Review rows report test evidence or "
+     "counterexamples for the exact contract hash. Reads no files, runs no tests and sends nothing to other models.",
+     _schema({"contract": {"type": "object"}, "review": {"type": "object"}}, ["contract"])),
     ("lifeos_result_write", "Append your result to a task file under '## Result'. Class C data is refused.",
      _schema({"task": STR, "model": STR, "text": STR}, ["task", "model", "text"])),
     ("lifeos_ask", "Send a task to another model (codex, claude, gemini, ollama, qwen) and write its answer into the task file. Pass run_id for idempotent retries.",
@@ -88,6 +92,8 @@ def _run_tool(home, name, a):
         if a.get("explain"):
             return render_explanation(explain_pack(home, a["task"], a.get("budget", 6000), task_first=True, names=names))
         return build_pack(home, a["task"], a.get("budget", 6000), task_first=True, names=names)[0]
+    if name == "lifeos_job_contract":
+        return json.dumps(jobcontract.packet(a.get("contract"), a.get("review")), indent=2)
     if name == "lifeos_result_write":
         return f"written to {ask.write_result(home, a['task'], a['model'], a['text']).relative_to(home)}"
     if name == "lifeos_delegate":

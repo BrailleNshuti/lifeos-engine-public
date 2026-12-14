@@ -44,3 +44,15 @@ def test_user_sql_cannot_attach_files_or_hang():
     t = sqldrill.make(1, 1)[0]
     assert sqldrill.mark_one(t, "ATTACH DATABASE '/tmp/x.db' AS x;")[0] == 0
     assert sqldrill.mark_one(t, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) SELECT count(*) FROM c;")[0] == 0
+
+
+def test_synthetic_join_grain_repair_fixture_reproduces_expected_regression():
+    import sqlite3
+
+    exercise = sqldrill.repair_exercise("join_order")
+    with sqlite3.connect(":memory:") as con:
+        con.executescript(exercise["setup"])
+        assert con.execute("SELECT SUM(total) FROM orders").fetchone() == (50,)
+        assert con.execute("SELECT SUM(total) FROM orders JOIN items ON items.order_id = orders.id").fetchone() == (80,)
+    assert "50, not 80" in exercise["check"]
+    assert sqldrill.repair_exercise("other") is None

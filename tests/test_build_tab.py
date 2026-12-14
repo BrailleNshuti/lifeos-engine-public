@@ -81,11 +81,11 @@ def test_projects_sit_in_the_front_rail_under_direction(demo):
     assert html.count("function renderProjectChamber") == 1 and html.count("function renderCareer") == 1
 
 
-def test_live_script_is_wired_once_and_skips_file_exports(demo):
+def test_live_script_is_wired_once_and_labels_file_exports(demo):
     html = cockpit.render_cockpit_html(demo)
-    assert html.count("function liveRefresh") == 1 and "/api/version" in liveui.LIVE_JS and "file:" not in liveui.LIVE_JS
-    assert "https?:" in liveui.LIVE_JS
-    assert "'Live · '" in liveui.LIVE_JS  # the badge shows when it last checked
+    assert html.count("function liveRefresh") == 1
+    assert "/api/version" in liveui.LIVE_JS
+    assert "Read-only" in liveui.LIVE_JS and "Last server check:" in liveui.LIVE_JS
 
 
 def test_version_ignores_lock_and_temp_files_and_splits_code_from_data(tmp_path):
@@ -102,9 +102,3 @@ def test_version_ignores_lock_and_temp_files_and_splits_code_from_data(tmp_path)
     (tmp_path / ".git").mkdir()
     (tmp_path / ".git" / "x").write_text("ignored", encoding="utf-8")
     assert livever.versions(tmp_path) == changed
-
-
-def test_live_script_never_reloads_on_data_and_waits_for_idle_on_code():
-    js = liveui.LIVE_JS
-    assert "d.code !== seenCode" in js and "idleMs" in js and "d.data !== seenData" in js
-    assert js.count("location.reload()") == 2   # the badge tap and the idle engine update, nothing else

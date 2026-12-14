@@ -7,7 +7,7 @@ PKG = Path(__file__).resolve().parent.parent / "lifeos"
 
 # A module may import only from a lower layer (a smaller number). Same layer = no import.
 LAYER = {
-    "weeklyhub": 1, "weeklyui": 0, "layoutui": 0, "learnui": 0,
+    "weeklyhub": 1, "weeklyui": 0, "projectfocusui": 0, "jobcontract": 3, "layoutui": 0, "learnui": 0,
     "skillproof": 2,
     "diag": -2, "store": -1,
     "home": 0, "hooks": 0, "verify": 0, "guard": 0, "check": 0, "tasks": 0, "week": 0, "labcard": 0, "labscore": 0, "policy": 0,
@@ -15,7 +15,7 @@ LAYER = {
     "ask": 2, "learn": 2, "experiment": 3, "mistakes": 3, "exam": 2, "showcase": 2, "studyevidence": 0, "study": 2,
     "delegate": 3, "panel": 3, "governor": 2, "canary": 3, "replay": 3, "sortcsv": 3, "router": 3, "cockpit": 3,
     "numbers": 4, "debate": 4, "debatestats": 3, "digest": 4, "demo": 4, "selftest": 4, "pipeline": 1, "applications": 1, "appplan": 2, "itemstats": 0, "surecal": 0, "bothealth": 0, "yieldplan": 1, "decision": 2, "backup": 1, "redact": 1, "release": 0, "earn": 0, "today": 4, "lint": 1, "stale": 3, "completion": 0, "console": 0, "schema": 4, "timeline": 0, "export": 2, "arch": 0, "prove": 5, "mcp": 4,
-    "notes": 4, "cmds_misc": 5, "commandsdoc": 1, "sunday": 5, "egress": 2, "selfcheck": 2, "taskclose": 2, "waiting": 1, "nextup": 5, "ratewalk": 5, "cockpit_page": 0, "drill": 0, "numdrill": -1, "heat": 0, "syllabus": 0, "telegram": 4, "remindsend": 2, "remindcloud": 2, "hourlesson": 2, "quizbank": 2, "drillui": 0, "deadlines": 0, "focus": 0, "forge": 3, "genq": 1, "examstyle": 0, "sqldrill": 0, "fullexam": 2, "mockui": 0, "tgstyle": 0, "answercheck": 0, "writing": 0, "brain": 4, "dashdata": 5, "cli": 6, "__main__": 7,
+    "notes": 4, "cmds_misc": 5, "commandsdoc": 1, "sunday": 5, "egress": 2, "selfcheck": 2, "taskclose": 2, "waiting": 1, "nextup": 5, "ratewalk": 5, "cockpit_page": 0, "drill": 0, "numdrill": -1, "heat": 0, "syllabus": 0, "telegram": 4, "remindsend": 2, "remindcloud": 2, "hourlesson": 2, "quizbank": 2, "drillui": 0, "deadlines": 0, "focus": 0, "forge": 3, "genq": 1, "examstyle": 0, "sqldrill": 0, "fullexam": 2, "mockui": 0, "tgstyle": 0, "tgreceipt": 0, "answercheck": 0, "writing": 0, "brain": 4, "dashdata": 5, "cli": 6, "__main__": 7,
 }
 
 FORBIDDEN_IN_LAB = {"ask", "delegate", "mcp", "subprocess", "socket", "urllib", "http"}

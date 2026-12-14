@@ -30,7 +30,7 @@ def test_initialize_and_tool_list(home):
     assert "tools" in reply["result"]["capabilities"] and reply["result"]["serverInfo"]["name"] == "lifeos"
     names = {t["name"] for t in call(home, "tools/list")["result"]["tools"]}
     assert names == {
-        "lifeos_task_list", "lifeos_task_new", "lifeos_context", "lifeos_result_write",
+        "lifeos_task_list", "lifeos_task_new", "lifeos_context", "lifeos_result_write", "lifeos_job_contract",
         "lifeos_ask", "lifeos_delegate", "lifeos_review",
         "lifeos_week", "lifeos_log", "lifeos_runs", "lifeos_kaizen",
         "lifeos_route", "lifeos_cockpit",

@@ -4,6 +4,7 @@ For a topic with a fact table (`plan/facts/<topic>.md`), SQL generators and a ru
 14 multiple-choice questions (3 points each), SQL tasks (6, 6, 8) and written tasks (8, 10, 10): 90 points. Answers go in one file:
 `1: B` ... `14: D`, `15: <SQL>`, ..., `18: <text>`. Counts of parts follow the learned exam style when there is one.
 """
+import datetime as dt
 import json
 import random
 import re
@@ -219,6 +220,36 @@ def to_recall(home, key, wrong):
     return len(new)
 
 
+
+def _repairs(key, runs, today):
+    """Recommend fresh synthetic tasks after marking; never export the learner's response."""
+    out = []
+    offset = len(key["mc"])
+    for j, task in enumerate(key["sql"]):
+        if runs[offset + j][1]:
+            continue
+        fixture = sqldrill.repair_exercise(task.get("id"))
+        if fixture:
+            out.append({**fixture, "question": offset + j + 1,
+                        "rebuild_on": (today + dt.timedelta(days=2)).isoformat()})
+    return out
+
+
+def _time_review(elapsed, limit, parts):
+    """Compare only recorded positive timing; show paper sections as a review order, not measured splits."""
+    timed = type(elapsed) is int and elapsed > 0
+    actions = {
+        "A multiple choice": "Explain why one missed distractor is wrong without the options.",
+        "B SQL": "Recreate the query on paper, then test the result on a fresh fixture.",
+        "C written": "Write an outline from memory, then check it against the rubric.",
+    }
+    steps = [{"part": part, "points": earned, "max": maximum, "next": actions[part]}
+             for part, (earned, maximum) in parts.items() if earned < maximum]
+    return {"recorded": timed, "limit_minutes": limit,
+            "elapsed_seconds": elapsed if timed else None,
+            "overtime_seconds": max(0, elapsed - limit * 60) if timed else None, "steps": steps}
+
+
 def finish(home, sheet, answers, today, recall=True, meta=None):
     """Mark a sheet once, even when two requests arrive together: the key is read again under the store lock."""
     (Path(home) / "logs").mkdir(parents=True, exist_ok=True)  # store_lock does nothing without a logs folder
@@ -250,20 +281,22 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
     pct = 100 * got / top if top else 0
     meta = meta or {}
     minutes = key.get("minutes") or round(key["total"])
-    overtime = bool(meta.get("elapsed")) and meta["elapsed"] > minutes * 60
+    time_review = _time_review(meta.get("elapsed"), minutes, parts)
+    overtime = bool(time_review["overtime_seconds"])
     sure = {int(k): bool(v) for k, v in (meta.get("sure") or {}).items()}
     cal = {"sure_right": 0, "sure_wrong": 0, "unsure_right": 0, "unsure_wrong": 0}
     for i, k in enumerate(key["mc"], 1):
         ok = _letter(given.get(i)) == k["answer"]
         cal[("sure" if sure.get(i) else "unsure") + ("_right" if ok else "_wrong")] += 1
     _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True,
-                                  "elapsed": meta.get("elapsed"), "overtime": overtime,
+                                  "elapsed": time_review["elapsed_seconds"], "overtime": overtime,
                                   "parts": {k: [v[0], v[1]] for k, v in parts.items()}})
     wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]
     back = to_recall(home, key, wrong) if recall else 0
     result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
               "percent": int(pct), "grade": grade_for(pct), "to_recall": back,
-              "overtime": overtime, "calibration": cal}
+              "overtime": overtime, "calibration": cal, "time_review": time_review,
+              "sql_repairs": _repairs(key, runs, today)}
     key["result"] = result
     atomic_write_bytes(keyp, json.dumps(key, ensure_ascii=False).encode("utf-8"))
     return result
