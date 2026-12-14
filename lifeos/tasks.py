@@ -61,11 +61,15 @@ def new_task(home, sentence, today=None, route="Claude Code -> Codex review", le
     return path
 
 
+def capture_task_path(home, row):
+    date = dt.date.fromisoformat(row["date"])
+    return Path(home) / "tasks" / f"T-{date:%y%m%d}-capture-{row['id']}.md"
+
+
 def from_capture(home, row, opened):
     """Caller holds the home lock. The fixed path lets a retry find an already saved task."""
-    date, goal, identity = dt.date.fromisoformat(row["date"]), row["text"], row["id"]
-    task_id = f"T-{date:%y%m%d}-capture-{identity}"
-    path = Path(home) / "tasks" / (task_id + ".md")
+    path = capture_task_path(home, row)
+    task_id, goal = path.stem, row["text"]
     if not path.exists():
         if not opened:
             raise ValueError("This idea was already marked done.")

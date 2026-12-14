@@ -29,6 +29,11 @@ NAV_CSS = """
 body.night .subnav .chip.on{color:var(--ink)!important}body.night .dot.done,body.night #live-badge.hot{color:#0A0C12!important}
 @media(max-width:759px){.subnav{overflow-x:auto;flex-wrap:nowrap;padding:3px 3px 8px}.subnav .chip{flex:none}}
 .studio-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 16px}.studio-bar .btn{min-height:44px}
+.studio-bar-actions{display:flex;flex-wrap:wrap;gap:8px}.studio-bar-actions .capture-inline-trigger{margin:0}
+.studio-handrail{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--paper);color:var(--ink)}
+.studio-handrail[hidden]{display:none}.studio-handrail span{flex:1;min-width:0;font-size:var(--fs-2);overflow-wrap:anywhere}.studio-handrail small{display:block;color:var(--muted)}
+.studio-handrail .btn{flex:none;min-height:44px}.studio-handrail .btn:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+@media(max-width:390px){.studio-handrail{display:grid}.studio-handrail .btn{max-width:100%;justify-content:center;text-align:center;white-space:normal}}
 .studio-sync{position:fixed;right:14px;top:14px;z-index:102;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--text);font-size:.82rem}
 .studio-sync:empty{display:none}.studio-proof{display:grid;gap:6px;padding:10px 0}.studio-proof p{margin:0}
 .focus-mode #view>.subnav,.focus-mode .phone-tools,.focus-mode .focus-card .radar-box,.focus-mode .compass .col-side,.focus-mode .compass .col-main>div:not(.t-o0){display:none!important}
@@ -224,6 +229,9 @@ function draftsSent(payload){
 draftsLoad();
 function afterRender(el){
   el.insertAdjacentHTML('afterbegin', studioFocusBar() + subnavHtml(state.tab));
+  const handrail=el.querySelector('#studio-handrail');
+  if(handrail) handrail.dataset.last=handrail.innerHTML;
+  if(typeof captureDrawerTools==='function'){ captureDrawerTools(el); captureDrawerRender(); }
   el.querySelectorAll('input,select,textarea').forEach(f => {
     if(draftOk(f) && !f.value && state.drafts[draftKey(f)]) f.value = state.drafts[draftKey(f)];
     if(f.type === 'hidden' || f.getAttribute('aria-label') || f.getAttribute('aria-labelledby') || (f.id && el.querySelector('label[for="' + f.id + '"]'))) return;
@@ -314,6 +322,7 @@ function studioRemaining(row, now=Date.now()){
 }
 function studioUpdateClock(){
   const n=state.timerSec;
+  studioHandrailSync();
   const clock=document.getElementById('session-clock');
   if(clock) clock.textContent=String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
   const button=document.getElementById('timer-toggle');
@@ -344,11 +353,50 @@ function restoreStudio(){
   }
   if(typeof restoreWeeklyFocus==='function') restoreWeeklyFocus();
 }
+function studioHandrailView(s,weekly,now=Date.now()){
+  const weeklyHere=s.tab==='today';
+  const studyHere=s.tab==='learning';
+  if(weekly && weekly.ends>now && !weeklyHere) return {kind:'weekly',label:'Weekly block running',name:weekly.title};
+  if(!studyHere && s.timerRunning) return {kind:'study',label:'Study block running',name:s.focusTaskTitle};
+  if(!studyHere && Number.isFinite(s.timerSec) && s.timerSec<s.plannedMin*60){
+    return {kind:'study',label:s.timerSec>0?'Study paused':'Study block finished',name:s.focusTaskTitle};
+  }
+  if(weekly && weekly.ends<=now && !weeklyHere && s.tab!=='reflection') return {kind:'proof',label:'Weekly block finished',name:weekly.title};
+  return null;
+}
+function studioHandrailMarkup(view){
+  if(!view) return '';
+  const cta=({weekly:'Return to weekly block',proof:'Record weekly proof',study:'Return to study'})[view.kind];
+  return `<span><b>${esc(view.label)}</b>${view.name ? '<small>'+esc(view.name)+'</small>' : ''}</span><button class="btn" type="button" onclick="studioReturn()">${cta}</button>`;
+}
+function studioHandrailState(){
+  const row=typeof validWeeklyFocus==='function' ? validWeeklyFocus(state.weeklyFocus) : null;
+  const item=row ? weeklyItems(row.week).find(x=>x.id===row.id) : null;
+  const wk=item ? {...row,title:item.title} : null;
+  return studioHandrailView({...state,focusTaskTitle:studioTask(state.studioTask)?.goal},wk);
+}
+function studioHandrailSync(){
+  const el=document.getElementById('studio-handrail');
+  if(!el) return;
+  const html=studioHandrailMarkup(studioHandrailState());
+  if(el.dataset.last!==html){
+    const hadFocus=el.contains(document.activeElement);
+    el.dataset.last=html; el.innerHTML=html; el.hidden=!html;
+    if(hadFocus) (el.querySelector('button') || document.querySelector('#view h1'))?.focus({preventScroll:true});
+  }
+}
+function studioReturn(){
+  const view=studioHandrailState(); if(!view) return;
+  if(view.kind==='proof'){ openWeeklyProof(state.weeklyFocus.id); return; }
+  if(view.kind==='study') state.studyToolsOpen=true;
+  setTab(view.kind==='weekly'?'today':'learning');
+  document.getElementById(view.kind==='weekly'?'week-focus-clock':'timer-toggle')?.focus();
+}
 function studioFocusBar(){
-  if(!state.focusMode && !(state.timerRunning && state.tab!=='learning')) return '';
-  const resume=state.timerRunning && state.tab!=='learning' ? "<button class='btn' onclick='setTab(&quot;learning&quot;)'>Resume study block</button>" : '';
-  return '<div class="studio-bar"><span class="mono">'+(state.focusMode ? 'Focus desk · distractions hidden' : 'Study block running')+'</span>'+resume+
-    (state.focusMode ? '<button class="btn" id="studio-exit" onclick="toggleFocus()">Exit Focus</button>' : '')+'</div>';
+  const html=studioHandrailMarkup(studioHandrailState());
+  const handrail=`<aside class="studio-handrail" id="studio-handrail" aria-label="Return to active work" ${html?'':'hidden'}>${html}</aside>`;
+  if(!state.focusMode) return handrail;
+  return '<div class="studio-bar"><span class="mono">Focus desk · distractions hidden</span><div class="studio-bar-actions"><button type="button" class="btn capture-inline-trigger">Inbox</button><button class="btn" id="studio-exit" onclick="toggleFocus()">Exit Focus</button></div></div>'+handrail;
 }
 let studioPending=0,studioStatusTimer=null;
 function studioSaveStatus(stateText){

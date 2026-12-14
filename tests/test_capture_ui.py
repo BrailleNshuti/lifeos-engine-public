@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from lifeos import captureui, cockpit, cockpit_page
+from lifeos import captureui, cockpit, cockpit_page, priorityui
 
 NODE = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 ESC = "const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');"
@@ -21,7 +21,7 @@ def run(data, js):
     pre = (ESC + f"const DATA={json.dumps(data)};const state={{}};const posts=[];const toasts=[];const toast=m=>toasts.push(m);const refreshState=()=>{{}};"
            "const apiPost=async(p,b)=>{posts.push([p,b]);return {ok:true}};"
            "const isoLocal=d=>d.toISOString().slice(0,10);const document={addEventListener(){},getElementById(){return null}};const emptyState=(l,f)=>`<div class=\"empty-state\">${l}${f||''}</div>`;")
-    p = subprocess.run(["node", "-e", pre + captureui.CAPTURE_JS + js], capture_output=True, text=True, encoding="utf-8")
+    p = subprocess.run(["node", "-e", pre + captureui.CAPTURE_JS + priorityui.PRIORITY_JS + js], capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 0, p.stderr[:500]
     return p.stdout
 
@@ -82,13 +82,13 @@ def test_page_places_the_strip_and_card_on_today(tmp_path):
 def upcoming_data():
     g = [dict(GOALS[0], milestones=[{"text": "Speak ten minutes", "done": False, "date": "2099-03-01"}, {"text": "Done thing", "done": True, "date": "2099-01-01"}])]
     return data(goals=g, capture={"inbox": [], "wins": [], "reminders": [{"date": "2000-01-01", "text": "Old one", "id": "old"}, {"date": "2099-02-01", "text": "Future one", "id": "future"}]},
-                exam_radar=[{"topic": "Statistics", "days_left": 12, "kind": "exam"}, {"topic": "Past", "days_left": -3, "kind": "exam"}])
+                exam_radar=[{"topic": "Statistics", "date": "2026-12-25", "days_left": 12, "kind": "exam"}, {"topic": "Past", "date": "2026-12-10", "days_left": -3, "kind": "exam"}])
 
 
 @NODE
 def test_upcoming_merges_reminders_open_milestones_and_exams_soonest_first():
-    out = run(upcoming_data(), "console.log(JSON.stringify(upcomingItems().map(i=>i.text)))")
-    assert json.loads(out) == ["Old one", "Statistics (exam)", "Future one", "Speak ten minutes"]
+    out = run(upcoming_data(), "console.log(JSON.stringify(upcomingItems('2026-12-13').map(i=>i.text)))")
+    assert json.loads(out) == ["Old one", "Statistics", "Future one", "Speak ten minutes"]
 
 
 @NODE
@@ -161,7 +161,7 @@ def test_hard_deadline_beats_study_and_is_visible_in_upcoming():
     d = data(tasks=[
         {"id": "T-open", "goal": "Submit signed document", "due": "2026-12-15", "lane": "personal", "status": "doing"},
         {"id": "T-done", "goal": "Old document", "due": "2026-12-12", "status": "done"},
-    ], exam_radar=[{"topic": "Statistics", "days_left": 10, "kind": "exam"}])
+    ], exam_radar=[{"topic": "Statistics", "date": "2026-12-23", "days_left": 10, "kind": "exam"}])
     out = run(d, """
       const day = '2026-12-13';
       console.log(JSON.stringify([urgentCommitment(day), upcomingItems(day)]));
@@ -169,7 +169,7 @@ def test_hard_deadline_beats_study_and_is_visible_in_upcoming():
     urgent, entries = json.loads(out)
     assert urgent["text"] == "Submit signed document"
     assert urgent["days"] == 2
-    assert [entry["text"] for entry in entries] == ["Submit signed document", "Statistics (exam)"]
+    assert [entry["text"] for entry in entries] == ["Submit signed document", "Statistics"]
 
 
 @NODE
@@ -237,3 +237,37 @@ def test_learning_card_is_quiet_without_lessons_and_escapes_text():
 @NODE
 def test_page_places_the_learning_card_on_today(tmp_path):
     assert "${learningCard()}" in cockpit.render_cockpit_html(tmp_path)
+
+
+@NODE
+def test_deadline_rail_never_counts_down_targets_or_windows():
+    state = data(tasks=[{"id": "T-open", "goal": "Finish CV draft", "due": "2026-12-16", "status": "doing"}],
+                 plan_deadlines=[{"date":"2026-12-10","end":"2026-12-19","approx":True,"text":"Project window"}],
+                 exam_radar=[{"topic":"Tentative exam","date":"2026-12-14","status":"target"},
+                             {"topic":"Confirmed exam","date":"2027-01-03","status":"confirmed"}])
+    got = run(state, """
+    const rows = upcomingItems('2026-12-14');
+    console.log(JSON.stringify([urgentCommitment('2026-12-14').text, deadlineRail(rows), rows]));
+    """)
+    urgent, html, rows = json.loads(got)
+    assert urgent == "Finish CV draft"
+    assert "Next 7 days" in html and "Extend to 30 days · 1 more" in html
+    assert "2026-12-10 to 2026-12-19" in html and "In 20 days" in html
+    assert "overdue" not in html
+    assert next(row for row in rows if row["text"] == "Tentative exam")["when"] == "2026-12-14"
+
+
+@NODE
+def test_why_this_first_uses_actual_selected_card_and_mentions_deferral():
+    got = run(data(), """
+    function sprintCard(){return 'sprint';}
+    function commitmentCard(){return 'commitment';}
+    function nextCard(){return 'recall';}
+    const due={days:1,text:'Finish CV draft'}, sprint={days_left:1};
+    const normal=todayPriority(false,due,sprint), gentle=todayPriority(true,due,sprint);
+    console.log(JSON.stringify([normal, gentle, explainToday(normal,false,due,sprint,true,true)]));
+    """)
+    normal, gentle, reason = json.loads(got)
+    assert normal == {"card": "sprint", "kind": "sprint", "priority": True}
+    assert gentle == {"card": "commitment", "kind": "commitment", "priority": True}
+    assert "Why this first?" in reason and "Next: Finish CV draft" in reason

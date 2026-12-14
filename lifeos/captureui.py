@@ -16,7 +16,7 @@ function captureCard(){
   const c = DATA.capture || {inbox: [], wins: []};
   const inbox = c.inbox.map(x => `<li><span>${esc(x.text)}<small>${esc(x.date)}</small></span><span class="cap-act"><button class="chip" data-id="${esc(x.id)}" onclick="capTask(this.dataset.id)" aria-label="Make task: ${esc(x.text)}">Make task</button><button class="chip" data-id="${esc(x.id)}" onclick="capClear(this.dataset.id)" aria-label="Mark done: ${esc(x.text)}">Done</button></span></li>`).join('');
   const wins = c.wins.slice(0, 3).map(x => `<li><span>${esc(x.text)}<small>${esc(x.date)}</small></span></li>`).join('');
-  return `<section class="card cap-card" aria-label="Capture"><form class="add-line" onsubmit="return capSubmit(event)"><input class="input" id="cap-input" name="t" maxlength="300" placeholder="Capture a thought, or log a win" aria-label="Capture"><button class="btn" type="submit" data-kind="idea">Save idea</button><button class="btn" type="button" onclick="capWin()">Log a win</button></form>${inbox ? `<ul class="cap-list">${inbox}</ul>` : ''}${wins ? `<h3 class="cap-h">Recent wins</h3><ul class="cap-list wins">${wins}</ul>` : ''}</section>`;
+  return `<section class="card cap-card" aria-label="Capture"><form class="add-line" onsubmit="return capSubmit(event)"><input class="input" id="cap-input" name="t" maxlength="300" placeholder="Capture a thought, or log a win" aria-label="Capture"><button class="btn" type="submit" data-kind="idea">Save idea</button><button class="btn" type="button" onclick="capWin()">Log a win</button></form><button type="button" class="btn capture-inline-trigger">Open inbox</button>${inbox ? `<ul class="cap-list">${inbox}</ul>` : ''}${wins ? `<h3 class="cap-h">Recent wins</h3><ul class="cap-list wins">${wins}</ul>` : ''}</section>`;
 }
 function learningCard(){
   const L = DATA.hourly_learning;
@@ -43,16 +43,19 @@ function upcomingItems(today = isoLocal(new Date())){
     const remaining = validDate(a.date) ? days(a.date) : a.days_left;
     if(a.item && Number.isFinite(remaining)) out.push({text: a.item, days: remaining, detail: a.next, kind: 'Application deadline', hard: true});
   });
-  (DATA.app_plan || []).filter(s => validDate(s.start_by)).forEach(s => out.push({text: s.item, detail: s.what, days: days(s.start_by), kind: 'Start by', hard: true}));
-  (DATA.plan_deadlines || []).filter(d => validDate(d.date) && (d.approx || days(d.date) >= 0)).forEach(d => {
-    const when = d.approx ? new Date(d.date).toLocaleDateString(undefined, {month: 'short', year: 'numeric', timeZone: 'UTC'}) : '';
-    out.push({text: d.text, days: days(d.date), kind: 'Weekly plan', hard: !d.approx, when});
+  (DATA.app_plan || []).filter(s => validDate(s.start_by)).forEach(s => out.push({text: s.item, detail: s.what, days: days(s.start_by), kind: 'Personal target', when: s.start_by, hard: false}));
+  (DATA.plan_deadlines || []).filter(d => validDate(d.date) && (d.approx || days(d.date) >= 0 || validDate(d.end) && days(d.end)>=0)).forEach(d => {
+    const when = d.end ? d.date + ' to ' + d.end : d.approx ? new Date(d.date).toLocaleDateString(undefined, {month: 'short', year: 'numeric', timeZone: 'UTC'}) : '';
+    out.push({text: d.text, days: days(d.date), kind: d.end || d.approx ? 'Planning window' : 'Weekly plan', hard: !d.approx && !d.end, when, windowActive: validDate(d.end) && days(d.end)>=0});
   });
   ((DATA.capture || {}).reminders || []).forEach(r => out.push({text: r.text, days: days(r.date), date: r.date, remind: r.id}));
-  (DATA.goals || []).filter(g => g.status === 'active').forEach(g => (g.milestones || []).forEach(m => { if(!m.done && m.date) out.push({text: m.text, days: days(m.date), date: m.date, goal: g.title}); }));
-  const byDays = {};
-  (DATA.exam_radar || []).filter(r => r.days_left >= 0).forEach(r => (byDays[r.days_left] = byDays[r.days_left] || []).push(r.topic));
-  Object.keys(byDays).forEach(d => { const t = byDays[d]; out.push({text: (t.length > 3 ? t.slice(0, 3).join(', ') + ' +' + (t.length - 3) : t.join(', ')) + (t.length > 1 ? ' (exams)' : ' (exam)'), days: Number(d), date: ''}); });
+  (DATA.goals || []).filter(g => g.status === 'active').forEach(g => (g.milestones || []).forEach(m => { if(!m.done && m.date) out.push({text: m.text, days: days(m.date), date: m.date, when:m.date, kind:'Goal target', goal: g.title}); }));
+  (DATA.exam_radar || []).filter(r=>validDate(r.date) && days(r.date)>=0).forEach(r=>{
+    const confirmed=!r.approx && ['confirmed','booked','scheduled-on-demand'].includes(r.status);
+    const when=r.approx?new Date(r.date).toLocaleDateString(undefined,{month:'short',year:'numeric',timeZone:'UTC'}):r.date;
+    const label=confirmed?'Confirmed assessment':r.approx||r.status==='window'?'Assessment window':r.status==='target'?'Assessment target':'Unconfirmed assessment date';
+    out.push({text:r.topic,days:days(r.date),kind:label,when:confirmed?'':when,hard:false});
+  });
   return out.sort((a, b) => a.days - b.days || Number(!!b.hard) - Number(!!a.hard));
 }
 function urgentCommitment(today){
@@ -76,9 +79,9 @@ function upcomingRow(item){
 }
 function upcomingCard(){
   const items = upcomingItems();
-  const rows = items.slice(0, 5).map(upcomingRow).join('');
-  const more = items.length > 5 ? `<details class="quiet-details"><summary>Show ${items.length - 5} more</summary><ul class="cap-list">${items.slice(5).map(upcomingRow).join('')}</ul></details>` : '';
-  return `<section id="upcoming" tabindex="-1" class="card cap-card" aria-label="Upcoming"><h2 class="sub">Upcoming</h2>${rows ? `<ul class="cap-list">${rows}</ul>` : '<p class="empty">Nothing dated yet.</p>'}${more}<details class="quiet-details"><summary>Add a reminder</summary><form class="add-line" onsubmit="return remindSubmit(event)"><input id="reminder-text" class="input" name="t" maxlength="300" required placeholder="What to remember" aria-label="Reminder"><input id="reminder-date" class="input date" name="d" type="date" required aria-label="Reminder date"><button class="btn" type="submit">Add</button></form></details></section>`;
+  const outside=items.filter(x=>!deadlineHorizon([x],30).length);
+  const more=outside.length?`<details class="quiet-details"><summary>Other dated items · ${outside.length}</summary><ul class="cap-list">${outside.map(upcomingRow).join('')}</ul></details>`:'';
+  return `<section id="upcoming" tabindex="-1" class="card cap-card" aria-label="Upcoming"><h2 class="sub">Upcoming</h2>${deadlineRail(items)}${more}<details class="quiet-details"><summary>Add a reminder</summary><form class="add-line" onsubmit="return remindSubmit(event)"><input id="reminder-text" class="input" name="t" maxlength="300" required placeholder="What to remember" aria-label="Reminder"><input id="reminder-date" class="input date" name="d" type="date" required aria-label="Reminder date"><button class="btn" type="submit">Add</button></form></details></section>`;
 }
 async function remindSend(date, text){
   const r = await apiPost('/api/capture', {action: 'remind', date, text});
@@ -96,9 +99,16 @@ function remindSubmit(ev){
   return false;
 }
 function remindDone(id){ return actOnCapture('remind_done', id, 'Reminder completed'); }
+function captureSheetStatus(message){
+  const el=document.getElementById('capture-inbox-status');
+  if(el) el.textContent=message;
+}
 async function capSend(kind, text){
+  captureSheetStatus('Saving…');
   const r = await apiPost('/api/capture', {action: 'add', kind, text});
-  if(r) toast(kind === 'win' ? 'Win logged' : 'Idea saved');
+  const message=kind==='win'?'Win logged':'Idea saved';
+  captureSheetStatus(r ? message : 'Could not confirm the save. You can try again.');
+  if(r) toast(message);
   return r;
 }
 const pendingDrafts = new Set();
@@ -131,16 +141,102 @@ const pendingCaptureActions = new Set();
 async function actOnCapture(action, id, message){
   if(pendingCaptureActions.has(id)) return;
   pendingCaptureActions.add(id);
+  captureSheetStatus('Saving…');
   try{
     const r = await apiPost('/api/capture', {action, id});
+    captureSheetStatus(r ? message : 'Could not confirm the change. You can try again.');
     if(r){ toast(message); await refreshState(); }
   }finally{ pendingCaptureActions.delete(id); }
 }
 function capClear(id){ return actOnCapture('clear', id, 'Idea marked done'); }
 function capTask(id){ return actOnCapture('convert', id, 'Task created'); }
+let captureReturn=null, captureMode='inbox';
+function captureDrawerTools(root){
+  if(typeof document.querySelectorAll!=='function') return;
+  document.querySelectorAll('.rail-tools,.phone-tools').forEach(bar=>{
+    if(bar.querySelector('.capture-trigger')) return;
+    const trigger=document.createElement('button');
+    trigger.type='button'; trigger.className='rail-tool capture-trigger'; trigger.textContent='Inbox';
+    trigger.setAttribute('aria-haspopup','dialog'); trigger.setAttribute('aria-label','Open Capture Inbox');
+    bar.append(trigger);
+    trigger.addEventListener('click',()=>captureDrawerOpen(trigger));
+  });
+  root?.querySelectorAll('.capture-inline-trigger').forEach(button=>{
+    button.setAttribute('aria-haspopup','dialog');
+    button.addEventListener('click',()=>captureDrawerOpen(button));
+  });
+}
+function captureDrawerOpen(from=document.activeElement){
+  if(document.getElementById('find') || document.getElementById('capture-inbox')) return;
+  captureReturn=from; captureMode='inbox';
+  const dialog=document.createElement('dialog');
+  dialog.id='capture-inbox'; dialog.setAttribute('aria-labelledby','capture-inbox-heading');
+  dialog.innerHTML=`<div class="capture-sheet">
+    <header><div><span class="eyebrow">Quick capture</span><h2 id="capture-inbox-heading">Capture Inbox</h2></div><button class="btn" type="button" data-capture-close>Close</button></header>
+    <p>Save a thought without leaving this page. Make it a task when it’s ready.</p>
+    <form class="capture-sheet-form" onsubmit="return capSubmit(event)">
+      <label for="capture-inbox-draft">New idea</label>
+      <input id="capture-inbox-draft" class="input" name="t" maxlength="300" required autocomplete="off">
+      <button class="btn primary" type="submit">Save idea</button>
+    </form>
+    <div class="capture-filters" role="group" aria-label="Capture state">
+      <button class="chip" data-capture-filter="inbox" type="button">To triage</button>
+      <button class="chip" data-capture-filter="recent" type="button">Recent processed</button>
+    </div>
+    <p class="mono" id="capture-inbox-status" role="status"></p>
+    <section aria-label="Capture items" id="capture-inbox-rows" tabindex="-1"></section>
+  </div>`;
+  document.body.append(dialog);
+  const draft=dialog.querySelector('input');
+  draft.value=state.drafts?.[draft.id] || '';
+  dialog.querySelector('[data-capture-close]').addEventListener('click',()=>dialog.close());
+  dialog.querySelectorAll('[data-capture-filter]').forEach(button=>button.addEventListener('click',()=>{
+    captureMode=button.dataset.captureFilter; captureDrawerRender();
+  }));
+  dialog.addEventListener('keydown',e=>{ if(e.key==='Escape') e.stopPropagation(); });
+  dialog.addEventListener('click',e=>{if(e.target===dialog) dialog.close();});
+  dialog.addEventListener('close',()=>{
+    dialog.remove();
+    if(!dialog.dataset.navigating){
+      const target=captureReturn?.isConnected ? captureReturn : [...document.querySelectorAll('.capture-trigger')].find(el=>el.offsetWidth);
+      target?.focus();
+    }
+    captureReturn=null;
+  });
+  captureDrawerRender();
+  dialog.showModal();
+  dialog.querySelector('[data-capture-close]').focus();
+}
+function captureDrawerRender(){
+  const dialog=document.getElementById('capture-inbox'); if(!dialog) return;
+  dialog.querySelectorAll('[data-capture-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.captureFilter===captureMode)));
+  const c=DATA.capture || {}, recent=captureMode==='recent', rows=(recent ? c.recent : c.inbox) || [];
+  const host=dialog.querySelector('#capture-inbox-rows');
+  const active=host.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const count=recent ? rows.length : (c.inbox_total ?? rows.length);
+  const summary=recent ? 'Processed ideas · newest captures first' : count+' '+(count===1?'idea':'ideas')+' to triage';
+  host.innerHTML=`<p class="mono">${esc(summary)}${count>rows.length ? ' · showing '+rows.length+' newest' : ''}</p>`+
+    (rows.length ? '<ul class="cap-list">'+rows.map(row=>{
+      const action=recent ? (row.status==='converted' && row.task ? `<button class="btn" type="button" data-task="${esc(row.task)}">Open task</button>` : '') :
+        `<button class="btn" type="button" data-action="convert" data-id="${esc(row.id)}" aria-label="Make task: ${esc(row.text)}">Make task</button><button class="btn" type="button" data-action="clear" data-id="${esc(row.id)}" aria-label="Mark done: ${esc(row.text)}">Mark done</button>`;
+      return `<li><span><b>${esc(row.text)}</b><small>Captured ${esc(row.date)}${recent ? (row.status==='converted'?' · Converted':' · Done') : ''}</small></span><div class="cap-act">${action}</div></li>`;
+    }).join('')+'</ul>' : `<p class="empty">${recent ? 'No processed ideas are recorded.' : 'The inbox is clear.'}</p>`);
+  const actions=[...host.querySelectorAll('button')];
+  actions.forEach(button=>button.addEventListener('click',()=>captureDrawerAction(dialog,button)));
+  if(active) (actions.find(b=>active.id===b.dataset.id && active.action===b.dataset.action && active.task===b.dataset.task) || host).focus({preventScroll:true});
+}
+async function captureDrawerAction(dialog,button){
+  if(button.dataset.task){ dialog.dataset.navigating='1'; dialog.close(); openTask(button.dataset.task); return; }
+  const action=button.dataset.action, id=button.dataset.id;
+  if(!id || pendingCaptureActions.has(id)) return;
+  const peers=[...button.closest('.cap-act').querySelectorAll('button')];
+  peers.forEach(el=>{el.setAttribute('aria-disabled','true');});
+  try { await (action==='convert' ? capTask(id) : capClear(id)); }
+  finally { peers.forEach(el=>el.removeAttribute('aria-disabled')); }
+}
 document.addEventListener('keydown', e => {
   const t = e.target, typing = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
-  if(e.key === 'c' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey){ const i = document.getElementById('cap-input'); if(i){ e.preventDefault(); i.focus(); } }
+  if(e.key === 'c' && !typing && !t?.isContentEditable && !e.metaKey && !e.ctrlKey && !e.altKey && !document.getElementById('capture-inbox') && !document.getElementById('find')){ const i = document.getElementById('cap-input'); e.preventDefault(); if(i) i.focus(); else captureDrawerOpen(); }
 });
 """
 
@@ -163,4 +259,30 @@ CAPTURE_CSS = """/* capture */
 .cap-act{align-items:center}.cap-act .chip{min-height:44px}
 @media (max-width:440px){.cap-list li{align-items:start;flex-wrap:wrap;gap:4px 12px}.cap-list li>span:first-child{flex:1 1 155px}.cap-act{flex-wrap:wrap}}
 .cap-list{list-style:none;margin:0;padding:0;display:grid}.cap-list li{display:flex;justify-content:space-between;gap:var(--sp-3);align-items:center;padding:var(--sp-2) 0;border-top:1px solid var(--line);font-size:var(--fs-2)}.cap-list small{display:block;color:var(--muted)}.cap-list li.late b{color:var(--warn)}.cap-act b{font-size:var(--fs-2);font-weight:600;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}.cap-act{display:flex;gap:var(--sp-2);flex-shrink:0}.cap-h{margin:var(--sp-2) 0 0;font-size:var(--fs-2);color:var(--muted)}.wins li{border-top-color:var(--line)}.wins span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--win);margin-right:var(--sp-2)}
+/* Cross-screen Capture: same private ledger; accessible modal and narrow action sheet. */
+.rail-tools{flex-wrap:wrap}
+#capture-inbox{width:min(590px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 28px);overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--paper);border:1px solid var(--line-strong);border-radius:var(--r-lg);padding:clamp(14px,4vw,25px)}
+#capture-inbox::backdrop{background:rgba(10,12,18,.54)}
+.capture-sheet header{display:flex;align-items:start;justify-content:space-between;gap:12px}.capture-sheet h2,.capture-sheet header .eyebrow{margin:0}.capture-sheet>p{color:var(--muted)}
+.capture-sheet form,.capture-filters{display:flex;gap:var(--sp-2);align-items:end;flex-wrap:wrap;margin:12px 0}
+.capture-sheet-form label{flex:1 0 100%;font-size:var(--fs-2);color:var(--muted)}.capture-sheet-form .input{flex:1;min-width:0;font-size:16px}
+.capture-sheet .btn,.capture-sheet .chip{min-height:44px}.capture-sheet [aria-pressed=true]{border-color:var(--blue);color:var(--ink);background:var(--accent-soft)}
+#capture-inbox-status:empty{display:none}.capture-sheet [aria-disabled=true]{opacity:.66}.capture-sheet #capture-inbox-rows{scroll-margin-block-start:12px}.capture-sheet .cap-list li{align-items:flex-start}
+.capture-sheet :focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.capture-inline-trigger{margin-block:8px}.focus-mode .phone-tools .capture-trigger{display:none}
+@media(max-width:470px){
+  .phone-tools{gap:4px;left:8px}.phone-tools .rail-tool{padding:6px 8px;min-height:44px}
+  .phone-tools .capture-trigger{min-width:44px}
+  #live-badge{top:auto!important;bottom:calc(68px + env(safe-area-inset-bottom,0px))!important;max-width:52vw!important}
+  #capture-inbox{max-height:calc(100dvh - env(safe-area-inset-top,0px) - 12px);width:100%;margin:auto 0 0;border-radius:var(--r-lg) var(--r-lg) 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:390px){
+  .capture-sheet .cap-list li{display:grid;grid-template-columns:1fr;gap:6px}
+  .capture-sheet .cap-act{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:7px}
+  .capture-sheet .btn{overflow-wrap:anywhere;white-space:normal}
+  :is(.today-primary,.study-first .focus-card,[id^="task-"],[data-project-launch]) :is(.btn,.chip){min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  :is(.today-primary,.study-first .focus-card,[id^="task-"],[data-project-launch]) .btn.primary{display:flex;align-items:center;justify-content:center;text-align:center;width:100%}
+  [id^="task-"]{scroll-margin-block-start:68px}[id^="task-"]>div:first-child>.mono{min-width:0;overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){#capture-inbox,#capture-inbox::backdrop{scroll-behavior:auto;transition:none;animation:none}}
 """

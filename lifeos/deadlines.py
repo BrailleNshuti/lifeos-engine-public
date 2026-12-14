@@ -54,10 +54,18 @@ def read(home, today=None):
     out = []
     for line in _section(text, "deadlines"):
         m = DAY_LINE.match(line)
+        end = None
         if m:
-            weekday, day, _end, mon, year, what = m.groups()
+            weekday, day, last, mon, year, what = m.groups()
             when = _day(weekday, int(day), MONTHS.get(mon.lower(), 0), int(year) if year else None, today) if mon.lower() in MONTHS else None
-            approx = False
+            approx = last is not None
+            if when and last is not None:
+                try:
+                    end = when.replace(day=int(last))
+                except ValueError:
+                    continue
+                if end < when:
+                    continue
         else:
             m = MONTH_LINE.match(line)
             if not m or m.group(1).lower() not in MONTHS:
@@ -65,6 +73,8 @@ def read(home, today=None):
             when, approx, what = dt.date(int(m.group(2)), MONTHS[m.group(1).lower()], 1), True, m.group(3)
         if when:
             out.append({"date": when.isoformat(), "text": what.split(" · ")[0].strip(), "approx": approx, "days": (when - today).days})
+            if end:
+                out[-1]["end"] = end.isoformat()
     return sorted(out, key=lambda d: d["date"])
 
 

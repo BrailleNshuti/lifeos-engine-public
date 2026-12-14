@@ -45,11 +45,26 @@ def intake_targets(value):
     """Read planned intake months separately from the dated application register."""
     if not isinstance(value, list):
         return []
-    return [
-        {key: str(row.get(key) or "").strip()[:240] for key in ("intake", "goal", "next")}
-        for row in value if isinstance(row, dict) and str(row.get("goal") or "").strip()
-        and re.fullmatch(r"[1-9]\d{3}-(?:0[1-9]|1[0-2])", str(row.get("intake", "")))
-    ][:6]
+    targets = []
+    for row in value:
+        if not isinstance(row, dict) or not str(row.get("goal") or "").strip():
+            continue
+        if not re.fullmatch(r"[1-9]\d{3}-(?:0[1-9]|1[0-2])", str(row.get("intake", ""))):
+            continue
+        target = {key: str(row.get(key) or "").strip()[:240] for key in ("intake", "goal", "next")}
+        for key in ("application_item", "math_gap", "math_source", "proof_deadline", "proof_source", "ur", "wit"):
+            val = row.get(key)
+            if isinstance(val, str) and val.strip() and not scan_text(val, allow_mark=False):
+                target[key] = " ".join(val.split())[:240]
+        if "proof_deadline" in target:
+            try:
+                target["proof_deadline"] = dt.date.fromisoformat(target["proof_deadline"]).isoformat()
+            except ValueError:
+                del target["proof_deadline"]
+        targets.append(target)
+        if len(targets) == 6:
+            break
+    return targets
 
 
 def summary(home, today):

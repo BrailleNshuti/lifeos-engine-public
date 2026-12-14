@@ -20,6 +20,7 @@ function weeklyClock(){
   const output=document.getElementById('week-focus-clock');
   if(output) output.textContent=left ? Math.floor(left/60)+':'+String(left%60).padStart(2,'0') : 'Block finished';
   if(!left && state.weeklyInterval){ clearInterval(state.weeklyInterval); state.weeklyInterval=null; }
+  if(!left && typeof studioHandrailSync==='function') studioHandrailSync();
 }
 function validWeeklyFocus(row){
   return row && row.week===weeklyData().week && Number.isFinite(row.ends) &&
@@ -48,6 +49,7 @@ function stopWeeklyFocus(){
 function openWeeklyProof(id){
   state.focusMode=false; document.body.classList.remove('focus-mode');
   state.reviewWeek=weeklyData().week; setTab('reflection');
+  setAgendaFilter('all');
   const details=document.getElementById('weekly-details-'+id);
   if(details){details.open=true; details.querySelector('input')?.focus();}
 }
@@ -103,6 +105,25 @@ function telegramReceipts(week){
     <small>Saved in the log · ${r.feedback_sent ? 'Telegram accepted feedback' : 'Feedback delivery not confirmed'}</small></li>`).join('');
   return `<details class="quiet-details"><summary>Recent Telegram answer receipts</summary><ul class="week-list">${rows}</ul></details>`;
 }
+const AGENDA_FILTERS=['all','open','proved','carried'];
+function agendaFilter(){
+  const value=state.agendaFilter || (typeof readStudioRecord==='function' && readStudioRecord('week-agenda')?.filter);
+  return AGENDA_FILTERS.includes(value) ? value : 'all';
+}
+function setAgendaFilter(filter,focus=false){
+  if(!AGENDA_FILTERS.includes(filter)) return;
+  state.agendaFilter=filter;
+  if(typeof writeStudioRecord==='function') writeStudioRecord('week-agenda',{filter});
+  render();
+  if(focus) document.getElementById('week-agenda-'+filter)?.focus({preventScroll:true});
+}
+function weeklyAgenda(rows,week){
+  const filter=agendaFilter(), visible=rows.filter(r=>filter==='all'||r.status===filter);
+  return `<div class="week-agenda-filters" role="group" aria-label="Agenda status filters">${AGENDA_FILTERS.map(key=>
+    `<button id="week-agenda-${key}" type="button" class="chip" aria-pressed="${key===filter}" onclick="setAgendaFilter('${key}',true)">${key[0].toUpperCase()+key.slice(1)} ${rows.filter(r=>key==='all'||r.status===key).length}</button>`).join('')}</div>
+    ${visible.length ? `<ul class="week-list">${visible.map(item=>weekRow(item,week)).join('')}</ul>` :
+      `<p>${rows.length ? 'No commitments match this filter.' : 'No commitments recorded for this week.'}</p>`}`;
+}
 function weeklyReview(){
   const data=weeklyData();
   if(data.unavailable) return '<section class="week-sheet"><p>The commitment ledger could not be read.</p></section>';
@@ -123,8 +144,8 @@ function weeklyReview(){
     <h2>${rows.length ? count+' of '+rows.length+' commitments proved' : 'What will you finish?'}</h2>
     <p>${rows.length ? 'Review the evidence you kept and decide what to carry forward.' : 'Pick an outcome, name the proof, and plan a small first step.'}</p>
     ${rows.length ? `<progress value="${count}" max="${rows.length}" aria-label="Commitments proved"></progress>` : ''}</section>
-    <section class="week-sheet" aria-label="Commitments"><h2>Commitments</h2>${telegramWeeklyNote(week)}${telegramReceipts(week)}
-    ${rows.length ? `<ul class="week-list">${rows.map(item=>weekRow(item,week)).join('')}</ul>` : '<p>No commitments recorded for this week.</p>'}</section></div>${form}`;
+    <section class="week-sheet" aria-label="Weekly agenda"><h2>Weekly agenda</h2>${telegramWeeklyNote(week)}${telegramReceipts(week)}
+    ${weeklyAgenda(rows,week)}</section></div>${form}`;
 }
 async function postWeekly(payload, control, fields=[]){
   if(control.disabled) return;
@@ -160,6 +181,7 @@ WEEKLY_CSS = """
 .week-focus h2{font-size:var(--fs-6);line-height:1.15;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}
 .week-focus p,.week-focus .mono,.week-label{color:var(--muted);max-width:54ch}
 .week-focus .next-card{margin:0;display:grid;gap:8px;justify-items:start}
+.week-agenda-filters{display:flex;flex-wrap:wrap;gap:6px}.week-agenda-filters .chip{min-height:44px}.week-agenda-filters [aria-pressed=true]{border-color:var(--blue);color:var(--blue);background:var(--accent-soft)}
 .week-budget{display:flex;flex-wrap:wrap;gap:8px}
 .week-sheet{background:var(--surface);border:1px solid var(--line);margin-block:0 16px}
 .week-sheet summary{cursor:pointer;min-height:44px;display:list-item;padding-block:10px;font-weight:650}

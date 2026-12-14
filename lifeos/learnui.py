@@ -60,6 +60,63 @@ function selectRecallSource(path){
   if(course>=0) state.selectedCurriculum=course;
   state.soloSource=course<0 ? path : '';
 }
+function studyReaderKey(source){ return /^[a-f0-9]{64}$/.test(source.sha256 || '') ? source.sha256 : ''; }
+function studyReaderSections(content){
+  const sections=[{title:'Overview',level:0,lines:[]}]; let fence=null;
+  String(content || '').split(/\r?\n/).forEach(line=>{
+    const marker=line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    const closes=marker && fence && marker[1][0]===fence[0] && marker[1].length>=fence.length && !marker[2].trim();
+    const head=!fence && !marker && line.match(/^ {0,3}(#{1,6})[ \t]+(.+?)\s*$/);
+    if(head) sections.push({title:head[2].replace(/\s+#+$/, ''),level:head[1].length,lines:[]});
+    else if(closes || (!fence && marker)){
+      sections[sections.length-1].lines.push({fence:true}); fence=closes ? null : marker[1];
+    } else sections[sections.length-1].lines.push({text:line,code:!!fence});
+  });
+  return sections.length>1 && !sections[0].lines.some(line=>line.text?.trim() || line.fence) ? sections.slice(1) : sections;
+}
+function studyReaderBody(lines){
+  let chunks=[], buffer=[], code=false;
+  const flush=()=>{ if(buffer.length) chunks.push(code ? '<pre><code>'+esc(buffer.join('\n'))+'</code></pre>' : mdSafe(buffer.join('\n'))); buffer=[]; };
+  lines.forEach(line=>{ if(line.fence){ flush(); code=!code; } else buffer.push(line.text); });
+  flush(); return chunks.join('');
+}
+const studyReaderPref='lifeos-study-reader-position';
+function studyReaderBookmarks(){
+  try { return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(studyReaderPref) || '{}') || {})
+    .filter(([key,value])=>/^[a-f0-9]{64}$/.test(key) && Number.isInteger(value) && value>=0).slice(-24)); }
+  catch(e){ return {}; }
+}
+function studyReaderPosition(key,count){
+  const n=studyReaderBookmarks()[key]; return Number.isInteger(n) && n<count ? n : 0;
+}
+function studyReaderRemember(key,n){
+  if(!/^[a-f0-9]{64}$/.test(key) || !Number.isInteger(n) || n<0) return;
+  const saved=studyReaderBookmarks(); delete saved[key]; saved[key]=n;
+  try { localStorage.setItem(studyReaderPref,JSON.stringify(Object.fromEntries(Object.entries(saved).slice(-24)))); } catch(e){}
+}
+function studyReaderToggle(open){
+  state.studyReading=open; state.studyReadingSection=null; render();
+  document.getElementById(open ? 'quiet-reader-heading' : 'open-quiet-reader')?.focus();
+}
+function studyReaderJump(index){
+  const reader=document.querySelector('[data-study-reader]');
+  if(!reader || !Number.isInteger(index) || index<0 || index>=Number(reader.dataset.sectionCount)) return;
+  state.studyReadingSection={key:reader.dataset.studyReader,index};
+  studyReaderRemember(reader.dataset.studyReader,index); render();
+  document.getElementById('quiet-reader-heading')?.focus();
+}
+function studyReader(source){
+  const key=studyReaderKey(source), sections=studyReaderSections(source.content || source.excerpt);
+  const chosen=state.studyReadingSection, hasCurrent=chosen && chosen.key===key && chosen.index<sections.length;
+  const index=hasCurrent ? chosen.index : studyReaderPosition(key,sections.length), part=sections[index];
+  const toc=sections.map((row,i)=>`<li><button class="btn reader-toc-item" aria-current="${index===i?'location':'false'}" data-depth="${row.level}" onclick="studyReaderJump(${i})">${i+1}. ${esc(row.title)}</button></li>`).join('');
+  return `<section class="quiet-reader" data-study-reader="${key}" data-section-count="${sections.length}" aria-label="Quiet reader">
+    <header class="reader-bar"><div><span class="eyebrow">Quiet reader · section ${index+1} of ${sections.length}</span><h1>${esc(source.title)}</h1></div><button class="btn" onclick="studyReaderToggle(false)">Back to study desk</button></header>
+    ${sections.length>1 ? `<details class="quiet-details reader-toc"><summary>Contents</summary><nav aria-label="Source contents"><ol>${toc}</ol></nav></details>` : ''}
+    <article class="reader-page" aria-labelledby="quiet-reader-heading"><h2 id="quiet-reader-heading" tabindex="-1">${esc(part.title)}</h2>
+    <div class="note-body md">${studyReaderBody(part.lines) || '<p>No text in this section.</p>'}</div>
+    ${sections.length>1 ? `<div class="reader-bar reader-pages"><button class="btn" onclick="studyReaderJump(${index-1})" ${index===0?'disabled':''}>Previous section</button><button class="btn" onclick="studyReaderJump(${index+1})" ${index===sections.length-1?'disabled':''}>Next section</button></div>` : ''}</article></section>`;
+}
 """
 LEARN_CSS = """
 .field-desk{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-items:start;margin-block:0 16px}
@@ -83,4 +140,15 @@ LEARN_CSS = """
   .subnav:is([aria-label="learn sections"],[aria-label="direction sections"]){overflow:visible;flex-wrap:wrap;padding:0 0 4px;gap:3px;margin-bottom:14px}
   .subnav:is([aria-label="learn sections"],[aria-label="direction sections"]) .chip{padding-inline:8px}
 }
+
+.quiet-reader{max-width:76ch;margin:0 auto 24px;min-width:0;overflow-wrap:anywhere}
+.reader-bar{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.reader-bar h1{margin:.25rem 0 1rem}.quiet-reader .btn,.reader-toc summary{min-height:44px}
+.reader-toc summary{display:flex;align-items:center}.reader-toc summary::before{content:'▸';margin-inline-end:8px}.reader-toc[open] summary::before{content:'▾'}
+.reader-toc ol{list-style:none;padding-inline-start:0;margin-block:0 12px}.reader-toc-item{width:100%;text-align:start;margin:1px 0}
+.reader-toc-item:is([data-depth="2"],[data-depth="3"],[data-depth="4"],[data-depth="5"],[data-depth="6"]){padding-inline-start:20px}
+.reader-toc-item[aria-current=location]{border-color:var(--blue);font-weight:700}
+.reader-page{border:1px solid var(--line);border-radius:14px;padding:clamp(16px,4vw,36px);background:var(--surface)}
+.reader-page h2{scroll-margin-block-start:18px}.reader-page .note-body{max-width:62ch;font-size:1.04rem;line-height:1.8}
+.reader-page pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.reader-pages{margin-block-start:24px}
 """

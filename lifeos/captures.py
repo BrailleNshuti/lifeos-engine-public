@@ -54,13 +54,24 @@ def _entries(lines, pattern):
 
 def load(home):
     lines = _lines(home, "captures.md")
-    inbox = [row for _, opened, row in _entries(lines, _IDEAS) if opened]
+    entries = list(_entries(lines, _IDEAS))
+    inbox = [row for _, opened, row in entries if opened]
+    recent = []
+    for row in [row for _, opened, row in entries if not opened][::-1][:LIMIT]:
+        try:
+            path = tasks.capture_task_path(home, row)
+            if path.is_file():
+                recent.append({**row, "status": "converted", "task": path.stem})
+                continue
+        except ValueError:
+            pass  # An invalid date in a hand-edited Markdown line must not break the Cockpit.
+        recent.append({**row, "status": "done"})
     wins = []
     for l in _lines(home, "wins.md"):
         m = re.match(r"- (\d{4}-\d{2}-\d{2}) (.+)$", l)
         if m:
             wins.append({"date": m.group(1), "text": m.group(2)})
-    return {"inbox": inbox[::-1][:LIMIT], "wins": wins[::-1][:LIMIT],
+    return {"inbox": inbox[::-1][:LIMIT], "inbox_total": len(inbox), "recent": recent, "wins": wins[::-1][:LIMIT],
             "reminders": reminder_rows(home)[:20]}
 
 

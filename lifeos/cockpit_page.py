@@ -308,7 +308,7 @@ async function submitCheckin(){
 function nextCard(){
   const b = DATA.best_hour, r = (DATA.exam_radar || [])[0]; if(!r || typeof startNext !== 'function') return '';
   if(b) return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(b.topic).replace(/[^\\w .-]/g,''))}','${esc(String(b.part_code || '').replace(/[^A-Z]/g,'').slice(0,1))}')">Best next hour: ${esc(b.topic)} · part ${esc(b.part)}</button><span class="mono">about ${b.gain} points to win${b.concepts.length ? ' · missing: ' + esc(b.concepts.join(', ')) : ''}</span></div>`;
-  return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(r.topic).replace(/[^\\w .-]/g,''))}')">Next: ${esc(r.topic)} · quick quiz</button><span class="mono">${r.days_left} days to ${esc(r.kind || 'exam')}</span></div>`;
+  return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(r.topic).replace(/[^\\w .-]/g,''))}')">Next: ${esc(r.topic)} · quick quiz</button><span class="mono">${!r.approx && ['confirmed','booked','scheduled-on-demand'].includes(r.status) ? r.days_left+' days to '+esc(r.kind||'assessment') : 'Practice suggestion · date not confirmed'}</span></div>`;
 }
 function botCard(){
   const b = DATA.bot || {}; if(!b.state || b.state === 'ok' || b.state === 'paused') return '';
@@ -335,10 +335,8 @@ function renderToday(){
   const hour = new Date().getHours();
   const commitment = urgentCommitment();
   const sprint = DATA.sprint;
-  const assessmentFirst = sprint && (!commitment || sprint.days_left <= commitment.days);
-  const next = (!shape.gentle && assessmentFirst ? sprintCard() : '') ||
-    commitmentCard(commitment, shape.gentle) || (shape.gentle ? '' : nextCard());
-  const priority = (assessmentFirst && sprint.days_left <= 1) || (commitment && commitment.days <= 1);
+  const pick = todayPriority(shape.gentle,commitment,sprint), {card:next,priority} = pick;
+  const explain = explainToday(pick,shape.gentle,commitment,sprint,!!projectActive(active),!!DATA.study_engine.due_count);
   const botAlert = (DATA.bot || {}).state === 'stale';
   const recommendations = [];
   if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
@@ -361,7 +359,7 @@ function renderToday(){
       <div class="today-cols">
         <div class="col-main">
       <div class="t-o0">${!priority && !shape.gentle ? projectLaunchCard(active) : ''}${fieldDesk(next || rescueCard(hour),priority)}${priority || shape.gentle ? projectLaunchCard(active,shape.gentle) : ''}</div>
-      <div class="t-o1">${whyStrip()}</div>
+      <div class="t-o1">${explain}${whyStrip()}</div>
       <div class="t-o4">${captureCard()}</div>
       <div class="t-o6">
       <section class="card now-card"><h2 class="sub">Now</h2>
@@ -452,6 +450,7 @@ function renderStudy(){
   const candidate = sources[state.selectedSource];
   const solo = state.soloSource ? sources.find(source=>source.path===state.soloSource) : null;
   const selected = solo || ((candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path)) ? candidate : sources.find(source=>source.path===curriculum?.steps?.[0]?.source_path) || sources[0]);
+  if(state.studyReading && selected) return studyReader(selected);
   const bank = selected ? (s.banks||[]).find(b=>b.source && b.source.path===selected.path) : null;
   const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${(step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
   return `
@@ -470,7 +469,7 @@ function renderStudy(){
         <button class="btn" onclick="refreshCurriculum(${esc(JSON.stringify(curriculum?.id||''))})">Generate missing questions</button>
       </aside>
       <section class="work-surface desk-paper">
-        ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><div class="note-body md">${mdSafe(selected.content || selected.excerpt)}</div>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture box to start.</p>'}
+        ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><button class="btn" id="open-quiet-reader" onclick="studyReaderToggle(true)">Open quiet reader</button><div class="note-body md">${mdSafe(selected.content || selected.excerpt)}</div>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture box to start.</p>'}
       </section>
       <aside class="evidence-margin" aria-label="Evidence notes">
         <span class="eyebrow">Lesson evidence</span>

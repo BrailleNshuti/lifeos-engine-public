@@ -32,7 +32,8 @@ from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
 from .mockui import MOCK_JS, NAV_BUTTON as MOCK_NAV
 from .liveui import LIVE_JS
-from .navui import NAV_CSS, NAV_HTML, NAV_JS; from .projectfocusui import PROJECT_FOCUS_JS  # noqa: E702
+from .navui import NAV_CSS, NAV_HTML, NAV_JS; from .projectfocusui import PROJECT_FOCUS_JS
+from .priorityui import PRIORITY_JS  # noqa: E702
 from .livever import versions
 from .polishui import POLISH_CSS; from .tokens import BASE_CSS, TOKENS_CSS  # noqa: E702
 from .radarui import NAV_BUTTON as RADAR_NAV, RADAR_JS
@@ -371,7 +372,6 @@ def exam_radar(home, limit=10):
     keep = ("topic", "kind", "date", "approx", "status", "days_left", "score", "answers", "right")
     return [{k: r[k] for k in keep} for r in rows[:limit]]
 
-
 def build_cockpit_data(home, week=None, month=None):
     """Collect structured, privacy-guarded learning data for the LifeOS Cockpit."""
     home = Path(home)
@@ -447,7 +447,7 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
             .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
             .replace("__LIFEOS_RADAR_NAV__", RADAR_NAV)
             .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV + MOCK_NAV)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + PROJECT_FOCUS_JS + WEEKLY_JS + LEARN_JS)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + PROJECT_FOCUS_JS + PRIORITY_JS + WEEKLY_JS + LEARN_JS)
             .replace("__LIFEOS_LIVE_JS__", LIVE_JS)
             .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LAYOUT_CSS + LEARN_CSS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
