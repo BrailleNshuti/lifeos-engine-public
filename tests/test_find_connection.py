@@ -52,7 +52,7 @@ def test_connection_states_never_describe_paused_or_offline_as_live():
     """) == [
         ["Read-only", "", False], ["Connecting", "", True], ["Live", "", True],
         ["Updates paused", "", True], ["Retry connection", "retry", True],
-        ["Refresh data", "data", True], ["Reload Cockpit", "code", True],
+        ["Update queued", "data", True], ["Reload Cockpit", "code", True],
         ["Restart needed", "", True],
     ]
 
@@ -73,7 +73,7 @@ def test_connection_policy_never_refreshes_through_active_work():
     """) == [False, True, True, True, True, False, True]
 
 
-def test_connection_chip_retries_and_refreshes_without_interrupting_work():
+def test_connection_updates_automatically_after_active_work_and_recovers():
     script = """
     const window={}, state={}, elements=[], listeners={};
     const location={protocol:'https:',reload(){reloads++;}};
@@ -86,7 +86,7 @@ def test_connection_chip_retries_and_refreshes_without_interrupting_work():
       querySelectorAll(){return [];}
     };
     const fetch=async()=>{if(down) throw new Error('offline'); const stamp={...version}; return {ok:true,json:async()=>stamp};};
-    const refreshState=async()=>{refreshes++;window.liveAck();return true;};
+    const refreshState=async()=>{refreshes++;return true;};
     """
     assert js(script + liveui.LIVE_JS + """
       (async()=>{
@@ -98,7 +98,7 @@ def test_connection_chip_retries_and_refreshes_without_interrupting_work():
         labels.push(refreshes);
         state.timerRunning=false;
         await poll(); labels.push(chip.textContent);
-        await chip.onclick(); labels.push(chip.textContent,refreshes,reloads);
+        labels.push(refreshes,reloads);
         await new Promise(resolve=>setImmediate(resolve));
         down=true; await poll(); await poll(); labels.push(chip.textContent);
         down=false; await chip.onclick(); labels.push(chip.textContent);
@@ -107,7 +107,7 @@ def test_connection_chip_retries_and_refreshes_without_interrupting_work():
         await chip.onclick(); labels.push(reloads);
         console.log(JSON.stringify(labels));
       })();
-    """) == ["Live", "Updates paused", 0, "Refresh data", "Live", 1, 0,
+    """) == ["Live", "Updates paused", 0, "Live", 1, 0,
             "Retry connection", "Live", "Restart needed", 0, "Reload Cockpit", 0, 1]
 
 

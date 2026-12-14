@@ -130,6 +130,8 @@ Install the privacy guard as a pre-commit hook in the data repo: `scripts/instal
 
 In the live Cockpit, use Weekly Review to set up to three commitments with a visible outcome and a first small step. Today uses your available time to choose a commitment or suggest its first step. Record proof or carry unfinished work forward from Weekly Review. The commitment ledger stays in `logs/weekly-commitments.json` in your data home.
 
+The open Cockpit checks for changes every ten seconds and updates automatically after you finish editing, saving, or working in an active study session. It also checks when you return to the tab. A saved HTML export is read-only. Overdue items stay visible in Upcoming and no longer take the Today recommendation away from a current deadline. Append ` · deadline` to an exact date in the `now.md` deadlines section when it represents a firm deadline. Other dates remain visible as planning entries.
+
 **Work from the Cockpit:** In Plan, open a task and choose **Set up exact work, finish lines and evidence**. Add the precise document link, a resume point, and outcomes that build on one another. Pin the task to Today. Its work card and reconstruction practice stay in this browser; they do not sync across devices. The deadline rail separates hard dates from planning windows, and **Why this is first** explains the current recommendation.
 
 **Study:** Checking a verified recall answer shows the cited passage and retry date. Use the reading view for one section at a time; it remembers the section in this browser. After a marked mock, supported SQL misses offer a synthetic repair and a different problem to rebuild without the original answer.

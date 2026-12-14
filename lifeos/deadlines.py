@@ -72,7 +72,10 @@ def read(home, today=None):
                 continue
             when, approx, what = dt.date(int(m.group(2)), MONTHS[m.group(1).lower()], 1), True, m.group(3)
         if when:
-            out.append({"date": when.isoformat(), "text": what.split(" · ")[0].strip(), "approx": approx, "days": (when - today).days})
+            title, *tags = what.split(" · ")
+            out.append({"date": when.isoformat(), "text": title.strip(), "approx": approx, "days": (when - today).days})
+            if not approx and any(tag.strip().lower() == "deadline" for tag in tags):
+                out[-1]["hard"] = True
             if end:
                 out[-1]["end"] = end.isoformat()
     return sorted(out, key=lambda d: d["date"])

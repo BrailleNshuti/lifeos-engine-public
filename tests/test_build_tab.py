@@ -6,6 +6,15 @@ import subprocess
 import pytest
 
 from lifeos import buildui, cockpit, liveui, livever
+from lifeos import clock
+
+
+def test_live_stamp_advances_at_hour_rollover_even_without_file_changes(tmp_path, monkeypatch):
+    import datetime as dt
+
+    times = iter((dt.datetime(2030, 1, 1, 9, 59), dt.datetime(2030, 1, 1, 10, 0)))
+    monkeypatch.setattr(clock, "now", lambda: next(times))
+    assert livever.versions(tmp_path)["data"] != livever.versions(tmp_path)["data"]
 
 CHAMBER = {"region": "Germany", "projects": [
     {"id": "F01", "title": "Toolkit <b>", "track": "Core", "stage": "Foundation", "scope": "1 week", "why": "w", "outcome": "o",

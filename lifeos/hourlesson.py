@@ -95,7 +95,7 @@ def round_question(home, events):
 
 def summary(home, today):
     rows = []
-    for raw in eventlog.lines(home):
+    for raw in eventlog.display_lines(home):
         try:
             e = json.loads(raw)
         except ValueError:
@@ -103,6 +103,11 @@ def summary(home, today):
         if e.get("t") == "lesson":
             rows.append(e)
     todays = [e for e in rows if str(e.get("at", "")).startswith(today.isoformat())]
-    acc = accuracy(home)
+    counts = focus.display_answer_counts(home)
+    tracks = []
+    for track in daily.TRACKS:
+        answers, right = counts.get(track, (0, 0))
+        tracks.append({"track": track, "accuracy": round(100 * right / answers) if answers else 0,
+                       "right": right, "answers": answers})
     return {"today": len(todays), "last": rows[-1] if rows else None,
-            "tracks": [{"track": t, "accuracy": round(acc[t][0] * 100), "answers": acc[t][1]} for t in daily.TRACKS]}
+            "tracks": tracks}

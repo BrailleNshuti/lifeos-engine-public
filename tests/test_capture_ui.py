@@ -211,9 +211,10 @@ def test_application_deadlines_keep_the_next_step_and_exclude_closed_items():
 
 
 @NODE
-def test_weekly_plan_deadlines_are_visible_and_only_exact_dates_can_lead_today(tmp_path):
+def test_weekly_plan_dates_only_lead_today_when_explicitly_marked_as_deadlines(tmp_path):
     (tmp_path / "now.md").write_text(
-        "## Deadlines\n- Dec 2026: Unspecific window\n- 18 Dec 2026: Submit records\n",
+        "## Deadlines\n- Dec 2026: Unspecific window\n- 13 Dec 2026: Check the notes\n"
+        "- 18 Dec 2026: Submit records · deadline\n",
         encoding="utf-8",
     )
     state = cockpit.build_cockpit_data(tmp_path)
@@ -224,8 +225,22 @@ def test_weekly_plan_deadlines_are_visible_and_only_exact_dates_can_lead_today(t
     """)
     urgent, entries = json.loads(out)
     assert urgent["text"] == "Submit records"
-    assert [entry["text"] for entry in entries] == ["Unspecific window", "Submit records"]
-    assert entries[0]["hard"] is False
+    assert [entry["text"] for entry in entries] == ["Unspecific window", "Check the notes", "Submit records"]
+    assert [entry["hard"] for entry in entries] == [False, False, True]
+
+
+@NODE
+def test_overdue_reminders_stay_visible_without_displacing_a_real_deadline():
+    d = data(tasks=[
+        {"id": "stale", "goal": "Old task", "due": "2026-10-01", "status": "inbox"},
+        {"id": "today", "goal": "Due today", "due": "2026-12-14", "status": "doing"},
+    ], capture={"reminders": [{"id": "reminder", "text": "Overdue reminder", "date": "2026-12-13"}]})
+    result = json.loads(run(d, """
+      const today='2026-12-14', items=upcomingItems(today);
+      console.log(JSON.stringify([urgentCommitment(today).task, deadlineRail(items)]));
+    """))
+    assert result[0] == "today"
+    assert "Overdue" in result[1] and "Overdue reminder" in result[1]
 
 
 @NODE
@@ -244,13 +259,13 @@ def test_exam_result_does_not_count_an_ungraded_answer_as_weak():
 
 def learn_data():
     return data(hourly_learning={"today": 3, "last": {"title": "Process vs thread", "track": "class", "at": "2026-12-14T10:07"},
-                          "tracks": [{"track": "class", "accuracy": 82, "answers": 20}, {"track": "career", "accuracy": 41, "answers": 12}, {"track": "german", "accuracy": 50, "answers": 0}]})
+                          "tracks": [{"track": "class", "accuracy": 80, "answers": 20, "right": 16}, {"track": "career", "accuracy": 42, "answers": 12, "right": 5}, {"track": "german", "accuracy": 0, "answers": 0, "right": 0}]})
 
 
 @NODE
 def test_learning_card_shows_today_count_last_lesson_and_flags_the_weakest_track():
     out = run(learn_data(), "console.log(learningCard())")
-    assert "3 lessons today" in out and "Process vs thread" in out and "career" in out and "41%" in out and "weakest" in out
+    assert "3 lessons today" in out and "Process vs thread" in out and "career" in out and "5 of 12 correct" in out and "weakest" in out
 
 
 @NODE
@@ -259,6 +274,14 @@ def test_learning_card_is_quiet_without_lessons_and_escapes_text():
     d["hourly_learning"]["last"]["title"] = "<b>x</b>"
     assert "&lt;b&gt;" in run(d, "console.log(learningCard())")
     assert run(data(), "console.log(learningCard()==='')").strip() == "true"
+
+
+@NODE
+def test_learning_card_reports_actual_correct_answers():
+    d = learn_data()
+    d["hourly_learning"]["tracks"] = [{"track": "career", "accuracy": 33, "answers": 1, "right": 0}]
+    out = run(d, "console.log(learningCard())")
+    assert "0 of 1 correct" in out and "33%" not in out
 
 
 @NODE

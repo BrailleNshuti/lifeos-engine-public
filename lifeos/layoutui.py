@@ -153,6 +153,7 @@ LAYOUT_CSS += """
 #view #upcoming{grid-template-columns:minmax(0,1fr)}#view #upcoming>*,#view #upcoming .cap-list,#view #upcoming .cap-list li>span:first-child{min-width:0}
 @media (max-width:759px){#view #upcoming .cap-list li{display:flex}}
 #view #upcoming .cap-list{grid-template-columns:minmax(0,1fr)}#view #upcoming .cap-list li{min-width:0}#view #upcoming .up-text{flex:1 1 0}
+@media (max-width:759px){#view #upcoming .up-text{white-space:normal;overflow-wrap:anywhere}#view #upcoming .up-text small{display:block;margin-left:0}}
 @media(forced-colors:active){
   :focus-visible{outline:2px solid Highlight!important;outline-offset:3px}
   #view .chip[aria-pressed="true"],.nav[aria-current="page"]{outline:1px solid Highlight;outline-offset:-2px}

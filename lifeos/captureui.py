@@ -23,7 +23,7 @@ function learningCard(){
   if(!L || (!L.today && !L.last)) return '';
   const rated = (L.tracks || []).filter(t => t.answers >= 5).sort((a, b) => a.accuracy - b.accuracy);
   const weakest = rated.length && rated[0].accuracy < 60 ? rated[0].track : '';
-  const chips = (L.tracks || []).map(t => `<span class="lesson-stat${t.track === weakest ? ' weak' : ''}"><b>${esc(t.track)}</b>${t.answers ? esc(t.accuracy) + '% · ' + esc(t.answers) + (t.answers === 1 ? ' answer' : ' answers') : 'No answers yet'}${t.track === weakest ? ' · weakest' : ''}</span>`).join('');
+  const chips = (L.tracks || []).map(t => `<span class="lesson-stat${t.track === weakest ? ' weak' : ''}"><b>${esc(t.track)}</b>${t.answers ? esc(t.right) + ' of ' + esc(t.answers) + ' correct' : 'No answers yet'}${t.track === weakest ? ' · weakest' : ''}</span>`).join('');
   const last = L.last ? ` · last: ${esc(L.last.title)}` : '';
   return `<section class="card cap-card" aria-label="Learning"><h2 class="sub">Learning</h2><p class="mono">${L.today} lesson${L.today === 1 ? '' : 's'} today${last}</p><div class="chips">${chips}</div></section>`;
 }
@@ -44,9 +44,10 @@ function upcomingItems(today = isoLocal(new Date())){
     if(a.item && Number.isFinite(remaining)) out.push({text: a.item, days: remaining, detail: a.next, kind: 'Application deadline', hard: true});
   });
   (DATA.app_plan || []).filter(s => validDate(s.start_by)).forEach(s => out.push({text: s.item, detail: s.what, days: days(s.start_by), kind: 'Personal target', when: s.start_by, hard: false}));
-  (DATA.plan_deadlines || []).filter(d => validDate(d.date) && (d.approx || days(d.date) >= 0 || validDate(d.end) && days(d.end)>=0)).forEach(d => {
-    const when = d.end ? d.date + ' to ' + d.end : d.approx ? new Date(d.date).toLocaleDateString(undefined, {month: 'short', year: 'numeric', timeZone: 'UTC'}) : '';
-    out.push({text: d.text, days: days(d.date), kind: d.end || d.approx ? 'Planning window' : 'Weekly plan', hard: !d.approx && !d.end, when, windowActive: validDate(d.end) && days(d.end)>=0});
+  (DATA.plan_deadlines || []).filter(d => validDate(d.date) && (d.hard || d.approx || days(d.date)>=0)).forEach(d => {
+    const hard = d.hard === true && !d.approx && !d.end;
+    const when = d.end ? d.date + ' to ' + d.end : d.approx ? new Date(d.date).toLocaleDateString(undefined, {month: 'short', year: 'numeric', timeZone: 'UTC'}) : hard ? '' : d.date;
+    out.push({text: d.text, days: days(d.date), kind: d.end || d.approx ? 'Planning window' : hard ? 'Weekly deadline' : 'Planning date', hard, when, windowActive: validDate(d.end) && days(d.end)>=0});
   });
   ((DATA.capture || {}).reminders || []).forEach(r => out.push({text: r.text, days: days(r.date), date: r.date, remind: r.id}));
   (DATA.goals || []).filter(g => g.status === 'active').forEach(g => (g.milestones || []).forEach(m => { if(!m.done && m.date) out.push({text: m.text, days: days(m.date), date: m.date, when:m.date, kind:'Goal target', goal: g.title}); }));
@@ -59,7 +60,7 @@ function upcomingItems(today = isoLocal(new Date())){
   return out.sort((a, b) => a.days - b.days || Number(!!b.hard) - Number(!!a.hard));
 }
 function urgentCommitment(today){
-  return upcomingItems(today).find(item => item.hard && item.days <= 7);
+  return upcomingItems(today).find(item => item.hard && item.days >= 0 && item.days <= 7);
 }
 function commitmentCard(item, gentle){
   if(!item) return '';
@@ -79,7 +80,7 @@ function upcomingRow(item){
 }
 function upcomingCard(){
   const items = upcomingItems();
-  const outside=items.filter(x=>!deadlineHorizon([x],30).length);
+  const outside=items.filter(x=>!actionablyOverdue(x) && !deadlineHorizon([x],30).length);
   const more=outside.length?`<details class="quiet-details"><summary>Other dated items · ${outside.length}</summary><ul class="cap-list">${outside.map(upcomingRow).join('')}</ul></details>`:'';
   return `<section id="upcoming" tabindex="-1" class="card cap-card" aria-label="Upcoming"><h2 class="sub">Upcoming</h2>${deadlineRail(items)}${more}<details class="quiet-details"><summary>Add a reminder</summary><form class="add-line" onsubmit="return remindSubmit(event)"><input id="reminder-text" class="input" name="t" maxlength="300" required placeholder="What to remember" aria-label="Reminder"><input id="reminder-date" class="input date" name="d" type="date" required aria-label="Reminder date"><button class="btn" type="submit">Add</button></form></details></section>`;
 }

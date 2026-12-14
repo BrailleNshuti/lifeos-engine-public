@@ -30,12 +30,17 @@ function explainToday(result, gentle, commitment, sprint, pinned, hasRecall){
 }
 function deadlineHorizon(items, range){
   return items.filter(x=>Number.isFinite(x.days) &&
-    (x.days>=0 && x.days<=range || x.days<0 && (x.windowActive || x.hard && !x.when)));
+    (x.days>=0 && x.days<=range || x.days<0 && x.windowActive));
+}
+function actionablyOverdue(item){
+  return item.days < 0 && (item.hard || item.remind);
 }
 function deadlineRail(items){
   const week=deadlineHorizon(items,7), month=deadlineHorizon(items,30);
   const later=month.filter(x=>!week.includes(x));
   const rows=list=>`<ul class="cap-list">${list.map(upcomingRow).join('')}</ul>`;
-  return `<div aria-label="Deadline windows"><p class="eyebrow">Next 7 days</p>${week.length?rows(week):'<p class="empty">No dated items this week.</p>'}<details class="quiet-details"><summary>Extend to 30 days · ${later.length} more</summary>${later.length?rows(later):'<p class="empty">Nothing else dated in the next 30 days.</p>'}</details></div>`;
+  const late=items.filter(actionablyOverdue).reverse();
+  const overdue=late.length ? `<div><p class="eyebrow">Overdue</p>${rows(late.slice(0,3))}${late.length>3 ? `<details class="quiet-details"><summary>More overdue items · ${late.length-3}</summary>${rows(late.slice(3))}</details>` : ''}</div>` : '';
+  return `<div aria-label="Deadline windows">${overdue}<p class="eyebrow">Next 7 days</p>${week.length?rows(week):'<p class="empty">No dated items this week.</p>'}<details class="quiet-details"><summary>Extend to 30 days · ${later.length} more</summary>${later.length?rows(later):'<p class="empty">Nothing else dated in the next 30 days.</p>'}</details></div>`;
 }
 """

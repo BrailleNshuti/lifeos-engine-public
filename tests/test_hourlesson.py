@@ -86,3 +86,14 @@ def test_summary_counts_lessons_today_and_names_the_last(tmp_path):
     telegram.tick(tmp_path, Api(), 1, at(8))
     s = hourlesson.summary(tmp_path, dt.date(2026, 12, 14))
     assert s["today"] == 1 and s["last"]["title"] == "Class lesson 1"
+
+
+def test_summary_uses_raw_answers_for_display(tmp_path):
+    log = tmp_path / "logs"
+    log.mkdir()
+    (log / "hourly.jsonl").write_text(
+        '{"t":"answered","topic":"career","at":"2026-12-14T09:00","ok":false}\n', encoding="utf-8"
+    )
+    row = next(r for r in hourlesson.summary(tmp_path, dt.date(2026, 12, 14))["tracks"] if r["track"] == "career")
+    assert (row["right"], row["answers"], row["accuracy"]) == (0, 1, 0)
+    assert hourlesson.accuracy(tmp_path)["career"] == (1 / 3, 1)
