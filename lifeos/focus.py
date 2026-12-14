@@ -65,9 +65,9 @@ def read_exams(home, today):
     return sorted(best.values(), key=lambda r: (r["date"], r["topic"]))
 
 
-def _answers(home):
+def _answers(home, *, display=False):
     by_topic = {}
-    for raw in eventlog.lines(home):
+    for raw in (eventlog.display_lines if display else eventlog.lines)(home):
         try:
             e = json.loads(raw)
         except ValueError:
@@ -157,3 +157,8 @@ def text(home, today, extra_topics=()):
 def accuracy_by_topic(home):
     """{topic: (accuracy 0..1, answers)} over the last answers of each topic."""
     return {t: (lambda r: (r[0], r[1]))(_accuracy(rows)) for t, rows in _answers(home).items()}
+
+
+def display_answer_counts(home):
+    """Return actual answers and correct counts for the recent practice window."""
+    return {topic: _accuracy(rows)[1:] for topic, rows in _answers(home, display=True).items()}

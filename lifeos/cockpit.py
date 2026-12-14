@@ -276,7 +276,10 @@ def build_cockpit_data(home, week=None, month=None):
 
 def render_cockpit_html(home, week=None, month=None, write_nonce=""):
     """Render the self-contained LifeOS cockpit HTML after scanning embedded data with the privacy guard."""
+    stamp = versions(home) if write_nonce else None
     data = build_cockpit_data(home, week=week, month=month)
+    if stamp:
+        data["live_version"] = stamp
     payload_json = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     findings = scan_text(payload_json, private_patterns(), allow_mark=False)
     blocks = [f for f in findings if f[1] == "BLOCK"]
@@ -434,7 +437,8 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 self._send_json(200, versions(home))
                 return
             if parsed.path == "/api/state":
-                self._send_guarded(build_cockpit_data(home))
+                stamp = versions(home)
+                self._send_guarded({**build_cockpit_data(home), "live_version": stamp})
                 return
             if parsed.path == "/manifest.webmanifest" or re.fullmatch(r"/icon-(180|192|512)\.png", parsed.path):
                 body, kind = (manifest_json().encode(), "application/manifest+json") if parsed.path.endswith("webmanifest") else (icon_png(int(parsed.path[6:-4])), "image/png")

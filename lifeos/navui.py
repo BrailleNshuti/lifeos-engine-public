@@ -293,18 +293,31 @@ function afterRender(el){
   });
 }
 document.addEventListener('input', e => draftSave(e.target));
-async function refreshState(){
+function openPanelStates(){
+  const counts=new Map();
+  return [...document.querySelectorAll('#view details')].map(el=>{
+    const label=el.id || el.querySelector('summary')?.textContent.trim() || '';
+    const n=counts.get(label)||0; counts.set(label,n+1);
+    return [JSON.stringify([label,n]),el];
+  });
+}
+let refreshRequest=0;
+async function refreshState({canApply=()=>true,quiet=false,preservePanels=false}={}){
   if(typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return false;
+  const request=++refreshRequest;
   try{
     const r = await fetch('/api/state', {cache:'no-store'});
     if(!r.ok) throw new Error('state ' + r.status);
     const next = await r.json();
+    if(request!==refreshRequest || !canApply()) return false;
+    const panels=preservePanels ? new Map(openPanelStates().map(([key,el])=>[key,el.open])) : null;
     Object.keys(DATA).forEach(k => { delete DATA[k]; });
     Object.assign(DATA, next);
     render();
-    if(window.liveAck) window.liveAck();
+    if(panels) openPanelStates().forEach(([key,el])=>{if(panels.has(key)) el.open=panels.get(key);});
+    if(typeof window!=='undefined' && window.liveAck) window.liveAck(next.live_version);
     return true;
-  }catch(e){ toast('Could not refresh. Your screen is unchanged.'); return false; }
+  }catch(e){ if(!quiet) toast('Could not refresh. Your screen is unchanged.'); return false; }
 }
 function practiceView(s, want){
   const due = (s.due || []).length; let verify = 0;

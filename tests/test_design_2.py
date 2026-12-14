@@ -76,6 +76,33 @@ def test_refresh_state_swaps_data_in_place_and_rerenders():
     assert got["d"] == {"a": 5, "fresh": True} and got["r"] == 1
 
 
+def test_background_refresh_defers_if_editing_starts_before_the_response():
+    pre = ("const location={protocol:'http:'};let blocking=false,finish;"
+           "globalThis.fetch=()=>new Promise(resolve=>{finish=resolve});")
+    out = nav("""
+      (async()=>{
+        const request=refreshState({canApply:()=>!blocking,quiet:true});
+        blocking=true; finish({ok:true,json:async()=>({a:5})});
+        console.log(JSON.stringify({ok:await request,value:DATA.a,renders:rendered}));
+      })();
+    """, pre)
+    assert json.loads(out) == {"ok": False, "value": 1, "renders": 0}
+
+
+def test_an_old_refresh_cannot_overwrite_a_newer_response():
+    pre = ("const location={protocol:'http:'};const pending=[];"
+           "globalThis.fetch=()=>new Promise(resolve=>pending.push(resolve));")
+    out = nav("""
+      (async()=>{
+        const first=refreshState(), second=refreshState();
+        pending[1]({ok:true,json:async()=>({a:8})}); await second;
+        pending[0]({ok:true,json:async()=>({a:5})}); await first;
+        console.log(JSON.stringify({value:DATA.a,renders:rendered}));
+      })();
+    """, pre)
+    assert json.loads(out) == {"value": 8, "renders": 1}
+
+
 def test_refresh_state_keeps_old_data_when_the_server_fails():
     pre = ("const location={protocol:'http:'};globalThis.fetch=async()=>{throw new Error('down')};")
     got = json.loads(nav("refreshState().then(()=>console.log(JSON.stringify({d:DATA,r:rendered})))", pre))
