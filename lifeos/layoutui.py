@@ -73,6 +73,86 @@ LAYOUT_CSS += """
   #view h1{font-size:clamp(1.5rem,5vw,1.8rem)}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
+/* Today: one focal point, quiet secondary rows (design pass 14 Dec) */
+/* 1. Hero: task first, time picker last, bigger title, one deliberate accent */
+#view .week-focus{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-3);padding:var(--sp-8);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 13%,var(--surface)),var(--surface) 70%);
+  border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:var(--r-lg)}
+#view .week-focus>.commitment-meta{order:1;margin:0;font:600 var(--fs-1)/1.4 var(--font-sans);color:var(--accent)}
+#view .week-focus>h2{order:2;font:700 clamp(1.75rem,2.6vw,2.375rem)/1.12 var(--font-sans);letter-spacing:-.015em;max-width:24ch}
+#view .week-focus>p:not(.commitment-meta){order:3;margin:0;color:var(--muted);font-size:var(--fs-3)}
+#view .week-focus>div:not(.week-budget){order:4;margin-top:var(--sp-2)}
+#view .week-focus>.week-label{order:5;margin-top:var(--sp-4);padding-top:var(--sp-4);border-top:1px solid var(--line);align-self:stretch;font-size:var(--fs-1);font-weight:500}
+#view .week-focus>.week-budget{order:6;margin-top:calc(-1 * var(--sp-1))}
+#view .week-focus .btn.primary{min-height:44px;padding:0 var(--sp-6);font-size:var(--fs-3)}
+
+/* 2. Time budget: a segmented control with a visible selected state */
+#view .week-budget{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line-strong);border-radius:999px;background:var(--bg)}
+#view .week-budget .btn{min-height:32px;padding:0 var(--sp-3);border:0;border-radius:999px;background:transparent;color:var(--muted);font-weight:500}
+#view .week-budget .btn:hover{background:var(--raised);color:var(--ink)}
+#view .week-budget .btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weight:600}
+@media (pointer:coarse),(max-width:759px){#view .week-budget .btn{min-height:44px}}
+
+/* 3. Disclosures: chevron instead of "+", one size, tucked under their owner */
+#view .quiet-details>summary{display:flex;align-items:center;gap:var(--sp-2);min-height:36px;font:500 var(--fs-2)/1.3 var(--font-sans);color:var(--muted)}
+#view .quiet-details>summary:hover{color:var(--ink)}
+#view .quiet-details>summary::before{content:"";flex:none;width:6px;height:6px;margin:0 4px 0 2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);font:inherit}
+#view .quiet-details[open]>summary::before{content:"";transform:rotate(45deg)}
+#view .col-main>.t-o1{margin-top:calc(-1 * var(--sp-3));padding-left:var(--sp-8)}
+#view .col-main>.t-o1 summary{font-size:var(--fs-1);min-height:28px}
+#view #upcoming{gap:var(--sp-2)}
+#view #upcoming .quiet-details>summary{font-size:var(--fs-1);min-height:32px}
+#view #upcoming>.quiet-details{border-top:1px solid var(--line);padding-top:var(--sp-1)}
+#view #upcoming>.quiet-details+.quiet-details{border-top:0;padding-top:0}
+
+/* 4. Upcoming rows: one line, date as a status pill */
+#view #upcoming .cap-list li{align-items:center;flex-wrap:nowrap;padding:var(--sp-2) 0}
+#view #upcoming .up-text{-webkit-line-clamp:1;font-weight:500}
+#view #upcoming .up-text small{font-weight:400;font-size:var(--fs-1)}
+#view #upcoming .cap-act b{flex:none;font:600 var(--fs-1)/1 var(--font-sans);padding:5px 9px;border-radius:999px;background:var(--raised);color:var(--muted);white-space:nowrap}
+#view #upcoming li[data-due="today"] .cap-act b{background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn)}
+#view #upcoming li[data-due="soon"] .cap-act b{background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink)}
+#view #upcoming li.late .cap-act b,#view #upcoming li[data-due="late"] .cap-act b{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+#view #upcoming>div>.eyebrow{margin:0}
+
+/* 5. Sidebar tools: quiet left-aligned list (desktop rail only) */
+@media (min-width:760px){
+.rail .rail-tools{display:flex;flex-direction:column;gap:0;margin-top:var(--sp-3);padding-top:var(--sp-3)}
+.rail .rail-tool{justify-content:flex-start;min-height:34px;padding:0 11px;border:0;border-radius:var(--r-s);font:500 var(--fs-2)/1 var(--font-sans);color:var(--muted);opacity:1}
+.rail .rail-tool:hover{color:var(--ink)}
+}
+#live-badge{border:0!important;background:transparent!important;color:var(--muted)!important;font:500 var(--fs-1)/1 var(--font-sans)!important;min-height:28px;display:inline-flex;align-items:center;gap:6px}
+#live-badge:not(.hot)::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok)}
+
+/* 6. Capture: one row, inbox as a quiet link */
+@media (min-width:760px){#view .cap-card[aria-label="Capture"]{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--sp-2) var(--sp-3);padding:var(--sp-3) var(--sp-4)}
+#view .cap-card[aria-label="Capture"]>:not(form,.capture-inline-trigger){grid-column:1/-1}
+}
+#view .cap-card[aria-label="Capture"] .capture-inline-trigger{border-color:transparent;background:none;color:var(--muted);font-weight:500;padding:0 var(--sp-2)}
+#view .cap-card[aria-label="Capture"] .capture-inline-trigger:hover{color:var(--ink);background:var(--raised)}
+#view .cap-card[aria-label="Capture"] .input{border-color:var(--line-strong);background:var(--bg)}
+
+/* 7. Header: smaller, the date carries it */
+#view .compass>.page-heading{margin-bottom:var(--sp-5)}
+#view .compass>.page-heading .btn{border-color:var(--line-strong);color:var(--muted);font-weight:500}
+
+/* 8. Schedule card: calmer timeline, one emphasis */
+#view .now-card .q{font:600 var(--fs-4)/1.35 var(--font-sans)}
+#view .now-card .slot{font-weight:400;font-size:var(--fs-2);padding:var(--sp-2) 0;background:none}
+#view .now-card .slot .t{font:500 var(--fs-1)/1.6 var(--font-sans);color:var(--muted);min-width:44px;font-variant-numeric:tabular-nums}
+#view .now-card .slot.next:first-of-type,#view .now-card .slot.next:not(.slot.next~.slot){font-weight:600}
+#view .now-card .slot.next~.slot.next{font-weight:400}
+#view .now-card .recommendation b{font-size:var(--fs-3)}
+#view .now-card .recommendation p{font-size:var(--fs-1);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+/* follow-ups after first render */
+#view .week-focus>.week-label{max-width:none}
+#view #upcoming .up-text{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#view #upcoming .up-text small{display:inline;margin-left:var(--sp-2)}
+#view #upcoming .quiet-details{margin:0}
+#view #upcoming .quiet-details p.empty{margin:0 0 var(--sp-2)}
+#view #upcoming{grid-template-columns:minmax(0,1fr)}#view #upcoming>*,#view #upcoming .cap-list,#view #upcoming .cap-list li>span:first-child{min-width:0}
+@media (max-width:759px){#view #upcoming .cap-list li{display:flex}}
+#view #upcoming .cap-list{grid-template-columns:minmax(0,1fr)}#view #upcoming .cap-list li{min-width:0}#view #upcoming .up-text{flex:1 1 0}
 @media(forced-colors:active){
   :focus-visible{outline:2px solid Highlight!important;outline-offset:3px}
   #view .chip[aria-pressed="true"],.nav[aria-current="page"]{outline:1px solid Highlight;outline-offset:-2px}

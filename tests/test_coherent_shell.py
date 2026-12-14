@@ -49,3 +49,13 @@ def test_today_schedule_is_open_by_day_and_capture_placeholder_fits_a_phone():
     from lifeos.captureui import CAPTURE_JS
     assert "now-card\" ${hour < 18 ? 'open' : ''}" in COCKPIT_HTML_TEMPLATE
     assert 'placeholder="Idea or win"' in CAPTURE_JS
+
+
+def test_today_design_pass_hooks_exist():
+    from lifeos.captureui import CAPTURE_JS
+    from lifeos.cockpit_page import COCKPIT_HTML_TEMPLATE
+    from lifeos.layoutui import LAYOUT_CSS
+    assert "data-due=" in CAPTURE_JS and 'title="${esc(item.text)}"' in CAPTURE_JS
+    assert '.week-budget .btn[aria-pressed="true"]' in LAYOUT_CSS and ".quiet-details>summary::before" in LAYOUT_CSS
+    assert "split(' (tasks/')[0]" in COCKPIT_HTML_TEMPLATE and "energy_avg ? h.energy_avg + '/5'" in COCKPIT_HTML_TEMPLATE
+    assert '<div class="slot next"><span class="t">Class' not in COCKPIT_HTML_TEMPLATE

@@ -75,7 +75,7 @@ function openUpcoming(){
 function upcomingRow(item){
   const action = item.task ? `<button class="chip" data-task="${esc(item.task)}" onclick="openTask(this.dataset.task)" aria-label="Open task: ${esc(item.text)}">Open</button>` :
     item.remind ? `<button class="chip" data-id="${esc(item.remind)}" onclick="remindDone(this.dataset.id)" aria-label="Complete reminder: ${esc(item.text)}">Done</button>` : '';
-  return `<li class="${item.days < 0 && !item.when ? 'late' : ''}"><span class="up-text">${esc(item.text)}${item.detail || item.kind ? '<small>' + esc([item.kind, item.detail].filter(Boolean).join(' · ')) + '</small>' : ''}</span><span class="cap-act"><b>${item.when ? esc(item.when) : deadlineLabel(item.days)}</b>${action}</span></li>`;
+  return `<li class="${item.days < 0 && !item.when ? 'late' : ''}" data-due="${item.days < 0 ? 'late' : item.days === 0 ? 'today' : item.days <= 3 ? 'soon' : 'later'}"><span class="up-text" title="${esc(item.text)}">${esc(item.text)}${item.detail || item.kind ? '<small>' + esc([item.kind, item.detail].filter(Boolean).join(' · ')) + '</small>' : ''}</span><span class="cap-act"><b>${item.when ? esc(item.when) : deadlineLabel(item.days)}</b>${action}</span></li>`;
 }
 function upcomingCard(){
   const items = upcomingItems();
