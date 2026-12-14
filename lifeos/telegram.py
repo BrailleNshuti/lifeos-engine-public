@@ -466,7 +466,11 @@ def _handle_reply(home, api, text, now, update_id=None):
         _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
         api.send("That Study card is no longer approved or current. No answer was scored.")
         return
-    ok = bool(question) and (_tap_right(question, text) if pick else _is_right(question, text))
+    if question and str(pending["qid"]).startswith("study:"):
+        # A verified Study answer is literal, not a keyword/number match. Keep punctuation for SQL and math.
+        ok = " ".join(text.casefold().split()) == " ".join(_shown(question).casefold().split())
+    else:
+        ok = bool(question) and (_tap_right(question, text) if pick else _is_right(question, text))
     row = {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": text, "ok": ok}
     if pick and sure:
         row["sure"] = True
@@ -787,7 +791,9 @@ def cmd_telegram(args):
     api = TelegramApi(token, chat)
     if args.action == "reply":
         uid = os.environ.get("TELEGRAM_UPDATE_ID", "")
-        reply(Path(args.home), api, os.environ.get("TELEGRAM_TEXT", ""), now, update_id=int(uid) if uid.isdigit() else None)
+        if not reply(Path(args.home), api, os.environ.get("TELEGRAM_TEXT", ""), now, update_id=int(uid) if uid.isdigit() else None):
+            print("Telegram update not confirmed; inspect the saved receipt before retrying.")
+            return 1
     else:
         tick(Path(args.home), api, int(chat), now)
     print(f"{args.action} done at {now:%Y-%m-%d %H:%M}")

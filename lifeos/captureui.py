@@ -103,9 +103,32 @@ function captureSheetStatus(message){
   const el=document.getElementById('capture-inbox-status');
   if(el) el.textContent=message;
 }
+const capturePending = new Map();
+async function captureIntent(kind, text){
+  const random=globalThis.crypto;
+  if(!random?.getRandomValues) return {};
+  const bytes=new TextEncoder().encode(kind+'\\n'+text.replace(/\s+/g,' '));
+  const hex=b=>Array.from(b).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const key=random.subtle ? hex(new Uint8Array(await random.subtle.digest('SHA-256',bytes))) : kind+'|'+text;
+  if(capturePending.has(key)) return {key,id:capturePending.get(key),store:!!random.subtle};
+  const known=random.subtle && typeof readStudioRecord==='function' ? readStudioRecord('capture_request_'+kind) : null;
+  const id=known?.key===key && /^[a-f0-9]{32}$/.test(known.id) ? known.id : hex(random.getRandomValues(new Uint8Array(16)));
+  if(capturePending.size>=8) capturePending.delete(capturePending.keys().next().value);
+  capturePending.set(key,id);
+  if(random.subtle && typeof writeStudioRecord==='function') writeStudioRecord('capture_request_'+kind,{key,id});
+  return {key,id,store:!!random.subtle};
+}
+function captureIntentDone(kind, intent){
+  if(!intent.id) return;
+  if(capturePending.get(intent.key)===intent.id) capturePending.delete(intent.key);
+  if(intent.store && typeof readStudioRecord==='function' && typeof writeStudioRecord==='function'
+      && readStudioRecord('capture_request_'+kind)?.id===intent.id) writeStudioRecord('capture_request_'+kind,null);
+}
 async function capSend(kind, text){
   captureSheetStatus('Saving…');
-  const r = await apiPost('/api/capture', {action: 'add', kind, text});
+  const intent = await captureIntent(kind, text);
+  const r = await apiPost('/api/capture', {action: 'add', kind, text, request_id:intent.id});
+  if(r) captureIntentDone(kind,intent);
   const message=kind==='win'?'Win logged':'Idea saved';
   captureSheetStatus(r ? message : 'Could not confirm the save. You can try again.');
   if(r) toast(message);

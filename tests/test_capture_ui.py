@@ -18,10 +18,10 @@ GOALS = [
 
 
 def run(data, js):
-    pre = (ESC + f"const DATA={json.dumps(data)};const state={{}};const posts=[];const toasts=[];const toast=m=>toasts.push(m);const refreshState=()=>{{}};"
+    pre = ("Object.defineProperty(globalThis,'crypto',{value:require('node:crypto').webcrypto,configurable:true});" + ESC + f"const DATA={json.dumps(data)};const state={{}};const posts=[];const toasts=[];const toast=m=>toasts.push(m);const refreshState=()=>{{}};"
            "const apiPost=async(p,b)=>{posts.push([p,b]);return {ok:true}};"
            "const isoLocal=d=>d.toISOString().slice(0,10);const document={addEventListener(){},getElementById(){return null}};const emptyState=(l,f)=>`<div class=\"empty-state\">${l}${f||''}</div>`;")
-    p = subprocess.run(["node", "-e", pre + captureui.CAPTURE_JS + priorityui.PRIORITY_JS + js], capture_output=True, text=True, encoding="utf-8")
+    p = subprocess.run(["node", "-"], input=pre + captureui.CAPTURE_JS + priorityui.PRIORITY_JS + js, capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 0, p.stderr[:500]
     return p.stdout
 
@@ -69,8 +69,35 @@ def test_capture_card_lists_open_items_wins_and_escapes_text():
 
 @NODE
 def test_saving_an_idea_and_logging_a_win_post_to_the_capture_endpoint():
-    out = run(data(), "capSend('idea','Look into evals');capSend('win','Merged it');setTimeout(()=>console.log(JSON.stringify(posts)),10)")
-    assert json.loads(out) == [["/api/capture", {"action": "add", "kind": "idea", "text": "Look into evals"}], ["/api/capture", {"action": "add", "kind": "win", "text": "Merged it"}]]
+    out = run(data(), """
+      (async()=>{await capSend('idea','Look into evals'); await capSend('win','Merged it');
+        console.log(JSON.stringify(posts));})()
+    """)
+    got = json.loads(out)
+    assert [(path, body["action"], body["kind"], body["text"]) for path, body in got] == [
+        ("/api/capture", "add", "idea", "Look into evals"), ("/api/capture", "add", "win", "Merged it"),
+    ]
+    assert all(re.fullmatch(r"[a-f0-9]{32}", body["request_id"]) for _, body in got)
+    assert got[0][1]["request_id"] != got[1][1]["request_id"]
+
+
+@NODE
+def test_capture_request_reference_survives_reload_until_acknowledged():
+    out = run(data(), """
+      const saved=new Map(), readStudioRecord=k=>saved.get(k), writeStudioRecord=(k,v)=>saved.set(k,v);
+      (async()=>{const text='My synthetic capture draft';
+        const first=await captureIntent('idea',text);
+        capturePending.clear();
+        const second=await captureIntent('idea',text);
+        const row=saved.get('capture_request_idea');
+        captureIntentDone('idea',second);
+        const third=await captureIntent('idea',text);
+        console.log(JSON.stringify([first.id,second.id,third.id,JSON.stringify(row)]));})()
+    """)
+    first, second, third, stored = json.loads(out)
+    assert first == second and third != second
+    assert "My synthetic capture draft" not in stored
+
 
 
 @NODE

@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Backend: make capture retries safe, surface an already-fetched Telegram receipt without restarting Cockpit, and stop failed dispatches from reporting success. Typed Study cards require an exact accepted answer.
 - Cockpit: a deadline rail and recommendation explanation separate hard dates from targets, while preserving urgent priorities. A global Capture Inbox and cross-tab focus handrail remain reachable from the narrow layout.
 - Study: a quiet section reader with a keyboard outline and same-browser resume.
 - Review and Direction: a filterable commitments agenda and a target-intake comparison with explicit unknowns.

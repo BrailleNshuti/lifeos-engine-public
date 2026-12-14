@@ -18,15 +18,19 @@ function same(a, b) {
 
 async function dispatch(env, body, doFetch) {
   if (!env.GH_TOKEN || !env.GH_REPO) return false;
-  const res = await doFetch(`https://api.github.com/repos/${env.GH_REPO}/dispatches`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json",
-      "User-Agent": "lifeos-telegram-worker", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  return Boolean(res.ok);
+  try {
+    const res = await doFetch(`https://api.github.com/repos/${env.GH_REPO}/dispatches`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json",
+        "User-Agent": "lifeos-telegram-worker", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    return Boolean(res.ok);
+  } catch {
+    return false; // A transport failure is retryable, not an accepted dispatch.
+  }
 }
 
 // Hourly timer: Cloudflare cron calls this. GitHub's own schedule is unreliable, this one is not.
@@ -41,7 +45,7 @@ async function handleTap(update, tap, env, doFetch) {
   if (chat !== String(env.TELEGRAM_CHAT_ID) || !m) return new Response("ok");
   const text = m[2] ? (m[1] ? `/pick ${m[1]} ${m[2]}` : `/pick ${m[2]}`) : `/${m[3]}`;
   const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
-  if (env.TELEGRAM_BOT_TOKEN && tap.id) {
+  if (ok && env.TELEGRAM_BOT_TOKEN && tap.id) {
     try {
       await doFetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ callback_query_id: tap.id }) });
