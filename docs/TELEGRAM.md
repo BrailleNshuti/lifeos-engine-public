@@ -53,3 +53,27 @@ Each hour from 07:00 to 21:00 starts a round of five multiple-choice questions: 
 A round uses up to five distinct questions and starts with the current focus topic when eligible questions exist. `next` can resume the open question. Skips are shown separately; they are not graded wrong. Weekly Review reports attempted Telegram answers separately from completed commitments. The Cockpit can read a locally fetched continuation of the log without merging it; if the histories diverge, it keeps the local log instead of guessing.
 
 For exam-eve mode, use an explicit written-sitting entry in the private calendar: `- YYYY-MM-DD | topic | written-exam | 2 | booked`. `confirmed` also works; use `scheduled-on-demand` only for an eligible written sitting you chose and verified. An unconfirmed target or date-only entry remains visible but cannot take over the quiz, and the exam topic must have eligible questions.
+
+## Optional reviewed Study notes
+
+Only notes you have permission to share with Telegram should opt in. Put
+`telegram_topic: sql` in the note's frontmatter (choose the exact topic key
+you use in the bot). Build the Study question bank again after adding or
+changing this header, then explicitly verify the individual Q:/A: cards you
+want to use. Long explanations, answer keys, stale banks, and unverified
+questions remain local. The private adapter returns short, typed recall only;
+it does not invent distractors, send messages, or include source paths.
+
+Request one of those cards on demand with `/studycard` or `/studycard sql`. This opens a typed item only when no other practice is open. It doesn't schedule opted-in cards or put them in multiple-choice rounds. If the note changes after sending the prompt, an old reply is not scored and the answer isn't revealed.
+
+## Roll out quiz receipts without losing proof
+
+“Recorded by bot” means the runner wrote the score; it does not mean the branch push or Cockpit sync finished. In Cockpit, the receipt is visible only once its log is available locally.
+
+1. Test the public engine against a made-up bank and a fake Telegram client first; do not exercise deduplication or late buttons against a live chat.
+2. Keep the private data checkout and its workflow private. In its public-engine checkout step pin the tested full commit SHA (rather than a moving branch/tag); verify that an update ID reaches the reply command on both paths. Record the previously deployed SHA for rollback. Keep the Worker and its secrets untouched unless the existing bridge cannot pass that ID.
+3. On an authorized disposable round, answer one question, then send `/receipt`. Check that the exact opaque `tg-…` reference appears once on a scored `answered` row in `logs/hourly.jsonl`, and that any `answer_ack` carries the same reference. A saved answer survives a failed feedback send. Acknowledgment means the send API accepted a message, not that a phone displayed it or that a user read it. On interruption, send `/next` rather than tapping an old button.
+4. Fetch (don't merge) the private log branch where the Cockpit reads it. Verify the same scored reference in the actual Cockpit. If the private log and fetched log diverge, diagnose the mismatch rather than concatenating or overwriting histories.
+5. For a held rollout, restore the previous pinned revision; keep the answer log and its extra fields. Local persistence and retries share a single log lock, which does not coordinate two independent checkouts. Preserve the private workflow's existing single-writer control.
+
+Receipts cover scored interactive quiz answers. Free-typed replies are matched to the currently open quiz question; buttons bind to a specific ask. A quiz receipt is not a written or SQL drill grade, and it does not certify exam readiness. Confidence taps describe what you believed at the time, not an extra point.

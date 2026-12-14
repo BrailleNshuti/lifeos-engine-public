@@ -409,6 +409,12 @@ def evidence_audit(home):
     )
 
 
+
+def telegram_cards(home):
+    """Private, explicitly opted-in, verified and current typed-recall cards; no send."""
+    return studyevidence.telegram_cards(home, StudyError, _guard_text, _is_visible_source)
+
+
 def set_question_trust(home, bank_path, question_id, trust):
     """Record explicit human verification state for one grounded question."""
     trust = str(trust or "").lower()

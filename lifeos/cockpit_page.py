@@ -360,7 +360,7 @@ function renderToday(){
       <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
       <div class="today-cols">
         <div class="col-main">
-      <div class="t-o0">${fieldDesk(next || rescueCard(hour),priority)}</div>
+      <div class="t-o0">${!priority && !shape.gentle ? projectLaunchCard(active) : ''}${fieldDesk(next || rescueCard(hour),priority)}${priority || shape.gentle ? projectLaunchCard(active,shape.gentle) : ''}</div>
       <div class="t-o1">${whyStrip()}</div>
       <div class="t-o4">${captureCard()}</div>
       <div class="t-o6">
@@ -417,6 +417,7 @@ function renderTasks(){
         ${t.due ? `<p class="commitment-meta">Due <time datetime="${esc(t.due)}">${esc(t.due)}</time></p>` : ''}
         <details class="quiet-details"><summary>Task details</summary><p class="mono">${t.route ? esc(t.route) + ' · ' : ''}${Number(t.results_count)||0} saved results</p></details>
         ${checks ? `<ul class="list">${checks}</ul>` : ''}
+        ${projectFocusForm(t)}
       </div>
     `;
   }).join('');

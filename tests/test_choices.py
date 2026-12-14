@@ -107,19 +107,28 @@ def _ask(tmp_path, monkeypatch):
     home = bank_home(tmp_path, "- sql | Which clause sorts? | order by | ORDER BY sorts. | group by; having; limit")
     api = Fake()
     telegram.tick(home, api, 42, at(10))
-    return home, api, choices.options(telegram.load_bank(home)[0], telegram._pending(telegram.read_events(home))["at"])
+    return home, api, choices.options(telegram.load_bank(home)[0], telegram._pending(telegram.read_events(home))["ask_id"])
+
+
+def _button(api, n):
+    return next(data for rows in reversed(api.buttons) if rows for row in rows for _, data in row
+                if data.startswith("pick:") and data.endswith(f":{n}"))
+
+
+def _tap(api, n):
+    return telegram._tap_text(_button(api, n))
 
 
 def test_tapping_the_right_option_is_graded_right(tmp_path, monkeypatch):
     home, api, opts = _ask(tmp_path, monkeypatch)
-    telegram.reply(home, api, f"/pick {opts.index('order by') + 1}", at(10, 20))
+    telegram.reply(home, api, _tap(api, opts.index("order by") + 1), at(10, 20))
     assert "Right!" in api.sent[-1].splitlines()[0]
     assert [e for e in events(home) if e["t"] == "answered"][-1]["ok"] is True and [e for e in events(home) if e["t"] == "answered"][-1]["answer"] == "order by"
 
 
 def test_tapping_a_wrong_option_shows_the_right_answer(tmp_path, monkeypatch):
     home, api, opts = _ask(tmp_path, monkeypatch)
-    telegram.reply(home, api, f"/pick {opts.index('having') + 1}", at(10, 20))
+    telegram.reply(home, api, _tap(api, opts.index("having") + 1), at(10, 20))
     assert "Not quite. Correct answer: order by." in api.sent[-1].splitlines()[0]
     assert [e for e in events(home) if e["t"] == "answered"][-1]["ok"] is False
 
@@ -127,8 +136,9 @@ def test_tapping_a_wrong_option_shows_the_right_answer(tmp_path, monkeypatch):
 def test_tapping_twice_does_not_grade_twice(tmp_path, monkeypatch):
     home, api, opts = _ask(tmp_path, monkeypatch)
     telegram._add(home, {"t": "roundend", "at": "2026-12-01T10:06", "right": 0, "size": 5})  # a single question, not a round
-    telegram.reply(home, api, "/pick 1", at(10, 20))
-    telegram.reply(home, api, "/pick 2", at(10, 21))
+    tap = _tap(api, 1)
+    telegram.reply(home, api, tap, at(10, 20))
+    telegram.reply(home, api, tap, at(10, 21))
     assert sum(e["t"] == "answered" for e in events(home)) == 1
     assert "closed" in api.sent[-1].lower()
 
@@ -141,9 +151,16 @@ def test_typing_still_works_when_options_exist(tmp_path, monkeypatch):
 
 def test_a_pick_outside_the_options_is_refused(tmp_path, monkeypatch):
     home, api, _ = _ask(tmp_path, monkeypatch)
-    telegram.reply(home, api, "/pick 9", at(10, 20))
+    telegram.reply(home, api, _tap(api, 1)[:-1] + "9", at(10, 20))
     assert not any(e["t"] == "answered" for e in events(home))
     assert "A, B, C or D" in api.sent[-1]
+
+
+def test_unscoped_tap_cannot_grade_new_question(tmp_path, monkeypatch):
+    home, api, _ = _ask(tmp_path, monkeypatch)
+    telegram.reply(home, api, "/pick 1", at(10, 20))
+    assert not any(e["t"] == "answered" for e in events(home))
+    assert "closed" in api.sent[-1]
 
 
 def test_a_tap_on_a_question_without_options_is_refused(tmp_path, monkeypatch):
@@ -159,8 +176,8 @@ def test_polling_reads_button_taps_from_the_right_chat_only(tmp_path, monkeypatc
     home, api, opts = _ask(tmp_path, monkeypatch)
     n = opts.index("order by") + 1
     api.updates = lambda offset: [
-        {"update_id": 5, "callback_query": {"data": f"pick:{n}", "message": {"chat": {"id": 99}}}},
-        {"update_id": 6, "callback_query": {"data": f"pick:{n}", "message": {"chat": {"id": 42}}}},
+        {"update_id": 5, "callback_query": {"data": _button(api, n), "message": {"chat": {"id": 99}}}},
+        {"update_id": 6, "callback_query": {"data": _button(api, n), "message": {"chat": {"id": 42}}}},
     ]
     telegram.tick(home, api, 42, at(10, 40))
     assert sum(e["t"] == "answered" for e in events(home)) == 1
@@ -174,7 +191,7 @@ def test_the_right_letter_moves_between_asks():
 
 def test_a_sure_tap_grades_the_same_option_and_logs_sure(tmp_path, monkeypatch):
     home, api, opts = _ask(tmp_path, monkeypatch)
-    telegram.reply(home, api, f"/pick {opts.index('having') + 5}", at(10, 20))
+    telegram.reply(home, api, _tap(api, opts.index("having") + 5), at(10, 20))
     last = [e for e in events(home) if e["t"] == "answered"][-1]
     assert last["answer"] == "having" and last["ok"] is False and last["sure"] is True
 

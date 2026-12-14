@@ -96,6 +96,13 @@ function telegramWeeklyNote(week){
   const count=Number(tally.answered)||0, right=Math.min(count,Number(tally.right)||0);
   return '<p class="mono" aria-label="Telegram practice summary">Telegram practice · '+(count>0 ? count+' answered, '+right+' correct' : 'No recorded answers this week')+'. Separate from commitments proved.</p>';
 }
+function telegramReceipts(week){
+  if (DATA.telegram_week?.from!==week || !DATA.telegram_receipts?.length) return '';
+  const rows=DATA.telegram_receipts.map(r=>`<li><strong>${esc(r.topic)} · ${r.correct ? 'Correct' : 'Review'}</strong>
+    <small><time datetime="${esc(r.at)}">${esc(r.at.replace('T',' '))}</time> · <code>${esc(r.ref)}</code></small>
+    <small>Saved in the log · ${r.feedback_sent ? 'Telegram accepted feedback' : 'Feedback delivery not confirmed'}</small></li>`).join('');
+  return `<details class="quiet-details"><summary>Recent Telegram answer receipts</summary><ul class="week-list">${rows}</ul></details>`;
+}
 function weeklyReview(){
   const data=weeklyData();
   if(data.unavailable) return '<section class="week-sheet"><p>The commitment ledger could not be read.</p></section>';
@@ -116,7 +123,7 @@ function weeklyReview(){
     <h2>${rows.length ? count+' of '+rows.length+' commitments proved' : 'What will you finish?'}</h2>
     <p>${rows.length ? 'Review the evidence you kept and decide what to carry forward.' : 'Pick an outcome, name the proof, and plan a small first step.'}</p>
     ${rows.length ? `<progress value="${count}" max="${rows.length}" aria-label="Commitments proved"></progress>` : ''}</section>
-    <section class="week-sheet" aria-label="Commitments"><h2>Commitments</h2>${telegramWeeklyNote(week)}
+    <section class="week-sheet" aria-label="Commitments"><h2>Commitments</h2>${telegramWeeklyNote(week)}${telegramReceipts(week)}
     ${rows.length ? `<ul class="week-list">${rows.map(item=>weekRow(item,week)).join('')}</ul>` : '<p>No commitments recorded for this week.</p>'}</section></div>${form}`;
 }
 async function postWeekly(payload, control, fields=[]){

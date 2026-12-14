@@ -1,5 +1,6 @@
 """Integrity checks for the local Study source → question trust chain."""
 import hashlib
+import json
 from pathlib import Path
 import re
 
@@ -172,3 +173,58 @@ def audit(home, sources, banks, curricula, error=ValueError):
         "stale_banks": stale, "invalid_citations": invalid, "unsupported_answers": unsupported,
         "curricula": curriculum_rows, "problems": problems,
     }
+
+def telegram_cards(home, error, guard, source_allowed):
+    """Select a minimal typed-recall payload; never copy source paths, metadata or excerpts."""
+    home = Path(home).resolve()
+    root = home / "learning"
+    banks = root / "question-banks"
+    if not banks.is_dir() or banks.resolve() != banks:
+        return []
+    cards = {}
+    for bank_path in sorted(banks.glob("*.json")):
+        if bank_path.is_symlink():
+            continue
+        try:
+            bank = json.loads(bank_path.read_text(encoding="utf-8"))
+            if not isinstance(bank, dict) or bank.get("schema_version") != 1:
+                continue
+            source, questions = bank.get("source"), bank.get("questions")
+            if not isinstance(source, dict) or not isinstance(questions, list):
+                continue
+            rel = source.get("path")
+            if not isinstance(rel, str):
+                continue
+            text = _source(home, rel, error)
+            path = home / rel
+            if path.resolve() != path or not path.is_relative_to(root) or not source_allowed(path, root):
+                continue
+        except (OSError, UnicodeError, json.JSONDecodeError, error):
+            continue
+        header = text.split("\n---\n", 1)[0] if text.startswith("---\n") and "\n---\n" in text else ""
+        topics = re.findall(r"^telegram_topic:[ \t]*([a-z0-9][a-z0-9-]{0,39})[ \t]*$", header, re.M | re.I)
+        sha = _sha(text)
+        if len(topics) != 1 or sha != source.get("sha256"):
+            continue
+        topic = topics[0].lower()
+        for question in questions:
+            if (not isinstance(question, dict) or question.get("trust") not in ("verified", "trusted")
+                    or question.get("type") != "short_answer" or question.get("source_path") != rel
+                    or question.get("source_sha256") != sha):
+                continue
+            qid, prompt, answer = (question.get(key) for key in ("id", "prompt", "answer"))
+            if not (isinstance(qid, str) and re.fullmatch(re.escape(sha[:10]) + r"-[0-9]{3}", qid)
+                    and isinstance(prompt, str) and 1 <= len(prompt) <= 500
+                    and isinstance(answer, str) and 1 <= len(answer) <= 120):
+                continue
+            try:
+                span = assert_question(home, question, error)
+                if not re.match(r"^\s*(?:Q|Question)\s*:", span, re.I):
+                    continue
+                guard(f"{topic}\n{prompt}\n{answer}")
+            except (OSError, error):
+                continue
+            cards.setdefault(qid, {"qid": "study:" + qid, "topic": topic, "question": prompt,
+                                   "answers": [" ".join(answer.lower().split())], "shown": [answer],
+                                   "why": "Review this concept in your Study notes.", "wrong": []})
+    return list(cards.values())

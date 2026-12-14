@@ -16,6 +16,13 @@ NAV_CSS = """
 .find-card{width:min(560px,100%);background:var(--paper);color:var(--text);border:1px solid var(--line-strong);border-radius:16px;padding:12px;box-shadow:0 18px 50px rgba(0,0,0,.3)}
 .find-card .input{width:100%;margin-bottom:8px}.find-row{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:44px;align-items:center;text-align:left;background:none;border:0;border-radius:10px;padding:8px 10px;color:inherit;font:inherit;cursor:pointer}
 .find-row.on,.find-row:hover{background:var(--blue);color:#fff}body.night .find-row.on,body.night .find-row:hover{color:#0A0C12}.find-row small{opacity:.8;white-space:nowrap}.find-top{display:flex;gap:8px;align-items:center;margin-bottom:8px}.find-top .input{margin:0}.find-x{flex:none;min-height:44px;min-width:44px;border:1px solid var(--line-strong);background:transparent;color:var(--text);border-radius:var(--r-s);cursor:pointer;font:600 .72rem var(--font-mono)}
+#find-list{max-height:min(52dvh,460px);overflow-y:auto;overscroll-behavior:contain}
+.find-tools{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--muted);font-size:.875rem}
+.find-tools .input{width:auto;max-width:100%;margin:0;min-height:44px}
+.find-heading{padding:9px 10px 3px;color:var(--muted);font:600 .72rem var(--font-mono)}
+.find-row span{min-width:0;overflow-wrap:anywhere}.find-row small{max-width:36%;overflow:hidden;text-overflow:ellipsis}
+#find-status:empty{display:none}
+@media(max-width:759px){#find{padding:calc(10px + env(safe-area-inset-top,0px)) 10px 0}.find-top .input,.find-tools .input{font-size:16px}}
 .skip{position:absolute;left:-999px;top:8px;z-index:200;background:var(--paper);color:var(--text);padding:10px 14px;border-radius:10px;border:1px solid var(--line-strong)}.skip:focus{left:8px}
 .subnav{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 20px;border-bottom:1px solid var(--line)}.subnav .chip{min-height:44px;border-radius:6px 6px 0 0;border-bottom:2px solid transparent}.subnav .chip.on{background:var(--accent-soft);color:var(--ink);border-color:transparent;border-bottom-color:var(--blue)}.subnav .chip .mono{margin-left:6px;opacity:.75}.subnav .chip.on .mono{color:inherit;opacity:.88}
 #live-badge{min-height:40px}#live-badge.hot{background:var(--blue)!important;color:#fff!important}
@@ -62,26 +69,36 @@ body::before{content:'';position:fixed;top:0;left:0;right:0;height:calc(env(safe
 
 NAV_JS = r"""
 
-function findRun(q){
-  const needle = String(q || '').trim().toLowerCase();
-  const se = DATA.study_engine || {};
-  const items = [];
-  GROUPS.forEach(g => g.tabs.forEach(t => items.push({kind:'page', label:t[1], key:t[0], hint:'page'})));
-  if(needle){
-    (se.sources || []).forEach(x => items.push({kind:'source', label:x.title || x.path, key:x.path || x.title, hint:'source · ' + (x.subject || ''), extra:(x.subject || '') + ' ' + (x.path || '')}));
-    (DATA.tasks || []).forEach(t => items.push({kind:'task', label:t.goal || t.id, key:t.id, hint:'task · ' + (t.status || ''), extra:[t.id, t.done_when, ...(t.checklist || []).map(c => c.text)].filter(Boolean).join(' ')}));
-    ((DATA.capture || {}).inbox || []).forEach(x => items.push({kind:'page', label:x.text, key:'today', hint:'captured idea'}));
-    ((DATA.capture || {}).wins || []).forEach(x => items.push({kind:'page', label:x.text, key:'today', hint:'win'}));
-    (DATA.goals || []).forEach(g => items.push({kind:'page', label:g.title, key:'goals', hint:'goal', extra:[g.why, ...(g.milestones || []).map(m => m.text)].filter(Boolean).join(' ')}));
+const FIND_KINDS = {page:'Pages', task:'Tasks', source:'Sources', goal:'Goals', capture:'Captures'};
+function findRun(q, kind='all'){
+  const needle=String(q || '').trim().toLowerCase();
+  const words=needle.split(/\s+/).filter(Boolean);
+  const items=[];
+  GROUPS.forEach(g=>g.tabs.forEach(t=>items.push({kind:'page',label:t[1],key:t[0],hint:'page'})));
+  if(needle || kind!=='all'){
+    const se=DATA.study_engine || {};
+    (se.sources || []).forEach(x=>items.push({kind:'source',label:x.title || x.path,key:x.path || x.title,hint:x.subject || 'source',extra:[x.subject,x.path].filter(Boolean).join(' ')}));
+    (DATA.tasks || []).forEach(t=>items.push({kind:'task',label:t.goal || t.id,key:t.id,hint:t.status || 'task',extra:[t.id,t.done_when,...(t.checklist || []).map(c=>c.text)].filter(Boolean).join(' ')}));
+    ((DATA.capture || {}).inbox || []).forEach(x=>items.push({kind:'capture',label:x.text,key:'today',hint:'captured idea'}));
+    ((DATA.capture || {}).wins || []).forEach(x=>items.push({kind:'capture',label:x.text,key:'today',hint:'win'}));
+    (DATA.goals || []).forEach(g=>items.push({kind:'goal',label:g.title,key:'goals',hint:'goal',extra:[g.why,...(g.milestones || []).map(m=>m.text)].filter(Boolean).join(' ')}));
   }
-  const score = it => {
-    const hay = (it.label + ' ' + (it.extra || '')).toLowerCase(), label = it.label.toLowerCase();
-    if(!needle) return it.kind === 'page' ? 1 : -1;
-    if(label.startsWith(needle)) return 3;
-    if(label.includes(needle)) return 2;
-    return hay.includes(needle) ? 1 : -1;
+  const score=it=>{
+    if((kind!=='all' && kind!==it.kind) || !it.label || !it.key) return -1;
+    const label=String(it.label).toLowerCase(), hay=label+' '+String(it.extra || '').toLowerCase();
+    if(!needle) return 1;
+    if(label===needle) return 6;
+    if(label.startsWith(needle)) return 5;
+    if(label.includes(needle)) return 4;
+    if(words.every(w=>label.includes(w))) return 3;
+    return words.every(w=>hay.includes(w)) ? 2 : -1;
   };
-  return items.map((it, i) => ({it, s:score(it), i})).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 10).map(x => x.it);
+  return items.map((it,i)=>({it,s:score(it),i})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s || a.i-b.i).slice(0,10).map(x=>x.it);
+}
+function findGroupRows(rows){
+  const groups=new Map();
+  rows.forEach(row=>{ if(!groups.has(row.kind)) groups.set(row.kind,[]); groups.get(row.kind).push(row); });
+  return [...groups].map(([kind,rows])=>({kind,rows}));
 }
 let findFrom = null, findPick = 0, findList = [];
 function findClose(){
@@ -121,32 +138,51 @@ function findGo(i){
   else setTab(r.key);
 }
 function findPaint(){
-  const q = document.getElementById('find-q').value;
-  findList = findRun(q); findPick = Math.min(findPick, Math.max(findList.length - 1, 0));
-  document.getElementById('find-list').innerHTML = findList.length
-    ? findList.map((r, i) => `<button class="find-row ${i === findPick ? 'on' : ''}" role="option" tabindex="-1" aria-selected="${i === findPick}" id="find-opt-${i}" onclick="findGo(${i})"><span>${esc(r.label)}</span><small>${esc(r.hint)}</small></button>`).join('')
-    : '<p class="empty">Nothing matches. Try a word from a task, goal, capture or source title.</p>';
-  const input = document.getElementById('find-q');
-  if(input){ if(findList.length) input.setAttribute('aria-activedescendant', 'find-opt-' + findPick); else input.removeAttribute('aria-activedescendant'); }
+  const input=document.getElementById('find-q'), list=document.getElementById('find-list');
+  const groups=findGroupRows(findRun(input.value,document.getElementById('find-kind').value));
+  findList=groups.flatMap(g=>g.rows);
+  findPick=Math.min(findPick,Math.max(0,findList.length-1));
+  let i=0;
+  list.innerHTML=groups.map(g=>`<div class="find-group" role="group" aria-labelledby="find-group-${g.kind}"><div class="find-heading" id="find-group-${g.kind}">${FIND_KINDS[g.kind]}</div>${g.rows.map(r=>`<button class="find-row" role="option" tabindex="-1" id="find-opt-${i}" onclick="findGo(${i++})"><span>${esc(r.label)}</span><small>${esc(r.hint)}</small></button>`).join('')}</div>`).join('');
+  list.scrollTop=0;
+  document.getElementById('find-status').textContent=findList.length ? '' : 'Nothing matches. Try fewer words or choose another type.';
+  findMark();
+}
+function findMark(scroll=false){
+  const input=document.getElementById('find-q');
+  if(!findList.length){ input.removeAttribute('aria-activedescendant'); return; }
+  document.querySelectorAll('#find-list .find-row').forEach((row,i)=>{
+    row.classList.toggle('on',i===findPick); row.setAttribute('aria-selected',String(i===findPick));
+  });
+  const id='find-opt-'+findPick;
+  input.setAttribute('aria-activedescendant',id);
+  if(scroll) document.getElementById(id)?.scrollIntoView({block:'nearest'});
 }
 function findOpen(){
   if(document.getElementById('find')) return;
   findFrom = document.activeElement; findPick = 0;
   const box = document.createElement('div');
   box.id = 'find'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Find');
-  box.innerHTML = '<div class="find-card"><div class="find-top"><input id="find-q" class="input" placeholder="Find tasks, goals, captures or sources" autocomplete="off" aria-label="Find" role="combobox" aria-expanded="true" aria-controls="find-list" aria-autocomplete="list"><button class="find-x" type="button" aria-label="Close finder" onclick="findClose()">Close</button></div><div id="find-list" role="listbox"></div></div>';
+  box.innerHTML = '<div class="find-card"><div class="find-top"><input id="find-q" class="input" placeholder="Find tasks, goals, captures or sources" autocomplete="off" aria-label="Find" role="combobox" aria-expanded="true" aria-controls="find-list" aria-autocomplete="list"><button class="find-x" type="button" aria-label="Close finder" onclick="findClose()">Close</button></div><div class="find-tools"><label for="find-kind">Show</label><select class="input" id="find-kind"><option value="all">Everything</option>' + Object.entries(FIND_KINDS).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('') + '</select></div><div id="find-list" role="listbox" aria-label="Search results"></div><p id="find-status" class="empty" role="status"></p></div>';
   box.addEventListener('click', e => { if(e.target === box) findClose(); });
   document.body.appendChild(box);
   const input = document.getElementById('find-q');
-  const close = box.querySelector('.find-x');
+  const close = box.querySelector('.find-x'), kind=document.getElementById('find-kind');
+  const cycle=[input,close,kind];
+  kind.addEventListener('change',()=>{findPick=0;findPaint();});
   box.addEventListener('keydown', e => {
-    if(e.key === 'Escape'){ e.preventDefault(); findClose(); }
-    if(e.key === 'Tab'){ e.preventDefault(); (document.activeElement === input ? close : input).focus(); }
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); findClose(); }
+    if(e.key === 'Tab'){
+      e.preventDefault();
+      const index=cycle.indexOf(document.activeElement);
+      cycle[(index+(e.shiftKey ? -1 : 1)+cycle.length)%cycle.length].focus();
+    }
   });
-  input.addEventListener('input', () => { findPick = 0; findPaint(); });
+  input.addEventListener('input', e => { e.stopPropagation(); findPick = 0; findPaint(); });
   input.addEventListener('keydown', e => {
-    if(e.key === 'ArrowDown'){ e.preventDefault(); findPick = Math.min(findPick + 1, Math.max(0, findList.length - 1)); findPaint(); }
-    else if(e.key === 'ArrowUp'){ e.preventDefault(); findPick = Math.max(findPick - 1, 0); findPaint(); }
+    if(e.isComposing || e.keyCode===229) return;
+    if(e.key === 'ArrowDown'){ e.preventDefault(); findPick = Math.min(findPick + 1, Math.max(0, findList.length - 1)); findMark(true); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); findPick = Math.max(findPick - 1, 0); findMark(true); }
     else if(e.key === 'Enter'){ e.preventDefault(); findGo(findPick); }
   });
   findPaint(); input.focus();

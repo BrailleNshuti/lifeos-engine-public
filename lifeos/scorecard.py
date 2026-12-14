@@ -3,6 +3,7 @@
 Pack served (logs/daily.csv), 3 or more questions answered and a lesson test taken (logs/hourly.jsonl), study hours
 (logs/hours.csv), gym and sleep (logs/health.csv). Each item says what it found, so a zero is explained, not guessed."""
 import json
+import re
 from pathlib import Path
 
 from . import eventlog
@@ -18,14 +19,51 @@ def _rows(home, name, iso):
     return [r for r in read_csv_rows(Path(home) / "logs" / name) if (r.get("date") or "").strip() == iso]
 
 
-def _telegram_answers(home):
+def _event_rows(home):
     for raw in eventlog.display_lines(home):
         try:
             event = json.loads(raw)
         except ValueError:
             continue
-        if isinstance(event, dict) and event.get("t") == "answered" and type(event.get("ok")) is bool:
+        if isinstance(event, dict):
             yield event
+
+
+def _attempt_ref(event):
+    ref = event.get("attempt_ref")
+    if isinstance(ref, str) and re.fullmatch(r"tg-[0-9a-f]{20}", ref):
+        return ref
+    return None
+
+
+def _telegram_answers(home, rows=None):
+    seen = set()
+    for event in _event_rows(home) if rows is None else rows:
+        if event.get("t") != "answered" or type(event.get("ok")) is not bool or event.get("skipped"):
+            continue
+        ref = _attempt_ref(event)
+        if ref and ref in seen:
+            continue
+        if ref:
+            seen.add(ref)
+        yield event
+
+
+def recent_telegram_receipts(home, start, end):
+    """Project only a bounded set of saved attempts; never expose text, raw question IDs or update IDs."""
+    rows = list(_event_rows(home))
+    sent = {_attempt_ref(e) for e in rows if e.get("t") == "answer_ack"}
+    receipts = []
+    for e in _telegram_answers(home, rows=rows):
+        ref = _attempt_ref(e)
+        at = str(e.get("at", ""))
+        if not ref or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", at):
+            continue
+        if start <= at[:10] <= end:
+            topic = re.sub(r"[^a-zA-Z0-9 _-]", "", str(e.get("topic", "")))[:48].strip()
+            receipts.append({"ref": ref, "at": at, "topic": topic or "Practice", "correct": e["ok"],
+                             "feedback_sent": ref in sent})
+    return sorted(receipts, key=lambda e: e["at"], reverse=True)[:5]
 
 
 def _answers(home, iso):

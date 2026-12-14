@@ -54,11 +54,23 @@ def test_a_state_task_that_changes_nothing_earns_nothing():
 
 def test_a_failing_update_does_not_block_later_updates(tmp_path, monkeypatch):
     _bank(tmp_path, Q1)
-    monkeypatch.setattr(telegram, "reply", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
-    api = Fake([{"update_id": 500, "message": {"chat": {"id": 42}, "text": "x"}}])
-    telegram.tick(tmp_path, api, 42, at(10))
+    api = Fake([{"update_id": n, "message": {"chat": {"id": 42}, "text": text}}
+                for n, text in [(500, "/receipt"), (501, "/help")]])
+    actual = telegram.reply
+
+    def interrupt(home, api, text, now, update_id=None):
+        if text == "/receipt":
+            raise RuntimeError("synthetic polling interruption")
+        return actual(home, api, text, now, update_id=update_id)
+
+    with monkeypatch.context() as m:
+        m.setattr(telegram, "reply", interrupt)
+        telegram.tick(tmp_path, api, 42, at(10))
+    assert any(e.get("id") == 501 for e in evs(tmp_path) if e["t"] == "seen")
     telegram.tick(tmp_path, api, 42, at(11))
-    assert api.offsets[-1] == 501
+    assert api.offsets[-1] == 500
+    assert sum(e.get("id") == 501 for e in evs(tmp_path) if e["t"] == "seen") == 1
+    assert [e["n"] for e in evs(tmp_path) if e["t"] == "offset"][-1] == 502
 
 
 # 3. a repeated or stale tap
@@ -66,8 +78,11 @@ def test_a_repeated_update_is_answered_once(tmp_path):
     _bank(tmp_path, Q1, Q2, Q3)
     api = Fake()
     telegram.tick(tmp_path, api, 42, at(10))
-    telegram.reply(tmp_path, api, "/pick 1", at(10, 6), update_id=77)
-    telegram.reply(tmp_path, api, "/pick 1", at(10, 7), update_id=77)
+    asked = telegram._pending(evs(tmp_path))
+    tap = telegram._tap_text(telegram._question_message(
+        telegram.find_question(tmp_path, asked["qid"]), salt=asked["ask_id"])[1][0][0][1])
+    telegram.reply(tmp_path, api, tap, at(10, 6), update_id=77)
+    telegram.reply(tmp_path, api, tap, at(10, 7), update_id=77)
     assert sum(e["t"] == "answered" for e in evs(tmp_path)) == 1
 
 
@@ -90,7 +105,7 @@ def test_buttons_carry_the_question_id(tmp_path):
     telegram.tick(tmp_path, Api(), 42, at(10))
     qid = [e for e in evs(tmp_path) if e["t"] == "asked"][0]["qid"]
     asked = [e for e in evs(tmp_path) if e["t"] == "asked"][0]
-    assert seen[0][0][0][1] == f"pick:{telegram._askref(qid, asked['at'])}:1"
+    assert seen[0][0][0][1] == f"pick:{telegram._askref(qid, asked['ask_id'])}:1"
 
 
 # 4. question ids survive edits of the file

@@ -267,6 +267,44 @@ def mark_one(t, sql):
     return _half(got * P), f"column names {int(f_names * 100)}%, types/NOT NULL/key {int(f_types * 100)}%, foreign key {'ok' if f_fk else 'missing or wrong'}", {}
 
 
+
+def repair_exercise(task_id):
+    """Small, fabricated regression prompt for a missed query skill, not a diagnosis."""
+    cases = {
+        "join_order": {
+            "skill": "Join grain",
+            "setup": "CREATE TABLE orders (id INTEGER PRIMARY KEY, total INTEGER);\n"
+                     "CREATE TABLE items (id INTEGER PRIMARY KEY, order_id INTEGER);\n"
+                     "INSERT INTO orders VALUES (1, 30), (2, 20);\n"
+                     "INSERT INTO items VALUES (1, 1), (2, 1), (3, 2);",
+            "prompt": "Calculate total order revenue. Explain why joining orders to items first can duplicate revenue.",
+            "check": "Revenue = 50, not 80. The total must count one row per order.",
+            "rebuild": "Without this query or fixture, create an invoices/payments case with an invoice paid in parts. "
+                       "Define invoice revenue and cash received separately and test both.",
+        },
+        "left_join": {
+            "skill": "Unmatched rows",
+            "setup": "CREATE TABLE accounts (id INTEGER PRIMARY KEY);\n"
+                     "CREATE TABLE payments (id INTEGER PRIMARY KEY, account_id INTEGER);\n"
+                     "INSERT INTO accounts VALUES (1), (2);\n"
+                     "INSERT INTO payments VALUES (1, 1), (2, 1);",
+            "prompt": "Report payment counts for every account. Write a check that fails if the empty account disappears.",
+            "check": "Account 1 has 2 payments and account 2 has 0; a padded outer-join row is not a payment.",
+            "rebuild": "Without this query or fixture, build a projects/tasks example with one empty project and "
+                       "a second project with three tasks. Test both rows.",
+        },
+        "group_having": {
+            "skill": "Filter groups",
+            "setup": "CREATE TABLE events (id INTEGER PRIMARY KEY, team TEXT);\n"
+                     "INSERT INTO events VALUES (1, 'A'), (2, 'A'), (3, 'B');",
+            "prompt": "Report only teams with at least two events. Explain what happens before and after grouping.",
+            "check": "Only team A appears, with count 2.",
+            "rebuild": "Without this query or fixture, create a delivery/zone example with groups on both sides "
+                       "of a three-delivery threshold and test the boundary group.",
+        },
+    }
+    return cases.get(task_id)
+
 def show(t):
     con = _db(t)
     out = []
