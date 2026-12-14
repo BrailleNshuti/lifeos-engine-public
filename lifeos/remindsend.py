@@ -1,34 +1,113 @@
-"""Telegram reminders: the owner's own dated reminders, sent only to the owner's own chat.
-
-Limits (owner decision 2026-12-13): quiet hours 22:00-06:00, at most 4 a day, nothing to anyone else,
-an off switch (a file called reminders-off in the home) and a dry-run mode (LIFEOS_REMIND_DRY=1).
-"""
+"""Deliver due reminders at most once, recording the claim before contacting Telegram."""
 import datetime as dt
+import hashlib
+import json
+import urllib.error
 from pathlib import Path
 
-from lifeos import captures
+from . import captures
+from .store import atomic_write_bytes, run_lock
 
 QUIET_FROM, QUIET_TO, MAX_PER_DAY = 22, 6, 4
+STATE = Path("logs/telegram-reminder-deliveries.json")
+
+
+class Rejected(Exception):
+    """Telegram confirmed that it didn't accept this message."""
+
+
+def send_message(call, chat, text):
+    try:
+        result = call("sendMessage", chat_id=chat, text=text)
+    except urllib.error.HTTPError as error:
+        if not 400 <= error.code < 500:
+            raise
+        result = json.loads(error.read())
+    if result.get("ok") is False and 400 <= result.get("error_code", 0) < 500:
+        raise Rejected
+    if result.get("ok") is not True or not isinstance((result.get("result") or {}).get("message_id"), int):
+        raise ValueError("Telegram did not confirm delivery.")
 
 
 def is_off(home):
     return (Path(home) / "reminders-off").exists()
 
 
-def key(date, text):
-    return f"{date}|{text}"
+def _digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def due(home, now, sent, sent_today=None):
-    """(key, message) pairs to send now: due or overdue, not yet sent, inside daytime and the daily cap."""
+def due(home, now, sent, sent_today=None, *, rows=None):
+    """Return pairs of delivery ID and message, including overdue items."""
     if is_off(home) or not QUIET_TO <= now.hour < QUIET_FROM:
         return []
+    seen = set(sent)
     room = MAX_PER_DAY - (len(sent) if sent_today is None else sent_today)
     today, out = now.date(), []
-    for item in captures.load(home)["reminders"]:
-        k = key(item["date"], item["text"])
-        if k in sent or dt.date.fromisoformat(item["date"]) > today or len(out) >= room:
+    for item in captures.reminder_rows(home) if rows is None else rows:
+        if len(out) >= room:
+            break
+        try:
+            when = dt.date.fromisoformat(item["date"])
+        except ValueError:
             continue
-        late = dt.date.fromisoformat(item["date"]) < today
-        out.append((k, f"⏰ Reminder{' (overdue, was ' + item['date'] + ')' if late else ''}: {item['text']}"))
+        identity = _digest(f"{item['date']}|{item['text']}")
+        if identity in seen or when > today:
+            continue
+        seen.add(identity)
+        late = f" (overdue, was {when})" if when < today else ""
+        out.append((identity, f"⏰ Reminder{late}: {item['text']}"))
     return out
+
+
+def _read_state(path):
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(state, dict) or any(
+        not isinstance(row, dict) or row.get("status") not in {"claimed", "sent", "unconfirmed"}
+        or not isinstance(row.get("day"), str) for row in state.values()
+    ):
+        raise ValueError("Invalid Telegram reminder delivery log.")
+    return state
+
+
+def _persist(path, state, checkpoint):
+    atomic_write_bytes(path, (json.dumps(state, sort_keys=True, indent=2) + "\n").encode("utf-8"))
+    if checkpoint:
+        checkpoint(path)
+
+
+def _deliver_one(path, state, identity, day, text, send, checkpoint):
+    state[identity] = {"day": day, "status": "claimed"}
+    _persist(path, state, checkpoint)
+    try:
+        send(text)
+    except Rejected:
+        del state[identity]
+    except Exception:  # no response or ambiguous failure: avoid a duplicate on the next run
+        state[identity]["status"] = "unconfirmed"
+    else:
+        state[identity]["status"] = "sent"
+    _persist(path, state, checkpoint)
+    return identity in state
+
+
+def deliver(home, now, send, *, legacy=(), rows=None, checkpoint=None, dry=False):
+    home = Path(home)
+    day, path = now.date().isoformat(), home / STATE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with run_lock(home, "telegram-reminders"):
+        state = _read_state(path)
+        old = {_digest(event["key"]): event.get("day")
+               for event in legacy if event.get("t") == "remindsent" and isinstance(event.get("key"), str)}
+        done = set(state) | set(old)
+        used = sum(old.get(k) == day or state.get(k, {}).get("day") == day for k in done)
+        candidates = due(home, now, done, used, rows=rows)
+        if dry:
+            return [identity for identity, _ in candidates]
+        for identity, text in candidates:
+            if not _deliver_one(path, state, identity, day, text, send, checkpoint):
+                break  # an explicit rejection may apply to all sends; try on the next tick
+    return []

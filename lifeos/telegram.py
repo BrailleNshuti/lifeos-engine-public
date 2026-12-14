@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, remindsend, skillproof, sqldrill, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, remindcloud, remindsend, skillproof, sqldrill, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -539,6 +539,7 @@ def _once(home, events, now, kind, make, api):
 
 
 def tick(home, api, chat_id, now):
+    _send_reminders(home, getattr(api, "send_reminder", api.send), read_events(home), now)
     """One hourly run. `api` has send(text) and updates(offset) -> list of Telegram updates."""
     events = read_events(home)
     offset = max([e["n"] for e in events if e["t"] == "offset"] or [0])
@@ -568,7 +569,6 @@ def tick(home, api, chat_id, now):
         _once(home, events, now, "top3", _top3_text, api)
     elif now.hour == EVENING_HOUR:
         _once(home, events, now, "evening", _evening_text, api)
-    _send_reminders(home, api, events, now)
     if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now):
         hour_key = f"{iso}T{now.hour:02d}"
         if not any(e["t"] in ("asked", "round") and e["at"].startswith(hour_key) for e in events):
@@ -589,15 +589,15 @@ def tick(home, api, chat_id, now):
                 _add(home, served[1])
 
 
-def _send_reminders(home, api, events, now):
-    """The owner's own reminders, to the owner's chat only; see remindsend for the limits."""
-    done = {e["key"] for e in events if e["t"] in ("remindsent", "reminddry")}
-    today = [e for e in events if e["t"] == "remindsent" and e["day"] == now.date().isoformat()]
-    dry = os.environ.get("LIFEOS_REMIND_DRY") == "1"
-    for k, text in remindsend.due(home, now, done, len(today)):
-        if not dry:
-            api.send(text)
-        _add(home, {"t": "reminddry" if dry else "remindsent", "day": now.date().isoformat(), "key": k})
+def _send_reminders(home, send, events, now):
+    if not remindsend.QUIET_TO <= now.hour < remindsend.QUIET_FROM:
+        return
+    cloud = remindcloud.active()
+    rows = remindcloud.read_queue(home) if cloud else None
+    checkpoint = (lambda path: remindcloud.checkpoint(home, path)) if cloud else None
+    for key in remindsend.deliver(home, now, send, legacy=events, rows=rows, checkpoint=checkpoint,
+                                 dry=os.environ.get("LIFEOS_REMIND_DRY") == "1"):
+        _add(home, {"t": "reminddry", "day": now.date().isoformat(), "key": key})
 
 
 def _detail_kind(home, now):
@@ -755,6 +755,9 @@ class TelegramApi:  # pragma: no cover - needs the network and a real bot
 
     def updates(self, offset):
         return self._call("getUpdates", offset=offset, timeout=0).get("result", [])
+
+    def send_reminder(self, text):
+        remindsend.send_message(self._call, self.chat_id, text)
 
 
 def cmd_telegram(args):

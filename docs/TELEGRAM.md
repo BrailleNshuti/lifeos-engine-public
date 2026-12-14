@@ -37,6 +37,16 @@ Limits: GitHub keeps one waiting run per workflow, so a burst of three or more m
 Custom questions from the hourly bank are labelled **Course evidence unverified**. The local Study audit checks the separate source-backed question banks.
 
 
+## Cockpit reminders while the browser is closed
+
+The hourly job sends due and overdue reminders from the private queue between 06:00 and 22:00 in the configured time zone, up to four per day. The next successful tick catches up after a missed run. A synced reminder can reach you while the laptop is asleep. New reminders and edits saved offline reach the queue after the laptop reconnects and syncs.
+
+1. In the **private** data repository, create a branch named `telegram-reminders` containing a root `reminders.json` file with `[]`. The existing `telegram-hourly` job needs write access to `telegram-logs` to save a delivery claim before sending.
+2. From the engine checkout, run `python -m lifeos.remindcloud --home PATH --repo OWNER/PRIVATE-REPO` using GitHub CLI credentials for the private repository. Schedule this command every few minutes independently of the Cockpit. It uploads only dates and text for open reminders and leaves the queue alone when it already matches.
+3. Use **Done** in Today to remove an item from the next sync. The `reminders-off` file in the local home publishes an empty queue on the next sync. Removing the file resumes delivery. `LIFEOS_REMIND_DRY=1` on the sending job records would-send events without consuming the reminders.
+
+Keep the data repository private. GitHub retains queue revisions containing reminder text. The delivery log on `telegram-logs` contains only hashed identifiers, dates and status. A confirmed Telegram rejection can be retried on a later tick. A lost acknowledgement leaves an unconfirmed claim for inspection, because sending again could produce a second message. Inspect `logs/telegram-reminder-deliveries.json` on that branch if a reminder may have been affected.
+
 ## Rounds, Hint and Skip
 Each hour from 07:00 to 21:00 starts a round of five multiple-choice questions: tap an answer and the next question arrives in the same message with the feedback, a progress bar and your streak. The 07:00 round is one SQL task and the 21:00 round one written task when `plan/rubrics/*.md` exists; otherwise they are normal rounds. Buttons: A to D, Hint (rules out one wrong option) and Skip. Commands: /round (start now), /streak, /hint, /skip. Redeploy `integrations/telegram-worker.js` once so the Hint and Skip buttons are forwarded (a plain redeploy, no new webhook).
 

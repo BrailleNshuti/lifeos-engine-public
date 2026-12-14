@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Sync open Cockpit reminders to an optional private GitHub queue and deliver them from the hourly Telegram job, with a durable claim before sending and retry only after a confirmed rejection.
 
 ## [0.5.3] - 2026-12-14
 - Today targets the same captured idea or reminder across tabs, and retrying an interrupted idea-to-task conversion reuses the saved task. Capture actions have larger touch targets.
