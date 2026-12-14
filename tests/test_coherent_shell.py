@@ -35,3 +35,10 @@ def test_active_mode_scrolls_only_the_horizontal_strip():
     """
     r = subprocess.run([node, "-e", source+script], check=True, capture_output=True, text=True)
     assert json.loads(r.stdout) == [55,37,37]
+
+
+def test_today_columns_are_not_start_aligned_when_stacked():
+    # Below 1100px .today-cols is a flex column; align-items:start there shrinks every card to its text.
+    from lifeos.layoutui import LAYOUT_CSS
+    rule = next(line for line in LAYOUT_CSS.splitlines() if "align-items:start" in line)
+    assert ".today-cols" not in rule

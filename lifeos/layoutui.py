@@ -20,7 +20,7 @@ LAYOUT_CSS = """
 #view :is(.card,.goal,.paper,.desk-paper,.focus-card){background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-6);box-shadow:var(--shadow);display:grid;gap:var(--sp-3);align-content:start;margin:0}
 #view details.card,#view .quiet-details.card{display:block;padding:var(--sp-4) var(--sp-6)}
 #view :is(.compass,.lf,.atelier,.study-first,.grid,.goals,.lf-grid,.week-desk,.today-cols,.col-main,.col-side){gap:var(--sp-4)}
-#view :is(.grid,.goals,.lf-grid,.week-desk,.today-cols,.study-first){align-items:start}
+#view :is(.grid,.goals,.lf-grid,.week-desk,.study-first){align-items:start}
 #view :is(.col-main,.col-side,.compass,.lf){align-items:stretch}
 .btn,.tap{line-height:1.25;padding-block:var(--sp-2);text-align:center}
 /* sub-tabs: underline, not buttons */

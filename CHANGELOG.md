@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Fix: on phones and tablets the Today cards no longer shrink to their text width (the stacked columns were start-aligned).
 - Cockpit: one primary next move, quieter desktop and phone navigation, easier task filters, readable Study sources and mock recovery, more legible weekly and intake views, and explicit unmeasured skill states.
 - Cockpit: copy an editable work brief for a selected timed task without its private URLs; it is a draft, not an outbound message.
 - Telegram: `/resume` reopens the exact live exercise without advancing it; old prompts cannot be scored against changed source content. Opt in with `/keep` to hold one quiz through the next normal hour without adding a backlog.
