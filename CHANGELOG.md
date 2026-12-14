@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Change: the big files cockpit, cli and telegram each lost 40-150 lines to new modules (cockpitdata, cliparse_tail, tgtext) so the next feature fits; Today opens the schedule by day, the score line sits in the week card, the capture box says "Idea or win", small labels are at least 11 px.
 - Fix: on phones and tablets the Today cards no longer shrink to their text width (the stacked columns were start-aligned).
 - Cockpit: one primary next move, quieter desktop and phone navigation, easier task filters, readable Study sources and mock recovery, more legible weekly and intake views, and explicit unmeasured skill states.
 - Cockpit: copy an editable work brief for a selected timed task without its private URLs; it is a draft, not an outbound message.
