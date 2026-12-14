@@ -13,7 +13,7 @@ def test_groups_cover_every_tab_once_and_aliases_resolve():
     code = navui.NAV_JS + "console.log(JSON.stringify({a:groupOf('tasks'),b:groupOf('recall'),c:groupOf('radar'),d:groupOf('nonsense'),e:groupOf('system')}))"
     if shutil.which("node") is None:
         pytest.skip("node not installed")
-    out = json.loads(subprocess.run(["node", "-e", "const state={};const DATA={};const esc=x=>x;const document={addEventListener(){}};" + code], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+    out = json.loads(subprocess.run(["node", "-"], input="const state={};const DATA={};const esc=x=>x;const document={addEventListener(){}};" + code, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert out == {"a": "plan", "b": "learn", "c": "direction", "d": "today", "e": "review"}
 
 
@@ -34,5 +34,5 @@ state.drafts['h-sleep'] = '7.5';
 afterRender(el);
 console.log(JSON.stringify({name:a.attrs['aria-label'], kept:b.attrs['aria-label'], value:a.value}));
 """
-    out = json.loads(subprocess.run(["node", "-e", "const state={tab:'today'};const DATA={};const esc=x=>x;const document={addEventListener(){}};" + code], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+    out = json.loads(subprocess.run(["node", "-"], input="const state={tab:'today'};const DATA={};const esc=x=>x;const document={addEventListener(){}};" + code, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
     assert out == {"name": "Sleep last night (hours)", "kept": "Note", "value": "7.5"}

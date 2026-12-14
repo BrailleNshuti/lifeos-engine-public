@@ -25,11 +25,22 @@ jobs:
         run: |
           lifeos prove --out proof.md
           lifeos numbers --html numbers.html
+      - name: Run and report the workbench journeys
+        shell: bash
+        run: |
+          node --version
+          test_status=0
+          pytest -q tests/test_backend_flow.py tests/test_study_telegram_flow.py tests/test_quiet_reader.py tests/test_telegram_bridge.py tests/test_tgresume.py tests/test_project_focus.py tests/test_capture_handrail.py tests/test_studio_continuity.py tests/test_intake_agenda.py --junitxml workbench.xml || test_status=$?
+          python scripts/workbench_proof.py --junit workbench.xml --commit "$(git rev-parse HEAD)" --out workbench.md
+          cat workbench.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$test_status"
       - name: History scan
         run: lifeos history-scan
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: proof
           path: |
             proof.md
             numbers.html
+            workbench.md

@@ -25,8 +25,10 @@ def test_comparison_does_not_infer_completion_date_or_transcript_acceptance():
     source = buildui.BUILD_JS.split("function mastersDesk(){",1)[1].split("function renderProjectChamber",1)[0]
     html = js("const esc=String, DATA="+json.dumps(data)+";function mastersDesk(){"+source+"console.log(mastersDesk())")
     assert "2027-12-01" in html and "2028-06-02" not in html
-    assert "6 ECTS (unverified)" in html and "UR transcript" in html and "WIT transcript" not in html
+    assert "6 ECTS" in html and "Unverified" in html and "UR transcript" in html and "WIT transcript" not in html
     assert "2028-09-10" in html and "Completion proof deadline" in html
+    assert '<th scope="row">Math gap</th>' in html
+    assert 'aria-label="Compare target intakes" tabindex="0"' in html
     assert applications.intake_targets(None) == []
 
 

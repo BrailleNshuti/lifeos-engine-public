@@ -19,6 +19,14 @@ function mockStyle(){
 .mk-q pre{white-space:pre-wrap;font:.82rem var(--font-mono);margin:6px 0 10px}.mk-q textarea{width:100%;min-height:110px}
 .mk-bars{display:grid;gap:10px;margin:14px 0}.mk-bar2{display:grid;grid-template-columns:150px 1fr 80px;gap:10px;align-items:center;font-size:.9rem}.mk-track{height:12px;border-radius:99px;background:var(--hair);overflow:hidden}.mk-fill{height:100%;background:var(--moss)}
 .mk-grade{font:800 3.2rem var(--font-display);line-height:1}@media (max-width:600px){.mk-bar2{grid-template-columns:100px 1fr 64px}}`;
+  st.textContent += `.mk-paper{max-width:76ch;padding:clamp(16px,3vw,30px);margin-bottom:14px}
+.mk-setup-control{max-width:48ch}.mk-setup-control label{display:block;font-weight:650;margin-bottom:4px}
+.mk-paper .btn,.mk-bar .btn,.mk-bar a,.mk-opt{min-height:44px}
+.mk-sheet{max-width:85ch;overflow-wrap:anywhere;min-width:0}.mk-sheet .mk-part{font-family:var(--font-display);font-size:1.04rem;scroll-margin-top:118px}
+.mk-jumps{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.mk-jumps button{min-height:44px}
+.mk-q textarea{font-size:1rem}.mk-history{margin-top:12px}.mk-result-focus{line-height:1.28}
+.mk-grade{margin-top:9px}.mk-opt:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (max-width:420px){.mk-bar{gap:6px;padding:8px}.mk-bar h2{flex-basis:100%}.mk-q{padding:10px}}`;
   document.head.appendChild(st);
 }
 function mockSave(){
@@ -32,23 +40,28 @@ function mockRestore(){
     if(s && s.sheet){ m.sheet = s.sheet; m.picks = s.picks || {}; m.endAt = s.endAt || 0; m.startedAt = s.startedAt || 0; m.sure = s.sure || {}; mockTick(); }
   }catch(e){}
 }
-async function mockLoad(){
-  const m = state.mock; if(m.topics || m.loading) return; m.loading = true;
+async function mockLoad(retry=false){
+  const m = state.mock; if((m.topics && !retry) || m.loading) return; m.loading = true;
+  if(retry) render();
   const r = await apiPost('/api/exam/topics', {}); m.loading = false;
-  m.topics = r ? r.topics : []; m.history = r && r.history ? r.history : {}; if(m.topics.length && !m.topics.includes(m.topic)) m.topic = m.topics[0]; render();
+  m.loadError=!Array.isArray(r?.topics);
+  m.topics=m.loadError ? [] : r.topics;
+  m.history=r?.history || {}; if(m.topics.length && !m.topics.includes(m.topic)) m.topic=m.topics[0]; render();
+  if(retry && state.tab==='mock') document.getElementById(m.loadError?'mock-load-retry':'mock-topic')?.focus();
 }
-function mockPick(t){ state.mock.topic = t; render(); }
+function mockPick(t){ state.mock.topic = t; }
 async function mockBuild(){
-  const m = state.mock; if(m.busy) return; m.busy = true; render();
-  const r = await apiPost('/api/exam/new', {topic: m.topic}); m.busy = false;
-  if(r){ m.sheet = r; m.picks = {}; m.result = null; m.endAt = Date.now() + r.minutes * 60000; m.startedAt = Date.now(); m.sure = {}; mockTick(); mockSave(); }
+  const m=state.mock; if(m.busy || !m.topics?.includes(m.topic)) return; m.busy=true; m.buildError=false; render();
+  const r = await apiPost('/api/exam/new', {topic: m.topic}); m.busy=false; m.buildError=!r;
+  if(r){ m.sheet=r; m.picks={}; m.result=null; m.endAt=Date.now()+r.minutes*60000; m.startedAt=Date.now(); m.sure={}; mockTick(); mockSave(); }
   render();
+  if(state.tab==='mock') document.getElementById(r?'mock-sheet-title':'mock-build')?.focus();
 }
 function mockSet(n, v, redraw){
   state.mock.picks[n] = v; mockSave(); const q = document.getElementById('mq-' + n);
   if(q) q.classList.toggle('done', !!String(v).trim());
   const c = document.getElementById('mk-count'); if(c) c.textContent = mockAnswered() + ' of ' + state.mock.sheet.items.length + ' answered';
-  if(redraw) document.querySelectorAll('#mq-' + n + ' .mk-opt').forEach(b => b.classList.toggle('on', b.dataset.l === v));
+  if(redraw) document.querySelectorAll('#mq-' + n + ' .mk-opt').forEach(b => {const pressed=b.dataset.l===v; b.classList.toggle('on',pressed); b.setAttribute('aria-pressed',String(pressed));});
 }
 function mockAnswered(){ return Object.values(state.mock.picks).filter(v => String(v).trim()).length; }
 function mockTick(){
@@ -66,12 +79,13 @@ async function mockMark(){
   if(open && !confirm(open + ' question(s) are empty and score 0. Mark it now?')) return;
   m.busy = true; render();
   const r = await apiPost('/api/exam/mark', {id: m.sheet.id, answers: m.picks, sure: m.sure, elapsed: Math.round((Date.now() - (m.startedAt || Date.now())) / 1000)}); m.busy = false;
-  if(r){ m.result = r; clearInterval(m.timer); mockSave(); } render();
+  if(r){ m.result=r; clearInterval(m.timer); mockSave(); } render();
+  if(state.tab==='mock') document.getElementById(r?'mock-result-title':'mock-mark')?.focus();
 }
 function mockItem(it){
   const pts = `<span class="mk-pts">${it.points} pt</span>`;
   let body;
-  if(it.kind === 'mc') body = `<div class="mk-opts">${Object.entries(it.options).map(([l, t]) => `<button class="mk-opt ${state.mock.picks[it.n] === l ? 'on' : ''}" data-l="${l}" onclick="mockSet(${it.n},'${l}',true)"><b>${l}</b><span>${esc(t)}</span></button>`).join('')}</div>`;
+  if(it.kind === 'mc') body = `<div class="mk-opts">${Object.entries(it.options).map(([l, t]) => `<button class="mk-opt ${state.mock.picks[it.n] === l ? 'on' : ''}" data-l="${l}" aria-pressed="${state.mock.picks[it.n] === l}" onclick="mockSet(${it.n},'${l}',true)"><b>${l}</b><span>${esc(t)}</span></button>`).join('')}</div>`;
   else body = `<pre>${esc(it.text.split('\n').slice(1).join('\n'))}</pre><textarea class="input mono" spellcheck="false" aria-label="Answer to question ${it.n}" placeholder="${it.kind === 'sql' ? 'Write your SQL here' : 'Write your answer in your own words'}" oninput="mockSet(${it.n},this.value)">${esc(state.mock.picks[it.n] || '')}</textarea>`;
   const head = it.kind === 'mc' ? it.text : it.text.split('\n')[0];
   const sure = it.kind === 'mc' ? `<label class="mk-pts"><input type="checkbox" ${state.mock.sure[it.n] ? 'checked' : ''} onchange="state.mock.sure[${it.n}]=this.checked;mockSave()"> I am sure</label>` : '';
@@ -133,15 +147,30 @@ function mockRepairReview(r){
 function mockResult(r){
   const bars = Object.entries(r.parts).map(([k, v]) => { const pct = v[1] ? Math.round(100 * v[0] / v[1]) : 0; return `<div class="mk-bar2"><span>${esc(k)}</span><div class="mk-track"><div class="mk-fill" style="width:${pct}%"></div></div><b>${v[0]}/${v[1]}</b></div>`; }).join('');
   const lines = r.lines.map(l => `<li>${esc(l)}</li>`).join('');
-  return `<section class="hero"><span class="eyebrow">Mock exam · marked</span><div class="mk-grade">${r.grade.toFixed(1)}</div><h1>${r.points} of ${r.max} points · ${r.percent}%</h1><p>${esc(mockTimeReview(r))} Sure and wrong: <b>${r.calibration ? r.calibration.sure_wrong : 0}</b> · unsure and right: <b>${r.calibration ? r.calibration.unsure_right : 0}</b>. Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
+  return `<section class="hero"><span class="eyebrow">Mock exam · marked</span><div class="mk-grade">${r.grade.toFixed(1)}</div><h1 class="mk-result-focus" id="mock-result-title" tabindex="-1">${r.points} of ${r.max} points · ${r.percent}%</h1><p>${esc(mockTimeReview(r))} Sure and wrong: <b>${r.calibration ? r.calibration.sure_wrong : 0}</b> · unsure and right: <b>${r.calibration ? r.calibration.unsure_right : 0}</b>. Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
   <section class="card"><div class="mk-bars">${bars}</div></section>
   <section class="card"><span class="eyebrow">What to fix</span>${lines ? `<ul class="list">${lines}</ul>` : '<p>Nothing to fix.</p>'}
-  <p>${r.to_recall ? r.to_recall + ' missed question(s) come back in your Telegram rounds.' : 'No new questions were added to your rounds.'}</p>
+  <p>${r.to_recall ? r.to_recall + ' missed question(s) were added to the recall pool.' : 'No new questions were added to your rounds.'}</p>
   <div class="chips"><button class="btn primary" onclick="setTab('drill')">Practice lab</button><button class="btn" onclick="state.mock.sheet=null;state.mock.result=null;mockSave();render()">Another mock</button></div></section>${mockRepairReview(r)}${mockRebuildShelf()}`;
 }
 function mockTrend(m){
   const rows = Object.entries(m.history || {}).map(([t, v]) => `<div class="mk-bar2"><span>${esc(t)}</span><div class="mk-track"><div class="mk-fill" style="width:${v[v.length - 1].percent}%"></div></div><b>${v.map(x => x.percent + '%').join(' → ')}</b></div>`).join('');
   return rows ? `<span class="eyebrow">Your mocks so far</span><div class="mk-bars">${rows}</div>` : '';
+}
+function mockSetup(m,live){
+  if(!live) return '<p>This saved copy cannot start a mock. Open the live Cockpit to choose a topic.</p>';
+  if(m.loading || !m.topics) return '<p role="status">Loading topics…</p>';
+  if(m.loadError) return '<p role="status">Could not load mock topics. Your saved work is unchanged.</p><button class="btn primary" id="mock-load-retry" onclick="mockLoad(true)">Try loading again</button>';
+  if(!m.topics.length) return '<p>No mock topics are available. Try a verified recall question or read a source instead.</p><a class="btn primary" href="#practice">Go to Recall</a>';
+  const options=m.topics.map(t=>`<option value="${esc(t)}"${t===m.topic?' selected':''}>${esc(typeof nice==='function' ? nice(t) : t)}</option>`).join('');
+  return `<div class="mk-setup-control"><label for="mock-topic">Choose a topic</label><select class="input" id="mock-topic" onchange="mockPick(this.value)">${options}</select>
+    <p>Allow the full sitting if you can. The clock starts when the paper opens.</p>
+    ${m.buildError?'<p role="status">The paper did not open. You can try again.</p>':''}
+    <button class="btn primary" id="mock-build" onclick="mockBuild()" ${m.busy?'disabled':''}>${m.busy?'Building…':'Build a mock exam'}</button></div>`;
+}
+function mockJump(part){
+  const heading=document.getElementById('mock-part-'+part);
+  if(heading){ heading.scrollIntoView({block:'start'}); heading.focus({preventScroll:true}); }
 }
 function renderMock(){
   mockStyle(); const m = state.mock, live = typeof location === 'undefined' || location.protocol !== 'file:';
@@ -149,16 +178,18 @@ function renderMock(){
   mockRestore();
   if(m.result) return mockResult(m.result);
   if(m.sheet){
-    const parts = [['mc', 'Part A · multiple choice'], ['sql', 'Part B · SQL'], ['written', 'Part C · written']];
-    const body = parts.map(([k, label]) => { const its = m.sheet.items.filter(i => i.kind === k); return its.length ? `<div class="mk-part">${label}</div>` + its.map(mockItem).join('') : ''; }).join('');
-    return `<div class="mk-bar"><span class="mk-clock" id="mk-clock">--:--</span><span id="mk-count">${mockAnswered()} of ${m.sheet.items.length} answered</span><button class="btn primary" onclick="mockMark()">${m.busy ? 'Marking…' : 'Mark it'}</button></div>
-      <section class="hero"><span class="eyebrow">${esc(m.sheet.topic)} · ${m.sheet.total} points · ${m.sheet.minutes} minutes</span><h1>No notes, no AI, no feedback until you mark.</h1></section>${body}`;
+    const parts = [['mc','Part A · multiple choice'],['sql','Part B · SQL'],['written','Part C · written']]
+      .filter(([kind])=>m.sheet.items.some(item=>item.kind===kind));
+    const body = parts.map(([kind,label])=>`<section aria-labelledby="mock-part-${kind}"><h2 class="mk-part" id="mock-part-${kind}" tabindex="-1">${label}</h2>` +
+      m.sheet.items.filter(item=>item.kind===kind).map(mockItem).join('')+'</section>').join('');
+    const left=Math.max(0,Math.round((m.endAt-Date.now())/1000));
+    const clock=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+    return `<div class="mk-sheet"><header class="page-heading"><div><p class="mono">${esc(m.sheet.topic)} · ${m.sheet.total} points · ${m.sheet.minutes} minutes</p><h1 id="mock-sheet-title" tabindex="-1">Timed paper</h1><p>No notes, no AI. Feedback stays hidden until you submit.</p></div></header>
+      <div class="mk-bar"><span class="mk-clock" id="mk-clock" role="timer" aria-label="Time remaining">${clock}</span><span id="mk-count">${mockAnswered()} of ${m.sheet.items.length} answered</span><button class="btn primary" id="mock-mark" onclick="mockMark()" ${m.busy?'disabled':''}>${m.busy?'Marking…':'Mark it'}</button></div>
+      <nav class="mk-jumps" aria-label="Jump to paper section">${parts.map(([kind,label])=>`<button class="btn" onclick="mockJump('${kind}')">${label}</button>`).join('')}</nav>${body}</div>`;
   }
-  if(typeof drillStyle === 'function') drillStyle();
-  const chips = (m.topics || []).map(t => `<button class="dr-chip ${t === m.topic ? 'on' : ''}" aria-pressed="${t === m.topic}" onclick='mockPick(${esc(JSON.stringify(t))})'>${esc(t)}</button>`).join('');
-  return `<section class="hero"><span class="eyebrow">Mock exam</span><h1>Mock exam</h1><p>One sheet, one clock, one mark. Missed questions go to Recall and to your phone.</p></section>
-    <section class="card"><div class="dr-row">${chips || '<span class="empty">' + (live ? 'Loading topics…' : 'Open the live Cockpit to load topics') + '</span>'}</div>
-    ${mockTrend(m)}
-    <p><button class="btn primary" onclick="mockBuild()" ${live && m.topics ? '' : 'disabled'}>${m.busy ? 'Building…' : 'Build a mock exam'}</button></p></section>${mockRebuildShelf()}`;
+  return `<header class="page-heading"><div><p class="mono">One timed sitting, then one fix</p><h1>Mock exam</h1></div></header>
+    <section class="card mk-paper"><h2>Start a timed paper</h2>${mockSetup(m,live)}</section>
+    ${m.history && Object.keys(m.history).length ? `<details class="card quiet-details mk-history"><summary>Past mock scores</summary>${mockTrend(m)}</details>` : ''}${mockRebuildShelf()}`;
 }
 """

@@ -92,6 +92,34 @@ function projectEdit(id){
   const panel=document.getElementById('task-'+id)?.querySelector('[data-project-focus]');
   if(panel){ panel.open=true; panel.querySelector('summary')?.focus(); }
 }
+function projectBriefLine(value){
+  return String(value||'').replace(/(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/gi,'[link omitted]')
+    .replace(/[\r\n\t]+/g,' ').replace(/\s{2,}/g,' ').trim().slice(0,350);
+}
+function projectBrief(t,row){
+  const line=(type,value)=>{const safe=projectBriefLine(value);return safe?type+': '+safe:'';};
+  return ['WORK BRIEF · DRAFT — review before sharing', line('Task',t.goal||t.id),
+    line(row.minutes+'-minute outcome',projectStep(row)), line('Finish evidence',t.done_when),
+    line('Resume note',row.checkpoint),
+    'Bring back: what changed, one check you ran, and where to resume.',
+    'Keep private links and course content out of anything you share.'
+  ].filter(Boolean).join('\n');
+}
+async function projectCopyBrief(button){
+  const section=button.closest('[data-project-launch]'), status=section.querySelector('[data-brief-status]');
+  const t=(DATA.tasks||[]).find(task=>task.id===button.dataset.project);
+  if(!t){status.textContent='This task is no longer available.';return;}
+  const text=projectBrief(t,projectRead(t.id));
+  const fallback=section.querySelector('[data-brief-preview]'), field=fallback.querySelector('textarea');
+  field.value=text;
+  try{
+    await navigator.clipboard.writeText(text);
+    status.textContent='Draft copied. Review it before sharing.';
+  }catch(e){
+    fallback.open=true; field.focus(); field.select();
+    status.textContent='Clipboard unavailable. The draft is selected below for manual copy.';
+  }
+}
 function projectLaunchCard(tasks, compact=false){
   const t=projectActive(tasks);
   if(!t) return '';
@@ -107,7 +135,12 @@ function projectLaunchCard(tasks, compact=false){
       ${href?`<a class="btn primary" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Open work section ↗</a>`:''}
       ${brief?`<a class="btn" href="${esc(brief)}" target="_blank" rel="noopener noreferrer">Open brief ↗</a>`:''}
       <button class="btn" data-project="${esc(t.id)}" onclick="projectEdit(this.dataset.project)">Edit work card</button>
-    </div></section>`;
+      <button class="btn" data-project="${esc(t.id)}" onclick="projectCopyBrief(this)">Copy draft work brief</button>
+    </div>
+    <p class="mono">Check before sharing. Leave private links and course content out.</p>
+    <p class="mono studio-sync" data-brief-status role="status"></p>
+    <details class="quiet-details" data-brief-preview><summary>View draft text</summary><label class="mono">Selected work brief<textarea class="input" rows="7" readonly placeholder="Use Copy draft work brief to prepare the text."></textarea></label></details>
+    </section>`;
   return compact ? `<details class="quiet-details"><summary>Resume pinned work</summary>${card}</details>` : card;
 }
 """

@@ -139,13 +139,16 @@ function weeklyReview(){
       <label>Focus block<select name="minutes" class="input" aria-label="Focus block"><option value="15">15 minutes</option><option value="45" selected>45 minutes</option><option value="90">90 minutes</option></select></label>
       <button type="submit" class="btn primary">Save commitment</button>
     </form></details>` : '';
-  return `<div class="week-desk"><section class="week-focus" aria-label="Weekly progress">
+  const telegram=telegramWeeklyNote(week), receipts=telegramReceipts(week);
+  return `<div class="week-desk review-desk"><section class="week-focus" aria-label="Weekly progress">
     <label for="review-week">Week</label><select class="input" id="review-week" onchange="state.reviewWeek=this.value;render();document.getElementById('review-week').focus()">${options}</select>
     <h2>${rows.length ? count+' of '+rows.length+' commitments proved' : 'What will you finish?'}</h2>
     <p>${rows.length ? 'Review the evidence you kept and decide what to carry forward.' : 'Pick an outcome, name the proof, and plan a small first step.'}</p>
     ${rows.length ? `<progress value="${count}" max="${rows.length}" aria-label="Commitments proved"></progress>` : ''}</section>
-    <section class="week-sheet" aria-label="Weekly agenda"><h2>Weekly agenda</h2>${telegramWeeklyNote(week)}${telegramReceipts(week)}
-    ${weeklyAgenda(rows,week)}</section></div>${form}`;
+    <section class="week-sheet review-agenda" aria-label="Weekly agenda"><h2>Weekly agenda</h2>
+    ${weeklyAgenda(rows,week)}</section>
+    ${telegram||receipts ? `<section class="review-practice" aria-labelledby="review-practice-heading"><h2 id="review-practice-heading">Practice evidence</h2>${telegram}${receipts}</section>` : ''}
+    ${form}</div>`;
 }
 async function postWeekly(payload, control, fields=[]){
   if(control.disabled) return;
@@ -176,6 +179,7 @@ function carryWeekly(button){postWeekly({action:'carry',week:button.dataset.week
 """
 WEEKLY_CSS = """
 .week-desk{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;margin-block:0 16px;align-items:start}
+.review-desk{grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-content:start}.review-agenda{margin:0}.review-practice{grid-column:2;padding:4px 0 12px;border-block-end:1px solid var(--line);display:grid;gap:7px}.review-practice h2{font-size:1rem;margin:0}.review-practice p{margin:0}.review-practice summary{cursor:pointer;min-height:44px;padding-block:10px}
 .week-focus,.week-sheet{min-width:0;border-radius:12px;padding:clamp(16px,3vw,30px);display:grid;gap:12px;align-content:start}
 .week-focus{background:var(--accent-soft);color:var(--ink);border:1px solid var(--line)}
 .week-focus h2{font-size:var(--fs-6);line-height:1.15;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}
@@ -194,5 +198,5 @@ WEEKLY_CSS = """
 .week-form{display:grid;gap:10px}.week-form label{display:grid;gap:4px}.week-form button,.week-list .chip{justify-self:start}
 .week-proof{border-inline-start:3px solid #478d6d;padding-inline-start:10px}
 .week-active{display:grid;gap:10px}.week-active [role=timer]{font-size:1.5rem;font-variant-numeric:tabular-nums}
-@media(max-width:760px){.week-desk{grid-template-columns:minmax(0,1fr);gap:12px}}
+@media(max-width:760px){.week-desk{grid-template-columns:minmax(0,1fr);gap:12px}.review-practice{grid-column:1}}
 """

@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, remindcloud, remindsend, skillproof, sqldrill, study, tgreceipt, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tgreceipt, tgresume, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .guard import private_patterns, scan_text
@@ -182,13 +182,6 @@ def _open_drill(events, pending, now=None):
     return None
 
 
-def _rubric_tasks(home):
-    tasks = []
-    for f in sorted((Path(home) / "plan" / "rubrics").glob("*.md")):
-        tasks += writing.parse(f.read_text(encoding="utf-8-sig"))
-    return tasks
-
-
 def _ask_drill(home, api, kind, now, title=""):
     lead = title + "\n\n" if title else ""
     events = read_events(home)
@@ -196,10 +189,10 @@ def _ask_drill(home, api, kind, now, title=""):
     if kind == "sql":
         seed = int(now.strftime("%y%m%d")) * 10 + n
         t = sqldrill.task_from(seed)
-        _add(home, {"t": "sqlask", "at": now.isoformat(timespec="minutes"), "seed": seed})
-        api.send(lead + f"SQL task ({t['points']} points): {t['text']}\n\n{sqldrill.show(t)}\n\nReply with your SQL (several statements are fine).")
+        _add(home, {"t": "sqlask", "at": now.isoformat(timespec="minutes"), "seed": seed, "fingerprint": tgresume.fingerprint(t)})
+        api.send(lead + tgresume.sql_prompt(t))
         return
-    tasks = _rubric_tasks(home)
+    tasks = tgresume.rubric_tasks(home)
     if not tasks:
         api.send("No rubric yet: add plan/rubrics/<topic>.md (topic | points | task | concept: keywords; ...).")
         return
@@ -207,12 +200,12 @@ def _ask_drill(home, api, kind, now, title=""):
     if now.weekday() == 6 and now.hour == LAST_HOUR and title:
         index, concept = skillproof.teachback(home, tasks)
         if concept:
-            fingerprint = hashlib.sha256(json.dumps(concept, sort_keys=True).encode()).hexdigest()
-            _add(home, {"t": "writeask", "at": now.isoformat(timespec="minutes"), "i": index, "teachback": fingerprint})
+            fingerprint = tgresume.fingerprint(concept)
+            _add(home, {"t": "writeask", "at": now.isoformat(timespec="minutes"), "i": index, "teachback": fingerprint, "fingerprint": tgresume.fingerprint(tasks[index])})
             api.send(lead + f"Teach-back: Explain {concept['label']} in four sentences.")
             return
-    _add(home, {"t": "writeask", "at": now.isoformat(timespec="minutes"), "i": i})
-    api.send(lead + f"Written task ({tasks[i]['points']:g} points): {tasks[i]['task']}\n\nReply in full sentences.")
+    _add(home, {"t": "writeask", "at": now.isoformat(timespec="minutes"), "i": i, "fingerprint": tgresume.fingerprint(tasks[i])})
+    api.send(lead + tgresume.written_prompt(tasks[i]))
 
 
 def _mark_drill(home, api, drill, text, now):
@@ -223,11 +216,7 @@ def _mark_drill(home, api, drill, text, now):
         _add(home, {"t": "sqlmark", "at": at, "id": t["id"], "earned": got, "points": t["points"]})
         api.send(f"{got:g}/{t['points']}: {why}" + ("" if got == t["points"] else f"\nReference: {' '.join(t['ref'])}"))
         return
-    tasks = _rubric_tasks(home)
-    task = tasks[drill["i"]] if drill["i"] < len(tasks) else None
-    if drill.get("teachback") and task:
-        concepts = [c for c in task["concepts"] if hashlib.sha256(json.dumps(c, sort_keys=True).encode()).hexdigest() == drill["teachback"]]
-        task = {**task, "concepts": concepts} if concepts else None
+    task = tgresume.written_task(home, drill)
     if task is None:
         _add(home, {"t": "writemark", "at": at, "earned": 0, "points": 0, "expired": True})
         api.send("The rubric changed. Send /write for a fresh task.")
@@ -242,18 +231,7 @@ def _mark_drill(home, api, drill, text, now):
     api.send(f"{got:g}/{task['points']:g}" + (f". Missing: {', '.join(missing)}." if missing else ". All concepts present.") + " (keyword check: compare with your course material.)")
 
 
-def _round(events):
-    """The running round: {kind, size, asked, right, at} or None. A round ends when its size is reached or a new one starts."""
-    idx = max((i for i, e in enumerate(events) if e["t"] == "round"), default=None)
-    if idx is None or any(e["t"] == "roundend" for e in events[idx + 1:]):
-        return None
-    after = events[idx + 1:]
-    r = events[idx]
-    return {"kind": r["kind"], "size": r["size"], "asked": sum(1 for e in after if e["t"] == "asked"),
-            "right": sum(1 for e in after if e["t"] == "answered" and e["ok"]),
-            "attempted": sum(1 for e in after if e["t"] == "answered"),
-            "skipped": sum(1 for e in after if e["t"] == "skipped"),
-            "seen": {e["qid"] for e in after if e["t"] == "asked"}, "at": r["at"]}
+_round = tgkeep.round_state
 
 
 def _streak(events):
@@ -287,7 +265,7 @@ def _start_round(home, api, now, lead=""):
 def _record_question(home, question, now):
     ask = uuid.uuid4().hex
     _add(home, {"t": "asked", "at": now.isoformat(timespec="minutes"), "qid": question["qid"],
-                "topic": question["topic"], "ask_id": ask})
+                "topic": question["topic"], "ask_id": ask, "fingerprint": tgresume.fingerprint(question)})
     return ask
 
 
@@ -443,8 +421,11 @@ def _handle_reply(home, api, text, now, update_id=None):
     if pick and (not pending or (pick.group(1) not in refs and (pick.group(1) or "ask_id" in pending))):
         api.send("That question is already closed. Send next for a new one.")
         return
+    question = _lookup_question(home, pending["qid"]) if pending else None
+    if question and pending.get("fingerprint") not in (None, tgresume.fingerprint(question)):
+        api.send("The question changed. Nothing was scored. Send /skip to close it.")
+        return
     if pick:
-        question = _lookup_question(home, pending["qid"])
         opts = choices.options(question, salt) if question else []
         num = int(pick.group(2))
         sure = num > 4  # buttons 5 to 8 are A to D with "I am sure"
@@ -461,7 +442,6 @@ def _handle_reply(home, api, text, now, update_id=None):
         _add(home, {"t": "note", "at": now.isoformat(timespec="minutes"), "text": text})
         api.send("Noted.")
         return
-    question = _lookup_question(home, pending["qid"])
     if question is None and str(pending["qid"]).startswith("study:"):
         _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
         api.send("That Study card is no longer approved or current. No answer was scored.")
@@ -589,14 +569,17 @@ def tick(home, api, chat_id, now):
         _once(home, events, now, "evening", _evening_text, api)
     if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now):
         hour_key = f"{iso}T{now.hour:02d}"
-        if not any(e["t"] in ("asked", "round") and e["at"].startswith(hour_key) for e in events):
+        if not tgkeep.slot_handled(events, hour_key):
             kind = _detail_kind(home, now) if now.hour in (FIRST_HOUR, LAST_HOUR) else None
             served = hourlesson.serve(home, now, events)
             if served:
                 for part in tgstyle.split_message(served[0]):
                     api.send(part)
-            if kind:
-                pending = _pending(events)
+            pending = _pending(events)
+            if tgkeep.held(events, now, pending, kind or focus.sprint(home, now.date())):
+                _add(home, {"t": "keep_used", "at": now.isoformat(timespec="minutes")})
+                api.send("Continue current round with /resume, or send /round to switch. No extra round was queued.")
+            elif kind:
                 if pending:
                     _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
                 _add(home, {"t": "round", "kind": "detail", "size": 1, "at": now.isoformat(timespec="minutes")})
@@ -629,7 +612,7 @@ def _detail_kind(home, now):
 
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
-        "/notes (saved today), /receipt (latest quiz save), /studycard [topic] (verified typed recall), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
+        "/notes (saved today), /receipt (latest quiz save), /resume (show open practice), /keep (hold the current quiz next hour), /studycard [topic] (verified typed recall), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
         "Voice notes are not read yet: please type.")
 
 
@@ -702,6 +685,18 @@ def _reply_body(home, api, text, now, update_id=None):
             api.send("No current, verified Study card has opted in for that topic.")
             return
         _send_question(api, card, lead="Verified Study recall. Type a short answer.", salt=_record_question(home, card, now))
+    elif word == "/keep":
+        ev = read_events(home)
+        pending = _pending(ev)
+        hold, message = tgkeep.request(ev, now, pending if not _open_drill(ev, pending, now) else None,
+                                       LAST_HOUR, focus.sprint(home, now.date()) or (now.hour + 1 == LAST_HOUR and _detail_kind(home, now)), _paused(ev, now))
+        if hold:
+            _add(home, hold)
+        api.send(message)
+    elif word == "/resume":
+        ev = read_events(home)
+        pending = _pending(ev)
+        tgresume.resend(home, api, pending, _open_drill(ev, pending, now), _round(ev), _lookup_question, _send_question)
     elif word == "/receipt":
         api.send(tgreceipt.status(read_events(home)))
     elif word == "/score":

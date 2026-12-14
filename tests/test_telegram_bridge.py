@@ -70,6 +70,13 @@ def test_scoped_answer_round_trip(tmp_path, monkeypatch):
     letter = next(line[0] for line in sent[-1]["text"].splitlines() if line[1:] == f") {answer}")
     button = next(v["callback_data"] for v in variants[0] if v["text"] == letter)
 
+    resume = worker(typed(104, "/resume"))
+    assert consume(resume["dispatches"][0]) == 0
+    assert "Still open" in sent[-1]["text"]
+    assert json.loads(sent[-1]["reply_markup"])["inline_keyboard"] == variants
+    assert telegram._pending(telegram.read_events(tmp_path)) == pending
+    assert not cockpit.build_cockpit_data(tmp_path)["telegram_receipts"]
+
     update = tap(102, button)
     for result in ("network", "rejected"):
         assert worker(update, github=result) == {"status": 502, "dispatches": [], "spinnerAcks": []}

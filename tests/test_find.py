@@ -19,7 +19,7 @@ DATA = {"study_engine": {"sources": [{"title": "Graph algorithms notes", "subjec
 def run(js):
     code = navui.NAV_JS + js
     pre = f"const state={{tab:'today'}};const DATA={json.dumps(DATA)};const esc=x=>x;const document={{addEventListener(){{}}}};"
-    return json.loads(subprocess.run(["node", "-e", pre + code], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+    return json.loads(subprocess.run(["node", "-"], input=pre + code, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
 
 
 def test_finds_pages_sources_and_tasks_by_any_word():

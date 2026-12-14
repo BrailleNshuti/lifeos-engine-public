@@ -1,0 +1,37 @@
+"""Navigation chrome and focus behavior shared by all Cockpit views."""
+import json
+import shutil
+import subprocess
+
+import pytest
+
+from lifeos import cockpit, navui
+
+
+def test_shell_has_separate_workspace_navigation_and_utilities(demo):
+    html = cockpit.render_cockpit_html(demo)
+    assert '<nav class="workspace-nav" aria-label="Workspace">' in html
+    assert '<div class="rail-tools" role="group" aria-label="Workspace tools">' in html
+    assert 'class="phone-tools" role="group" aria-label="Workspace tools"' in html
+    assert 'scrollActiveSubnav(el)' in html
+
+
+def test_active_mode_scrolls_only_the_horizontal_strip():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is not installed")
+    body = navui.NAV_JS.split("function scrollActiveSubnav", 1)
+    assert len(body) == 2
+    source = "function scrollActiveSubnav" + body[1].split("function afterRender", 1)[0]
+    script = """
+    const strip={scrollLeft:10, getBoundingClientRect:()=>({left:20,right:220})};
+    let position={left:195,right:265};
+    const active={getBoundingClientRect:()=>position};
+    const root={querySelector:s=>s==='.subnav'?strip:active};
+    scrollActiveSubnav(root); const right=strip.scrollLeft;
+    position={left:2,right:80}; scrollActiveSubnav(root); const left=strip.scrollLeft;
+    position={left:45,right:90}; scrollActiveSubnav(root);
+    console.log(JSON.stringify([right,left,strip.scrollLeft]));
+    """
+    r = subprocess.run([node, "-e", source+script], check=True, capture_output=True, text=True)
+    assert json.loads(r.stdout) == [55,37,37]

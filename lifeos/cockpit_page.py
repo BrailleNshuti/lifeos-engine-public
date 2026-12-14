@@ -71,9 +71,9 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
     <div class="brand">
       <b>LifeOS</b>
       <span class="mono" id="week-badge"></span>
-      <div class="rail-tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     </div>
     __LIFEOS_NAV_HTML__
+    <div class="rail-tools" role="group" aria-label="Workspace tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus(this)">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     <div class="legacy-nav" hidden>
     __LIFEOS_BUILD_NAV__
     __LIFEOS_RADAR_NAV__
@@ -90,7 +90,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
     </details>
     </div>
   </div></aside>
-  <div class="phone-tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus()">Focus</button><button class="rail-tool" id="theme-toggle2" onclick="toggleTheme()">Use dark</button></div>
+  <div class="phone-tools" role="group" aria-label="Workspace tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus(this)">Focus</button><button class="rail-tool" id="theme-toggle2" onclick="toggleTheme()">Use dark</button></div>
   <main class="main" id="view"></main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -143,10 +143,15 @@ function applyStudioRoute(hash){
 }
 window.addEventListener('hashchange', () => applyStudioRoute(location.hash));
 
-function toggleFocus(){
+function toggleFocus(from){
+  if(!state.focusMode) state.focusReturn=from || (document.activeElement?.tagName==='BUTTON' ? document.activeElement : null);
   state.focusMode=!state.focusMode;
   document.body.classList.toggle('focus-mode',state.focusMode);
-  render(); (state.focusMode ? document.getElementById('studio-exit') : document.querySelector('#view h1'))?.focus();
+  render();
+  const heading=document.querySelector('#view h1');
+  if(heading) heading.setAttribute('tabindex','-1');
+  (state.focusMode ? document.getElementById('studio-exit') : (state.focusReturn?.isConnected ? state.focusReturn : heading))?.focus({preventScroll:true});
+  if(!state.focusMode) state.focusReturn=null;
 }
 
 function toggleTheme(){
@@ -165,7 +170,7 @@ function syncThemeButton(){
 
 document.querySelectorAll('.nav').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 document.addEventListener('keydown', event => {
-  if(event.key === 'Escape' && document.body.classList.contains('focus-mode')) toggleFocus();
+  if(event.key === 'Escape' && !event.defaultPrevented && document.body.classList.contains('focus-mode')) toggleFocus();
   if((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'){
     event.preventDefault(); findOpen();
   }
@@ -205,8 +210,8 @@ function renderLearning(){
   const streak = s.streak || {current:0,longest:0,active_days_7:0,nudge:'Complete one recall today.'};
   const weather = verified ? 'Verified questions available for practice' : 'No verified questions available';
   return `
-    <header class="page-heading"><h1>Learn</h1></header>
-    ${recallDesk(s)}
+    <header class="page-heading"><div><p class="mono">One question or one focused block</p><h1>Learn</h1></div></header>
+    ${recallDesk(s,true)}
     <details class="week-sheet" ${state.studyToolsOpen || state.timerRunning?'open':''} ontoggle="state.studyToolsOpen=this.open"><summary>Study timer and evidence</summary>
     <div class="atelier study-first">
       <section class="work-surface desk-paper focus-card">
@@ -252,7 +257,7 @@ function renderPractice(){
   const s = DATA.study_engine;
   const pv = practiceView(s, state.practiceMode || (state.revealedAnswer ? 'recall' : ''));
   if(pv.mode === 'verify') return practiceSwitch(pv) + verifyDesk(s, pv);
-  return `<header class="page-heading"><h1>Recall</h1></header>${practiceSwitch(pv)}${recallDesk(s)}`;
+  return `<header class="page-heading"><div><p class="mono">Recall first, then check the source</p><h1>Recall</h1></div></header>${practiceSwitch(pv)}${recallDesk(s)}`;
 }
 
 function renderRecall(){ return renderPractice(); }
@@ -330,13 +335,20 @@ function itemCard(){
 }
 function renderToday(){
   const shape = todayShape(state.checkin);
-  const w = DATA.week, pf = DATA.profile || {}, h = w.health || {}, life = DATA.life || {};
+  const h = DATA.week.health || {}, life = DATA.life || {};
   const active = (DATA.tasks || []).filter(t => !['done','archived'].includes(t.status));
   const hour = new Date().getHours();
   const commitment = urgentCommitment();
   const sprint = DATA.sprint;
   const pick = todayPriority(shape.gentle,commitment,sprint), {card:next,priority} = pick;
-  const explain = explainToday(pick,shape.gentle,commitment,sprint,!!projectActive(active),!!DATA.study_engine.due_count);
+  const focusRunning = state.weeklyFocus && weeklyItems().some(item=>item.id===state.weeklyFocus.id && item.status==='open');
+  const projectFirst = !focusRunning && !priority && !shape.gentle && !!projectActive(active);
+  const fitting = chooseWeeklyStep(weeklyItems(),weeklyBudget());
+  const whyDesk = focusRunning ? 'Your open focus block stays first so you can finish it or record proof.' :
+    !projectFirst && !(priority && next) && fitting ? 'This weekly commitment has a step that fits your available time.' :
+    !projectFirst && !(priority && next) && weeklyBudget()===15 ? 'Your 15-minute budget puts one small step first.' : '';
+  const explain = whyDesk ? `<details class="quiet-details"><summary>Why this first?</summary><p>${whyDesk}</p></details>` :
+    explainToday(pick,shape.gentle,commitment,sprint,projectFirst,!!DATA.study_engine.due_count);
   const botAlert = (DATA.bot || {}).state === 'stale';
   const recommendations = [];
   if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
@@ -350,38 +362,36 @@ function renderToday(){
   const todayIso = isoLocal(new Date()), classToday = (life.classes||[]).filter(c => c.date === todayIso).map(c => c.what), nextClass = (life.classes||[]).find(c => c.date > todayIso), nowHm = new Date().toTimeString().slice(0,5), plan = (life.schedule||[]).filter(x => x.time >= nowHm).slice(0,4);
   const classHtml = classToday.length ? `<div class="slot next"><span class="t">Class</span><span>${esc(classToday.join(' · '))}</span></div>` : (nextClass ? `<p class="empty">No class today. Next: ${esc(nextClass.date)} ${esc(nextClass.what)}</p>` : ''), planHtml0 = plan.length ? plan.map((x,i) => `<div class="slot ${i===0?'next':''}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') : `<p class="empty">${(life.schedule||[]).length ? 'Nothing else planned today. Rest counts.' : 'Nothing planned yet. Plan your day on the Life tab.'}</p>`;
   const planHtml = classHtml + planHtml0;
-  const dls = (DATA.now.deadlines || []).map(x => `<li><span>${esc(x)}</span><span class="pill clay">Deadline</span></li>`).join('');
-  const courses = (pf.courses || []).map(course => `<div class="course"><span class="mono">${esc(course.code)}</span><b>${esc(course.title)}</b>${course.focus ? `<span class="mono">Current focus · ${esc(course.focus)}</span>` : ''}</div>`).join('');
-  const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
   return `
     <div class="compass">
       <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
       <div class="today-cols">
         <div class="col-main">
-      <div class="t-o0">${!priority && !shape.gentle ? projectLaunchCard(active) : ''}${fieldDesk(next || rescueCard(hour),priority)}${priority || shape.gentle ? projectLaunchCard(active,shape.gentle) : ''}</div>
-      <div class="t-o1">${explain}${whyStrip()}</div>
+      <div class="t-o0">${projectFirst ? projectLaunchCard(active) : fieldDesk(next || rescueCard(hour),priority)}</div>
+      <div class="t-o1">${explain}</div>
+      ${projectFirst ? `<details class="card quiet-details"><summary>Other work options</summary>${fieldDesk(next || rescueCard(hour),priority)}</details>` : projectLaunchCard(active,true)}
       <div class="t-o4">${captureCard()}</div>
       <div class="t-o6">
-      <section class="card now-card"><h2 class="sub">Now</h2>
+      <details class="card quiet-details now-card"><summary>Schedule and other priorities</summary>
         <div class="now-grid">
           <div><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</div>
           <div><span class="eyebrow">Today</span>${gymToday ? `<div class="gymday">${esc(gymToday)}</div>` : ''}${planHtml}</div>
           <div><span class="eyebrow">Other priorities</span>${recs}</div>
         </div>
-      </section>
+      </details>
       </div>
       <div class="t-o9">
       ${shape.extras ? itemCard() + sureCard() : ''}
       </div>
       <div class="t-o10">
-      <details class="card quiet-details" ${hour >= 18 ? 'open' : ''}><summary>Evening check-in · ten seconds, the one that counts</summary><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn" onclick="submitCheckin()">Save evening check-in</button></details>
+      <details class="card quiet-details" ${hour >= 18 ? 'open' : ''}><summary>Evening check-in</summary><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn" onclick="submitCheckin()">Save evening check-in</button></details>
       </div>
       
 
         </div>
         <aside class="col-side" aria-label="Upcoming and learning">
-      <div class="t-o0">${weeklySummary()}</div>
-      <div class="t-o5">${upcomingCard()}</div>
+      <div class="t-o2">${upcomingCard()}</div>
+      <details class="card quiet-details"><summary>Weekly progress and proof</summary>${weeklySummary()}${whyStrip()}</details>
       <div class="t-o7">${learningCard()}</div>
       <div class="t-o8">
       ${!shape.gentle && botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : ''}
@@ -397,48 +407,37 @@ function renderTasks(){
   const lanes = ['all','personal','study','lab','work'];
   const statuses = ['all','doing','inbox','done'];
   const filtered = DATA.tasks.filter(t => (state.lane==='all' || t.lane===state.lane) && (state.status==='all' || t.status===state.status));
+  const filteredView=state.lane!=='all' || state.status!=='all';
+  const select=(key,label,values)=>`<label class="mono">${label}<select class="input" onchange="state[this.dataset.filter]=this.value;render()" data-filter="${key}">
+    ${values.map(v=>`<option value="${v}" ${state[key]===v?'selected':''}>${v==='all'?'All':v[0].toUpperCase()+v.slice(1)}</option>`).join('')}</select></label>`;
+  const stages=['Draft in progress','Draft ready','Submitted','Grade recorded'];
   const cards = filtered.map(t => {
     const pillColor = t.status==='done'?'mint':(t.status==='doing'?'copper':'steel');
-    const checks = (t.checklist||[]).map(c => `<li style="justify-content:flex-start"><input type="checkbox" ${c.done?'checked':''} disabled> <span style="${c.done?'text-decoration:line-through;color:var(--dim)':''}">${esc(c.text)}</span></li>`).join('');
-    return `
-      <div class="card${state.highlightTask===t.id?' hl':''}" id="task-${esc(t.id)}">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-          <span class="mono">${esc(t.id)}</span>
-          <div style="display:flex;gap:6px">
-            <span class="pill">${esc(t.lane)}</span>
-            <span class="pill">${esc(t.level)}</span>
-            <span class="pill ${pillColor}">${esc(t.status)}</span>
-          </div>
-        </div>
-        <h3>${esc(t.goal)}</h3>
-        ${t.done_when ? `<div class="notice"><b>Done when:</b> ${esc(t.done_when)}</div>` : ''}
-        ${t.due ? `<p class="commitment-meta">Due <time datetime="${esc(t.due)}">${esc(t.due)}</time></p>` : ''}
-        <details class="quiet-details"><summary>Task details</summary><p class="mono">${t.route ? esc(t.route) + ' · ' : ''}${Number(t.results_count)||0} saved results</p></details>
-        ${checks ? `<ul class="list">${checks}</ul>` : ''}
-        ${projectFocusForm(t)}
-      </div>
-    `;
+    const checklist=t.checklist||[], done=checklist.filter(c=>c.done).length, work=projectRead(t.id);
+    const stage=stages[projectStages.indexOf(work.stage)], tracked=work.artifact||work.checkpoint||work.stage!=='draft';
+    const checks=checklist.map(c=>`<li><span>${c.done?'✓ ':''}${esc(c.text)}</span><span class="mono">${c.done?'Done':'Open'}</span></li>`).join('');
+    return `<article class="card${state.highlightTask===t.id?' hl':''}" id="task-${esc(t.id)}">
+      <div class="chips"><span class="pill ${pillColor}">${esc(t.status)}</span>${t.due?`<span class="mono">Due <time datetime="${esc(t.due)}">${esc(t.due)}</time></span>`:''}</div>
+      <h3>${esc(t.goal)}</h3>
+      ${t.done_when?`<p><b>Finish line:</b> ${esc(t.done_when)}</p>`:''}
+      ${tracked?`<p class="mono">Work card: ${esc(stage)}</p>`:''}
+      <details class="quiet-details"><summary>Checklist and task details${checklist.length?' · '+done+'/'+checklist.length:''}</summary>
+        <p class="mono">${esc(t.id)} · ${esc(t.lane)} · ${esc(t.level)}${t.route?' · '+esc(t.route):''} · ${Number(t.results_count)||0} saved results</p>
+        ${checks?`<ul class="list">${checks}</ul>`:'<p class="empty">No checklist recorded.</p>'}
+      </details>${projectFocusForm(t)}
+    </article>`;
   }).join('');
   return `
-    <section class="hero">
-      <h1>Plan</h1>
-      <p>${filtered.length} ${filtered.length === 1 ? 'task' : 'tasks'}</p>
-      <div class="chips">
-        ${lanes.map(l => `<button class="chip ${state.lane===l?'on':''}" onclick="state.lane='${l}';render()">Lane: ${l}</button>`).join('')}
-      </div>
-      <div class="chips">
-        ${statuses.map(s => `<button class="chip ${state.status===s?'on':''}" onclick="state.status='${s}';render()">Status: ${s}</button>`).join('')}
-      </div>
-    </section>
-    <div class="card" style="margin-bottom:16px">
-      <h2 class="sub">New task</h2>
+    <section class="hero"><h1>Plan</h1><p>${filtered.length} of ${DATA.tasks.length} tasks · open a work card to set a finish line.</p></section>
+    <div class="grid c2">${select('lane','Lane',lanes)}${select('status','Status',statuses)}</div>
+    <details class="card quiet-details" ${!DATA.tasks.length?'open':''}><summary>New task</summary>
       <div class="grid c3">
-        <input id="t-sentence" class="input" placeholder="What needs to be done?">
-        <select id="t-level" class="input" aria-label="Level"><option value="L2">L2 (branch / PR)</option><option value="L1">L1 (organize)</option><option value="L3">L3 (needs my explicit yes)</option></select>
+        <label class="mono">Task<input id="t-sentence" class="input" placeholder="What needs to be done?"></label>
+        <label class="mono">Level<select id="t-level" class="input"><option value="L2">L2 (branch / PR)</option><option value="L1">L1 (organize)</option><option value="L3">L3 (needs my explicit yes)</option></select></label>
         <button class="btn primary" onclick="submitNewTask()">Add task</button>
       </div>
-    </div>
-    <div class="grid c2">${cards || '<div class="card">No matching tasks.</div>'}</div>
+    </details>
+    <div class="grid c2">${cards || (filteredView ? '<div class="card"><p>No tasks match these filters.</p><div><button class="btn" data-reset="all" onclick="state.lane=state.status=this.dataset.reset;render()">Clear filters</button></div></div>' : '<div class="card"><p>No tasks yet. Add one above with a concrete next step.</p></div>')}</div>
   `;
 }
 
@@ -454,33 +453,27 @@ function renderStudy(){
   const bank = selected ? (s.banks||[]).find(b=>b.source && b.source.path===selected.path) : null;
   const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${(step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
   return `
-    <section class="hero">
-      <div class="eyebrow">Learning Journey · lesson → attempt → feedback → gap repair → exam</div>
-      <h1>Sources</h1>
-      <p>Choose a path, study the current lesson, generate grounded questions and prove recall. Progress moves only when an evidence-bearing attempt succeeds.</p>
-      <div class="journey-tabs">${curricula.map((row,index)=>`<button class="chip ${index===state.selectedCurriculum?'on':''}" onclick="selectCurriculum(${index})">${esc(row.title)} · ${row.progress_pct}%</button>`).join('')}</div>
-    </section>
-    <div class="atelier">
+    <header class="page-heading"><div><p class="mono">Read one section, then explain it without notes</p><h1>Sources</h1></div></header>
+    ${studySourcePicker(sources,selected)}
+    <div class="journey-tabs">${curricula.map((row,index)=>`<button class="chip ${index===state.selectedCurriculum?'on':''}" aria-pressed="${index===state.selectedCurriculum}" onclick="selectCurriculum(${index})">${esc(row.title)} · ${row.progress_pct}%</button>`).join('')}</div>
+    <div class="atelier study-desk">
       <aside class="syllabus" aria-label="Queue and sources">
         <span class="eyebrow">${esc(curriculum?.skill || 'Study path')}</span>
         <div class="bar" style="margin:10px 0"><b style="width:${Number(curriculum?.progress_pct)||0}%"></b></div>
         <span class="mono">${Number(curriculum?.completed_steps)||0} / ${curriculum?.steps?.length||0} lessons proved</span>
         <div style="margin-top:12px">${steps||'<p class="mono">Add a curriculum manifest to begin.</p>'}</div>
-        <button class="btn" onclick="refreshCurriculum(${esc(JSON.stringify(curriculum?.id||''))})">Generate missing questions</button>
+        ${curriculum ? `<button class="btn" onclick="refreshCurriculum(${esc(JSON.stringify(curriculum.id))})">Generate missing questions</button>` : ''}
       </aside>
-      <section class="work-surface desk-paper">
-        ${selected ? `<span class="eyebrow">${esc(selected.subject)} · source SHA ${esc(selected.sha256.slice(0,10))}</span><h2>${esc(selected.title)}</h2><button class="btn" id="open-quiet-reader" onclick="studyReaderToggle(true)">Open quiet reader</button><div class="note-body md">${mdSafe(selected.content || selected.excerpt)}</div>` : '<h2>The desk is waiting.</h2><p>Paste a note in the capture box to start.</p>'}
-      </section>
-      <aside class="evidence-margin" aria-label="Evidence notes">
-        <span class="eyebrow">Lesson evidence</span>
-        ${selected ? `<div class="margin-note"><b>Path</b>${esc(selected.path)}</div><div class="margin-note"><b>Outline</b>${(selected.headings||[]).slice(0,8).map(h=>esc(h)).join('<br>') || 'No headings found'}</div><div class="margin-note"><b>Question bank</b>${bank ? bank.question_count+' questions · '+(bank.counts.verified||0)+' verified' : 'Not created yet'}</div><button class="btn primary" onclick="createQuestionBank(${esc(JSON.stringify(selected.path))})">${bank?'Regenerate grounded bank':'Create grounded questions'}</button>` : ''}
-        <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-        <span class="eyebrow">Capture a note</span>
-        <input id="note-title" class="input" placeholder="Title">
-        <input id="note-subject" class="input" placeholder="Subject, e.g. Cloud Computing">
-        <input id="note-url" class="input" placeholder="Optional source URL">
-        <textarea id="note-content" class="input" rows="8" placeholder="Paste trusted notes here. Markdown headings become grounded recall prompts."></textarea>
-        <button class="btn" onclick="saveStudyNote()">Save to the local library</button>
+      <section class="work-surface study-source-surface">${studySourcePanel(selected)}</section>
+      <aside class="evidence-margin" aria-labelledby="study-source-tools-heading"><h2 class="sub" id="study-source-tools-heading">Source tools</h2>
+        ${selected ? `<div class="margin-note"><b>Question bank</b>${bank ? bank.question_count+' questions · '+((bank.counts.verified||0)+(bank.counts.trusted||0))+' ready for recall' : 'Not created yet'}</div><button class="btn" onclick="createQuestionBank(${esc(JSON.stringify(selected.path))})">${bank?'Regenerate grounded bank':'Create grounded questions'}</button><details class="quiet-details"><summary>Source details</summary><div class="margin-note"><b>Path</b>${esc(selected.path)}</div><div class="margin-note"><b>Source checksum</b>${esc(selected.sha256.slice(0,10))}</div></details>` : ''}
+        <details class="quiet-details study-capture" id="study-capture" ${state.studyCaptureOpen || !selected?'open':''} ontoggle="state.studyCaptureOpen=this.open"><summary>Add a local note</summary>
+          <label for="note-title">Title</label><input id="note-title" class="input" placeholder="e.g. Joins and row grain">
+          <label for="note-subject">Subject</label><input id="note-subject" class="input" placeholder="e.g. Databases">
+          <label for="note-url">Source URL (optional)</label><input id="note-url" class="input">
+          <label for="note-content">Note</label><textarea id="note-content" class="input" rows="8" placeholder="Paste notes. Markdown headings can become recall prompts."></textarea>
+          <button class="btn" onclick="saveStudyNote()">Save to the local library</button>
+        </details>
       </aside>
     </div>
   `;
