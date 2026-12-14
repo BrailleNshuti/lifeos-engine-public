@@ -42,18 +42,35 @@ def _lines(home):
     return _fetched_lines(home)
 
 
-def _fetched_lines(home):
-    key = str(home)
-    hit = _CACHE.get(key)
-    if hit and time.time() - hit[0] < TTL:
-        return hit[1]
-    out = []
+def fetched_revision(home):
+    """The fetched log commit, not a network request. Ignore enclosing repositories."""
+    home = Path(home)
+    if not (home / ".git").exists():
+        return ""
     try:
-        r = subprocess.run(["git", "-C", str(home), "show", "origin/telegram-logs:logs/hourly.jsonl"],
-                           capture_output=True, text=True, timeout=5, encoding="utf-8")
-        if r.returncode == 0:
-            out = r.stdout.splitlines()
+        r = subprocess.run(["git", "-C", str(home), "rev-parse", "--verify", "refs/remotes/origin/telegram-logs"],
+                           capture_output=True, text=True, timeout=3, encoding="utf-8", errors="replace")
+        oid = r.stdout.strip()
+        if r.returncode == 0 and len(oid) in (40, 64) and all(c in "0123456789abcdef" for c in oid):
+            return oid
     except (OSError, subprocess.SubprocessError):
         pass
-    _CACHE[key] = (time.time(), out)
+    return ""
+
+
+def _fetched_lines(home):
+    key, current = str(home), fetched_revision(home)
+    hit = _CACHE.get(key)
+    if hit and current == hit[0] and time.monotonic() - hit[1] < TTL:
+        return hit[2]
+    out = []
+    if current:
+        try:
+            r = subprocess.run(["git", "-C", str(home), "show", f"{current}:logs/hourly.jsonl"],
+                               capture_output=True, text=True, timeout=5, encoding="utf-8")
+            if r.returncode == 0:
+                out = r.stdout.splitlines()
+        except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+            pass
+    _CACHE[key] = (current, time.monotonic(), out)
     return out

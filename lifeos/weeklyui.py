@@ -102,7 +102,7 @@ function telegramReceipts(week){
   if (DATA.telegram_week?.from!==week || !DATA.telegram_receipts?.length) return '';
   const rows=DATA.telegram_receipts.map(r=>`<li><strong>${esc(r.topic)} · ${r.correct ? 'Correct' : 'Review'}</strong>
     <small><time datetime="${esc(r.at)}">${esc(r.at.replace('T',' '))}</time> · <code>${esc(r.ref)}</code></small>
-    <small>Saved in the log · ${r.feedback_sent ? 'Telegram accepted feedback' : 'Feedback delivery not confirmed'}</small></li>`).join('');
+    <small>Saved in the log · ${r.feedback_sent ? 'Telegram accepted feedback or a receipt' : 'Feedback delivery not confirmed'}</small></li>`).join('');
   return `<details class="quiet-details"><summary>Recent Telegram answer receipts</summary><ul class="week-list">${rows}</ul></details>`;
 }
 const AGENDA_FILTERS=['all','open','proved','carried'];

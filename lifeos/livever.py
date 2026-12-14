@@ -1,10 +1,12 @@
 """A short version stamp for the live cockpit: changes when a file in the data home or an engine file changes.
 
-It hashes only names, sizes and modification times (never file content), so `/api/version` leaks nothing the page does not
-already show. The page polls it (see liveui.py): a new engine reloads an idle page, new data only shows a banner. Lock, temp and log files are ignored."""
+It hashes names, sizes, modification times, and the already-fetched Telegram log revision (never file content). The API
+returns only the combined stamps. The page polls it (see liveui.py): a new engine reloads an idle page, new data only shows a banner. Lock, temp and log files are ignored."""
 import hashlib
 import os
 from pathlib import Path
+
+from .eventlog import fetched_revision
 
 SKIP = {".git", "node_modules", "__pycache__", ".venv", ".pytest_cache"}
 IGNORED_SUFFIXES = (".lock", ".tmp", ".log", ".pyc")   # the cockpit touches its own lock file every few seconds
@@ -35,6 +37,8 @@ def versions(home):
     """Three 12-character stamps: `data` (the data home), `code` (the engine package) and `v` (both, kept for older pages)."""
     data, code, both = hashlib.sha1(), hashlib.sha1(), hashlib.sha1()
     _stamp(Path(home), data, [0])
+    if rev := fetched_revision(home):
+        data.update(f"telegram-log|{rev}\n".encode("ascii"))
     _stamp(Path(__file__).resolve().parent, code, [0])
     both.update(data.digest() + code.digest())
     now = code.hexdigest()[:12]

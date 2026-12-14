@@ -11,6 +11,7 @@ LIMIT, MAX_LEN = 12, 300
 _FILES = {"idea": "captures.md", "win": "wins.md"}
 _IDEAS = re.compile(r"- \[([ xX])\] (\d{4}-\d{2}-\d{2}) \d{2}:\d{2} (.+)")
 _REMINDERS = re.compile(r"- \[([ xX])\] (\d{4}-\d{2}-\d{2}) (.+)")
+_REQUEST_MARK = re.compile(r" <!-- lifeos-capture:([a-f0-9]{32}) -->$")
 
 
 def _clean(text):
@@ -20,14 +21,37 @@ def _clean(text):
     return text
 
 
-def add(home, kind, text, now=None):
+def add(home, kind, text, now=None, *, request_id=None):
     if kind not in _FILES:
         raise ValueError("Choose idea or win.")
     text, now = _clean(text), now or dt.datetime.now()
+    if _REQUEST_MARK.search(text):
+        raise ValueError("That capture marker is reserved.")
+    if request_id is not None and (not isinstance(request_id, str)
+                                   or not re.fullmatch(r"[a-f0-9]{32}", request_id)):
+        raise ValueError("Invalid capture request reference.")
     line = f"- [ ] {now:%Y-%m-%d %H:%M} {text}" if kind == "idea" else f"- {now:%Y-%m-%d} {text}"
     path = Path(home) / _FILES[kind]
     old = path.read_text(encoding="utf-8") if path.exists() else ""
-    atomic_write_bytes(path, (old + ("" if not old or old.endswith("\n") else "\n") + line + "\n").encode("utf-8"))
+    if request_id is not None:
+        marker = f" <!-- lifeos-capture:{request_id} -->"
+        for previous in old.splitlines():
+            if not previous.endswith(marker):
+                continue
+            prior = previous[:-len(marker)]
+            if kind == "idea":
+                match = _IDEAS.fullmatch(prior)
+                prev_text = match.group(3) if match else None
+            else:
+                prev_text = prior[13:]
+            if prev_text != text:
+                raise ValueError("This capture reference already belongs to a different draft.")
+            return prior
+    else:
+        marker = ""
+    if old and not old.endswith("\n"):
+        old += "\n"
+    atomic_write_bytes(path, (old + line + marker + "\n").encode("utf-8"))
     return line
 
 
@@ -46,6 +70,8 @@ def _entries(lines, pattern):
         match = pattern.fullmatch(line)
         if match:
             checked, date, text = match.groups()
+            if kind == "idea":
+                text = _REQUEST_MARK.sub("", text)
             content = line[6:]
             seen[content] = occurrence = seen.get(content, 0) + 1
             identity = sha256(f"{kind}:{occurrence}:{content}".encode("utf-8")).hexdigest()[:32]
@@ -70,7 +96,7 @@ def load(home):
     for l in _lines(home, "wins.md"):
         m = re.match(r"- (\d{4}-\d{2}-\d{2}) (.+)$", l)
         if m:
-            wins.append({"date": m.group(1), "text": m.group(2)})
+            wins.append({"date": m.group(1), "text": _REQUEST_MARK.sub("", m.group(2))})
     return {"inbox": inbox[::-1][:LIMIT], "inbox_total": len(inbox), "recent": recent, "wins": wins[::-1][:LIMIT],
             "reminders": reminder_rows(home)[:20]}
 
@@ -115,7 +141,7 @@ def add_reminder(home, date, text):
 def apply(home, body):
     action = body.get("action")
     if action == "add":
-        return add(home, body.get("kind", ""), body.get("text", ""))
+        return add(home, body.get("kind", ""), body.get("text", ""), request_id=body.get("request_id"))
     if action == "remind":
         return add_reminder(home, body.get("date", ""), body.get("text", ""))
     if action in ("clear", "convert", "remind_done"):
