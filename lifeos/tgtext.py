@@ -4,8 +4,12 @@ from .dayview import day_view
 
 
 EXAM_LAST = "🎯 No rounds today: exam day. The bot stays quiet until tomorrow's 06:00 plan. Good luck."
-PREP_LAST = ("🎯 Rounds 07:00 to 12:00, only from this week's lessons, misses first; German, if at all, before 13:00. "
-             "Afternoon offline: quiet from 13:00.")
+PREP_LAST = "🎯 Rounds 07:00 to 12:00, only from this week's lessons, misses first.{low} Afternoon offline: quiet from 13:00."
+
+
+def prep_last(home, today):
+    low = ", ".join(lowblock.active(home, today))
+    return PREP_LAST.format(low=f" {low}, if at all, before 13:00." if low else "")
 
 
 def due_lines(home, today, limit=3):
@@ -37,7 +41,7 @@ def plan_text(home, now):
         lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")
     lines += due_lines(home, now.date())
     lines += lowblock.brief_lines(home, now.date())  # always the last block
-    lines.append(EXAM_LAST if lessonplan.exams_on(home, now.date()) else PREP_LAST if lessonplan.prep_day(home, now.date()) else
+    lines.append(EXAM_LAST if lessonplan.exams_on(home, now.date()) else prep_last(home, now.date()) if lessonplan.prep_day(home, now.date()) else
                  "🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
 

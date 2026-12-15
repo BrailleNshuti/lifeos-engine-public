@@ -1,7 +1,8 @@
 """Lowest-priority blocks: something worth doing only after everything else, and the first thing to drop.
 
 `life/study-plan.md` may hold lines `- low-priority | 2030-01-01 | Label | what to do`. For each label the latest line dated on or
-before today applies; the text `off` hides it. The 06:00 plan shows the block last, the 22:00 summary reports minutes logged
+before today applies; the text `off` pauses it (`paused`): no plan line, no lesson of that track, no question of that topic.
+The 06:00 plan shows the block last, the 22:00 summary reports minutes logged
 under the area `label.lower()` in `logs/hours.csv` and a four-week average for information only: missed time expires, there is
 no catch-up and no debt. The hourly lesson serves a track of that name last. No model, no network, imports nothing from the package."""
 import csv
@@ -35,6 +36,15 @@ def active(home, today):
         if day <= today:
             latest[label] = text
     return {k: v for k, v in latest.items() if v.strip().lower() != "off"}
+
+
+def paused(home, today):
+    """Labels (lower case) whose latest line on or before today is `off`: their lessons and questions wait for a restart line."""
+    latest = {}
+    for day, label, text in sorted(read(home)):
+        if day <= today:
+            latest[label.lower()] = text.strip().lower()
+    return {label for label, text in latest.items() if text == "off"}
 
 
 def tracks(home, today):
