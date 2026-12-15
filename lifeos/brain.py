@@ -347,7 +347,7 @@ def forecast(home, today):
     print("Grade forecast from mock exams only (quiz answers measure recognition, not exam skill).")
     topics = sorted({r["topic"] for r in rows} | set(exams))
     for t in topics:
-        mine = [100 * r["right"] / r["n"] for r in rows if r["topic"] == t][-MIN_MOCKS:]
+        mine = [100 * r["right"] / r["n"] for r in rows if r["topic"] == t and not r.get("mini")][-MIN_MOCKS:]
         when = f", exam {exams[t]['date']}" if t in exams else ""
         if len(mine) < MIN_MOCKS:
             print(f"- {t}{when}: hidden until {MIN_MOCKS} mock exams ({len(mine)} so far). A forecast from fewer would be a guess.")

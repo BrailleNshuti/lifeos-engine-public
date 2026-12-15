@@ -17,7 +17,41 @@ SQL_POINTS = (6, 6, 8)
 WRITTEN_POINTS = (8, 10, 10)
 
 
+POOL_N = 20          # a written elective paper: 20 single-choice questions of 3 points
+POOL_MINUTES = 90    # and a 90-minute sitting
+MINI_N = 5
+
+
+def split_topic(topic):
+    """`database:mini` is the small Sunday mock of `database`: five questions, no SQL or written part."""
+    return (topic[:-5], True) if str(topic).endswith(":mini") else (str(topic), False)
+
+
+def pool_file(home, topic):
+    return Path(home) / "learning" / "mocks" / f"{topic}-pool.md"
+
+
+def pool_questions(home, topic, n, seed):
+    """Questions from learning/mocks/<topic>-pool.md, lines `- Q: ... | A: right | W: a; b; c [| L: lesson]`, in a seeded order."""
+    path = pool_file(home, topic)
+    out = []
+    if path.is_file():
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
+            m = re.match(r"^\s*-\s*Q:\s*(.+?)\s*\|\s*A:\s*(.+?)\s*\|\s*W:\s*(.+?)\s*(?:\|\s*L:\s*(\S+)\s*)?$", raw)
+            if not m:
+                continue
+            right = m.group(2).split(";")[0].strip()
+            wrong = [w.strip() for w in m.group(3).split(";") if w.strip()]
+            if len(wrong) >= 3 and right:
+                out.append({"question": m.group(1), "answer": right, "wrong": wrong[:3], "explanation": f"Lesson {m.group(4)}." if m.group(4) else "See the lesson.",
+                            "skill": f"{topic}:{m.group(4) or 'pool'}", "tags": {}})
+    random.Random(f"pool:{topic}:{seed}").shuffle(out)
+    return out[:n]
+
+
 def _mc(home, topic, seed, n):
+    if pool_file(home, topic).is_file():
+        return pool_questions(home, topic, n, seed)
     facts = Path(home) / "plan" / "facts" / f"{topic}.md"
     qs = genq.facts_questions(topic, facts.read_text(encoding="utf-8-sig"), n, seed) if facts.is_file() else []
     gens = len(genq.GENERATORS.get(topic, ()))
@@ -47,19 +81,22 @@ def _written(home, topic, seed):
 
 
 def build(home, topic, seed, date_iso, style=None, name=None):
+    topic, mini = split_topic(topic)
+    pooled = pool_file(home, topic).is_file()
     rng = random.Random(f"fullmc:{topic}:{seed}")
-    mc, key = _mc(home, topic, seed, 14), []
+    mc, key = _mc(home, topic, seed, MINI_N if mini else POOL_N if pooled else 14), []
     for q in mc:
         letters = [q["answer"]] + list(q["wrong"])
         rng.shuffle(letters)
         key.append({"question": q["question"], "options": {"ABCD"[i]: t for i, t in enumerate(letters)}, "answer": "ABCD"[letters.index(q["answer"])],
                     "why": q["explanation"], "skill": q.get("skill", f"{topic}:facts"), "tags": q.get("tags", {}), "points": 3})
-    sql = sqldrill.pick(SQL_POINTS, seed) if topic == "database" else []
-    written = _written(home, topic, seed)
+    sql = sqldrill.pick(SQL_POINTS, seed) if topic == "database" and not mini and not pooled else []
+    written = [] if mini or pooled else _written(home, topic, seed)
     total = sum(k["points"] for k in key) + sum(t["points"] for t in sql) + sum(t["points"] for t in written)
     mpp = (style or {}).get("minutes_per_point") or 1.0
+    minutes = POOL_MINUTES if pooled and not mini else round(total * mpp)
     n = len(key)
-    body = [f"# Exam: {topic} · {date_iso}", f"Maximum: {total:g} points. Time: {round(total * mpp)} minutes. No notes, no AI, no feedback until you finish.",
+    body = [f"# Exam: {topic} · {date_iso}", f"Maximum: {total:g} points. Time: {minutes} minutes. No notes, no AI, no feedback until you finish.",
             "A wrong, missing or multiple answer in Part A earns 0 points. Answer file: `1: B` ... then `%d: <SQL>`, `%d: <text>`; mark with: lifeos forge exam <sheet> <answers>\n" % (n + 1, n + len(sql) + 1),
             "## Part A: multiple choice (3 points each)"]
     for i, k in enumerate(key, 1):
@@ -68,10 +105,10 @@ def build(home, topic, seed, date_iso, style=None, name=None):
         body.append(f"\n## {j}. SQL ({t['points']} points)\n{t['text']}\n  {sqldrill.show(t)}")
     for j, t in enumerate(written, n + len(sql) + 1):
         body.append(f"\n## {j}. Written ({t['points']:g} points)\n{t['task']}")
-    base = Path(home) / "reviews" / (name or f"exam-{topic}-{date_iso}")
+    base = Path(home) / "reviews" / (name or f"exam-{topic}{'-mini' if mini else ''}-{date_iso}")
     base.parent.mkdir(parents=True, exist_ok=True)
     base.with_suffix(".md").write_text("\n".join(body) + "\n", encoding="utf-8")
-    atomic_write_bytes(base.with_suffix(".key.json"), json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": round(total * mpp)}, ensure_ascii=False).encode("utf-8"))
+    atomic_write_bytes(base.with_suffix(".key.json"), json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": minutes, "mini": mini}, ensure_ascii=False).encode("utf-8"))
     return base.with_suffix(".md"), total
 
 
@@ -149,7 +186,10 @@ def topics(home):
     found = set(genq.GENERATORS)
     for sub in ("facts", "rubrics"):
         found |= {f.stem for f in (Path(home) / "plan" / sub).glob("*.md")} if (Path(home) / "plan" / sub).is_dir() else set()
-    return sorted(found)
+    mocks = Path(home) / "learning" / "mocks"
+    if mocks.is_dir():
+        found |= {f.stem[: -len("-pool")] for f in mocks.glob("*-pool.md")}
+    return sorted(found | {f"{t}:mini" for t in found})
 
 
 def sheet_path(home, sheet_id):
@@ -175,7 +215,7 @@ def public(home, sheet_id, style=None):
         n += 1
         items.append({"n": n, "kind": "written", "points": t["points"], "text": t["task"]})
     mpp = (style or {}).get("minutes_per_point") or 1.0
-    return {"id": sheet_id, "topic": key["topic"], "total": key["total"], "minutes": round(key["total"] * mpp), "items": items}
+    return {"id": sheet_id, "topic": key["topic"], "total": key["total"], "minutes": key.get("minutes") or round(key["total"] * mpp), "items": items}
 
 
 def history(home):
@@ -288,7 +328,7 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
     for i, k in enumerate(key["mc"], 1):
         ok = _letter(given.get(i)) == k["answer"]
         cal[("sure" if sure.get(i) else "unsure") + ("_right" if ok else "_wrong")] += 1
-    _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": True,
+    _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": not key.get("mini"), "mini": bool(key.get("mini")),
                                   "elapsed": time_review["elapsed_seconds"], "overtime": overtime,
                                   "parts": {k: [v[0], v[1]] for k, v in parts.items()}})
     wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]

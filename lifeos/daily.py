@@ -7,9 +7,9 @@ import csv
 import datetime as dt
 from pathlib import Path
 
-from . import choices, minipdf
+from . import choices, lessonplan, minipdf
 
-TRACKS = ("class", "career", "german")
+TRACKS = ("class", "career", "german", "elective")
 COLUMNS = ["date", "track", "lesson"]
 INTERVALS = (1, 3, 7, 21)  # days after a lesson was served when its quiz comes back
 
@@ -40,6 +40,8 @@ def parse(text):
 
 
 def pick(home, track, seen):
+    if track == lessonplan.TRACK:
+        return lessonplan.pick(home, track, seen)
     files = sorted((Path(home) / "learning" / "lessons" / track).glob("[0-9][0-9][0-9]-*.md"))
     if not files:
         return None
@@ -61,6 +63,8 @@ def make(home, today):
     todays = [r for r in rows if r["date"] == today.isoformat()]
     if not todays:
         for track in TRACKS:
+            if track == lessonplan.TRACK and not lessonplan.allowed(home, today, rows, track):
+                continue
             seen = [r["lesson"] for r in rows if r["track"] == track]
             path = pick(home, track, seen)
             if path:
@@ -107,6 +111,6 @@ def questions(home):
         lesson = parse(path.read_text(encoding="utf-8"))
         for n, (question, answer, wrong) in enumerate(lesson["quiz"], 1):
             answers = [a.strip().lower() for a in answer.split(";") if a.strip()]
-            out.append({"qid": f"l:{key}:{n}", "topic": row["track"], "question": question[:200], "answers": answers, "shown": [a.strip() for a in answer.split(";") if a.strip()], "wrong": wrong,
+            out.append({"qid": f"l:{key}:{n}", "topic": lessonplan.topic_of(row["track"], row["lesson"]), "question": question[:200], "answers": answers, "shown": [a.strip() for a in answer.split(";") if a.strip()], "wrong": wrong,
                         "why": f"From the lesson: {lesson['title']}", "date": dt.date.fromisoformat(row["date"])})
     return out
