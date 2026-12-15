@@ -371,9 +371,10 @@ def _coverage_field(key):
 
 def sunday_plan(home, day, elective_topics=None):
     """{topic: {state, label, questions}} for each elective course on `day`: "complete" (whole course taught), "partial",
-    "not started" or "unavailable" (too few tagged questions). One source for the Sunday plan and the Saturday prep."""
-    out = {}
-    for topic in elective_topics or lessonplan.COURSES.values():
+    "not started" or "unavailable" (too few tagged questions). One source for the Sunday plan and the Saturday prep.
+    A course whose booked exam is before `day` is left out (only when `elective_topics` is not given)."""
+    out, done = {}, lessonplan.taken(home, day) if elective_topics is None else set()
+    for topic in (t for t in elective_topics or lessonplan.COURSES.values() if t not in done):
         cov = coverage(home, topic, day)
         if cov is None:
             out[topic] = {"state": "complete", "label": "the whole course", "questions": None}

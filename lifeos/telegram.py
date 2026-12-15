@@ -542,7 +542,7 @@ def tick(home, api, chat_id, now):
         _once(home, events, now, "morning", _plan_text, api)
     elif now.hour == TOP3_HOUR:
         _once(home, events, now, "top3", _top3_text, api)
-    elif now.hour == EVENING_HOUR and not tgprep.active(home, now.date()):
+    elif now.hour == EVENING_HOUR and not tgprep.offline(home, now.date()):
         _once(home, events, now, "evening", _evening_text, api)
     if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now) and not tgprep.quiet(home, now):
         hour_key = f"{iso}T{now.hour:02d}"

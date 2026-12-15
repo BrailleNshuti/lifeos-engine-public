@@ -44,6 +44,18 @@ no new lessons, and it does not count as a lesson day in the pacing. On that day
 
 `/prep` sends the same message and starts a prep round on any day (midweek it shows the coming Sunday's coverage as of now).
 
+Booked exam days. A written exam in `life/exams.md` with an exact date and a booking status
+(`- 2030-01-12 | database | exam | 3 | booked`; also `confirmed` or `scheduled-on-demand`) changes two days; a date without a
+status (a placeholder) changes nothing:
+
+- The day before: no new lesson of any track (light recall only); rounds still run. The 06:00 plan says so, and the 22:00 summary
+  the day before that says tomorrow has no new lessons.
+- The exam day: never a prep day, even on the prep weekday. No lesson, no prep message, no round and no 22:00 summary; the 06:00
+  plan names the exam ("Nearest exams: ... today") and ends with "No rounds today", and the 09:00 top three starts with the exam.
+- Neither day counts as a lesson day, so the pacing spreads the remaining lessons over the other days.
+- After its last booked exam a course leaves the Sunday mocks ("exam taken, no more mocks"), the Saturday prep coverage and
+  `lifeos forge forecast`.
+
 Sunday mocks test only what was taught. A course whose lessons are all served before the day gets the complete paper. A course still
 being taught gets a partial mock: multiple choice only, from pool lines (`learning/mocks/<topic>-pool.md`) whose `| L: db-03` tag
 names a lesson served before the day (SQL and written tasks are not tied to lessons, so they wait for the complete paper). A course

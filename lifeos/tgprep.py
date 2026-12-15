@@ -2,6 +2,7 @@
 The bot sends, from 07:00, what tomorrow's mock covers, the week's misses first, a digest of the week's lessons (title and the
 `**Earns marks:**` line, or the first point, from your own lesson files) and a checklist, then a round every hour until 12:00 drawn
 only from the week's lessons, misses first. From 13:00 it sends nothing: the afternoon is offline. `/prep` sends the same any day.
+On a booked exam day (life/exams.md) there is no prep, no round and no evening summary: the 06:00 plan names the exam.
 No model, no network; it writes only the round events that every round writes."""
 import datetime as dt
 import json
@@ -22,9 +23,18 @@ def active(home, day):
     return lessonplan.prep_day(home, day)
 
 
+def exam_day(home, day):
+    return bool(lessonplan.exams_on(home, day))
+
+
 def quiet(home, now):
-    """True on a prep day from 13:00: the bot sends nothing on its own."""
-    return active(home, now.date()) and now.hour > LAST_HOUR
+    """True on a prep day from 13:00 and all day on an exam day: the bot sends nothing on its own."""
+    return (active(home, now.date()) and now.hour > LAST_HOUR) or exam_day(home, now.date())
+
+
+def offline(home, day):
+    """No 22:00 summary: the prep day (offline afternoon) and an exam day."""
+    return active(home, day) or exam_day(home, day)
 
 
 def week_lessons(home, today):

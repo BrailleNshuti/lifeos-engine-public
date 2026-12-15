@@ -3,6 +3,7 @@ from . import applications, daily, focus, fullexam, lessonplan, lowblock, yieldp
 from .dayview import day_view
 
 
+EXAM_LAST = "🎯 No rounds today: exam day. The bot stays quiet until tomorrow's 06:00 plan. Good luck."
 PREP_LAST = ("🎯 Rounds 07:00 to 12:00, only from this week's lessons, misses first; German, if at all, before 13:00. "
              "Afternoon offline: quiet from 13:00.")
 
@@ -24,8 +25,7 @@ def plan_text(home, now):
         lines.append("Due today: " + "; ".join(t["goal"] or t["id"] for t in day["tasks"][:5]))
     exams = sorted(focus.read_exams(home, now.date()), key=lambda r: r["date"])
     if exams:
-        nxt = exams[0]
-        lines.append(f"📅 Nearest exam: {nxt['topic']} in {(nxt['date'] - now.date()).days} days" + (f" ({len(exams) - 1} more after it)." if len(exams) > 1 else "."))
+        lines.append(nearest_line(exams, now.date()))
     rows = daily.load(home)
     lines += lessonplan.brief_lines(home, now.date(), rows)
     lines += lessonplan.milestone_lines(home, now.date())
@@ -37,13 +37,30 @@ def plan_text(home, now):
         lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")
     lines += due_lines(home, now.date())
     lines += lowblock.brief_lines(home, now.date())  # always the last block
-    lines.append(PREP_LAST if lessonplan.prep_day(home, now.date()) else
+    lines.append(EXAM_LAST if lessonplan.exams_on(home, now.date()) else PREP_LAST if lessonplan.prep_day(home, now.date()) else
                  "🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
 
 
+def nearest_line(exams, today):
+    """All assessments on the nearest date, with days left in words: "Nearest exams: a and b in 3 days (2 more after them)." """
+    first = exams[0]["date"]
+    same = [r["topic"] for r in exams if r["date"] == first]
+    days = (first - today).days
+    when = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
+    more = len(exams) - len(same)
+    after = f" ({more} more after {'them' if len(same) > 1 else 'it'})." if more else "."
+    shown = same[:3] + ([f"{len(same) - 3} more"] if len(same) > 3 else [])
+    head = ", ".join(shown[:-1]) + " and " + shown[-1] if len(shown) > 1 else shown[0]
+    return f"📅 Nearest exam{'s' if len(same) > 1 else ''}: {head} {when}{after}"
+
+
 def top3_text(home, now):
     day = day_view(home, now.date().isoformat())
-    items = [t["goal"] or t["id"] for t in day["tasks"][:3]]
-    items += ["Study block on your hardest subject", "Gym", "Second study block, mistakes first"][: 3 - len(items)]
+    exam = lessonplan.exams_on(home, now.date())
+    items = [f"Exam: {lessonplan.names(exam)}"] if exam else []
+    items += [t["goal"] or t["id"] for t in day["tasks"][:3 - len(items)]]
+    fill = (["Eat and rest well, no new content", "A walk or light movement"] if exam else
+            ["Study block on your hardest subject", "Gym", "Second study block, mistakes first"])
+    items += fill[: 3 - len(items)]
     return "⭐ Top 3 for today:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(items, 1))
