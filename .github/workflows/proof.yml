@@ -36,7 +36,7 @@ jobs:
           exit "$test_status"
       - name: History scan
         run: lifeos history-scan
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: proof
