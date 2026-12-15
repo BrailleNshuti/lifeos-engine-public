@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Fix: the grade forecast, readiness and the Cockpit history now use one rule (`mockcount.py`), so they cannot disagree. A complete, timed, on-time paper counts; pooled mocks count and the forecast labels them indicative (no official past paper); mini quizzes, multiple-choice practice and `forge mock` quiz sheets never count; a broken log line no longer crashes the forecast.
 - Mocks count toward readiness and history only when timed and on time (one shared filter); a pooled mock shows an indicative grade; example dates in the lesson-plan docs are made up.
 - Sunday elective mocks preserve written and SQL sections when the required rubrics and questions are available. Multiple-choice practice and minis are labelled separately and do not count as full mock results.
 - Study pacing: `life/study-plan.md` gives a track a finish date and course groups that run hand in hand (`lessonplan.py`). The elective track serves only today's quota (lessons left divided by days left, recomputed each time), lessons are answered under their course topic, and the 06:00 plan and 22:00 summary state the pace, the reason for today's lessons and the next dated milestones. Sunday plan lines list a full mock for every elective and a mini mock for every other written exam; mock sheets can come from `learning/mocks/<topic>-pool.md` (20 questions, 90 minutes), and `<topic>:mini` makes a five-question sheet.

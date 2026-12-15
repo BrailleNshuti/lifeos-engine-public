@@ -4,11 +4,13 @@
 served. Courses joined with `+` run hand in hand (the one that is further behind goes next); a later group starts when the earlier one
 is done. Lessons are `learning/lessons/<track>/NNN-<course>-NN-slug.md`; the course code is the word after the number.
 The quota is recomputed from what is left each time it is asked, so a missed day raises tomorrow's number by itself.
-No model, no network. Callers pass the served rows (`daily.load`), so this module imports nothing from the package."""
+No model, no network. Callers pass the served rows (`daily.load`), so this module imports only the shared mock-counting rule (mockcount)."""
 import datetime as dt
 import math
 import re
 from pathlib import Path
+
+from . import mockcount
 
 TRACK = "elective"
 COURSES = {"db": "database", "de": "data-engineering", "ita": "it-architecture", "itp": "it-project-mgmt"}
@@ -192,21 +194,8 @@ def milestone_lines(home, today):
 
 
 def mock_percents(home, topic):
-    """Percent of each full mock of a topic, oldest first, from logs/mocks.jsonl (mini mocks are not counted)."""
-    import json
-    path = Path(home) / "logs" / "mocks.jsonl"
-    out = []
-    if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            sections = r.get("parts") or {}
-            if (r.get("topic") == topic and r.get("full") and r.get("n") and not r.get("overtime") and r.get("elapsed") is not None
-                and any(sections.get(part, [0, 0])[1] > 0 for part in ("B SQL", "C written"))):
-                out.append((r.get("date", ""), 100 * r["right"] / r["n"]))
-    return [round(p, 1) for _, p in sorted(out, key=lambda x: x[0])]
+    """Percent of each counting mock of a topic, oldest first (the rule lives in mockcount, shared with the forecast)."""
+    return [round(mockcount.percent(r), 1) for r in mockcount.counted(home, topic)]
 
 
 def readiness(home, topic):

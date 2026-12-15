@@ -10,7 +10,7 @@ import random
 import re
 from pathlib import Path
 
-from . import examstyle, genq, sqldrill, writing
+from . import examstyle, genq, mockcount, sqldrill, writing
 from .store import atomic_write_bytes, store_lock
 
 SQL_POINTS = (6, 6, 8)
@@ -271,21 +271,11 @@ def public(home, sheet_id, style=None):
 
 
 def history(home):
-    """{topic: [{date, percent}]} of full mock sheets, oldest first (counts only, no questions)."""
-    path = Path(home) / "logs" / "mocks.jsonl"
+    """{topic: [{date, percent}]} of counting mock sheets, oldest first (counts only, no questions; rule in mockcount)."""
     out = {}
-    if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            sections = r.get("parts") or {}
-            if r.get("full") and r.get("n") and not r.get("overtime") and r.get("elapsed") is not None and (not sections or any(
-                sections.get(part, [0, 0])[1] > 0 for part in ("B SQL", "C written")
-            )):
-                out.setdefault(r["topic"], []).append({"date": r["date"], "percent": int(100 * r["right"] / r["n"])})
-    return {t: sorted(v, key=lambda x: x["date"]) for t, v in out.items()}
+    for r in mockcount.counted(home):
+        out.setdefault(r["topic"], []).append({"date": r["date"], "percent": int(mockcount.percent(r))})
+    return out
 
 
 def _append(home, name, row):
