@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Study pacing: `life/study-plan.md` gives a track a finish date and course groups that run hand in hand (`lessonplan.py`). The elective track serves only today's quota (lessons left divided by days left, recomputed each time), lessons are answered under their course topic, and the 06:00 plan and 22:00 summary state the pace, the reason for today's lessons and the next dated milestones. Sunday plan lines list a full mock for every elective and a mini mock for every other written exam; mock sheets can come from `learning/mocks/<topic>-pool.md` (20 questions, 90 minutes), and `<topic>:mini` makes a five-question sheet.
 - The live Cockpit applies data changes automatically, keeps open panels, and waits for active work before redrawing. Today separates overdue items from upcoming deadlines and shows actual correct-answer counts.
 - Change: Today design pass. The next action leads the hero, the time choice is a segmented control, disclosures use a chevron, upcoming rows are one line with a coloured date pill, the sidebar tools are a quiet list, the capture box is one row. Fixes "energy not logged/5", raw task paths and two current slots.
 - Change: the big files cockpit, cli and telegram each lost 40-150 lines to new modules (cockpitdata, cliparse_tail, tgtext) so the next feature fits; Today opens the schedule by day, the score line sits in the week card, the capture box says "Idea or win", small labels are at least 11 px.

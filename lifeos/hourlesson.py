@@ -7,14 +7,14 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from . import daily, eventlog, focus, tgstyle
+from . import daily, eventlog, focus, lessonplan, tgstyle
 
 TIME_WEIGHT = {  # (from hour, to hour) -> weight per track
-    (0, 12): {"class": 3.0, "german": 2.0, "career": 1.0},
-    (12, 18): {"class": 2.0, "career": 2.0, "german": 1.0},
-    (18, 24): {"german": 3.0, "career": 2.0, "class": 1.0},
+    (0, 12): {"elective": 5.0, "class": 3.0, "german": 2.0, "career": 1.0},
+    (12, 18): {"elective": 4.0, "class": 2.0, "career": 2.0, "german": 1.0},
+    (18, 24): {"german": 3.0, "elective": 2.5, "career": 2.0, "class": 1.0},
 }
-ICON = {"class": "🎓", "career": "💼", "german": "🇩🇪"}
+ICON = {"class": "🎓", "career": "💼", "german": "🇩🇪", "elective": "📚"}
 WEAK_BELOW = 0.6
 
 
@@ -29,12 +29,19 @@ def _have(home):
 def accuracy(home):
     """{track: (accuracy 0..1, answers)} from the answers log."""
     by_topic = focus.accuracy_by_topic(home)
-    return {t: by_topic.get(t, (0.5, 0)) for t in daily.TRACKS}
+    out = {t: by_topic.get(t, (0.5, 0)) for t in daily.TRACKS}
+    parts = [by_topic[c] for c in lessonplan.COURSES.values() if c in by_topic]
+    if parts:  # elective lessons are answered under their course topic
+        n = sum(p[1] for p in parts)
+        out[lessonplan.TRACK] = (sum(p[0] * p[1] for p in parts) / n if n else 0.5, n)
+    return out
 
 
 def choose_track(home, now, events):
     """(track, reason): time-of-day weight times need, less for a track just served twice."""
     tracks, acc, weights = _have(home), accuracy(home), _weights(now.hour)
+    rows = daily.load(home)
+    tracks = [t for t in tracks if t != lessonplan.TRACK or lessonplan.allowed(home, now.date(), rows)]
     if not tracks:
         return None, ""
     recent = [e.get("track") for e in events if e.get("t") == "lesson"][-2:]
@@ -106,7 +113,9 @@ def summary(home, today):
     counts = focus.display_answer_counts(home)
     tracks = []
     for track in daily.TRACKS:
-        answers, right = counts.get(track, (0, 0))
+        names = [track] if track != lessonplan.TRACK else list(lessonplan.COURSES.values())
+        answers = sum(counts.get(n, (0, 0))[0] for n in names)
+        right = sum(counts.get(n, (0, 0))[1] for n in names)
         tracks.append({"track": track, "accuracy": round(100 * right / answers) if answers else 0,
                        "right": right, "answers": answers})
     return {"today": len(todays), "last": rows[-1] if rows else None,
