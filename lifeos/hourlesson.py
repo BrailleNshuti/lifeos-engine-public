@@ -51,7 +51,8 @@ def choose_track(home, now, events):
     tracks, acc = _have(home), accuracy(home)
     weights = lowest_weight(home, now.date(), _weights(now.hour))
     rows = daily.load(home)
-    tracks = [t for t in tracks if t != lessonplan.TRACK or lessonplan.allowed(home, now.date(), rows)]
+    off = lowblock.paused(home, now.date())
+    tracks = [t for t in tracks if t not in off and (t != lessonplan.TRACK or lessonplan.allowed(home, now.date(), rows))]
     if not tracks:
         return None, ""
     recent = [e.get("track") for e in events if e.get("t") == "lesson"][-2:]
@@ -99,13 +100,13 @@ def serve(home, now, events):
     return card(home, track, key, why, now), {"t": "lesson", "at": now.isoformat(timespec="minutes"), "track": track, "key": key, "title": title}
 
 
-def round_question(home, events):
-    """The next question about the lesson that came before the current round, or None."""
+def round_question(home, events, today=None):
+    """The next question about the lesson that came before the current round, or None (also when its track is paused)."""
     idx = max((i for i, e in enumerate(events) if e["t"] == "round"), default=None)
     if idx is None:
         return None
     lesson = next((e for e in reversed(events[:idx]) if e["t"] == "lesson"), None)
-    if not lesson:
+    if not lesson or (today and lesson.get("track") in lowblock.paused(home, today)):
         return None
     asked = {e["qid"] for e in events[idx:] if e["t"] == "asked"}
     for q in daily.questions(home):

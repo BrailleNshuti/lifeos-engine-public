@@ -105,8 +105,9 @@ def _pending(events):
 
 
 def _due_lesson(home, count, today, topic, exclude=()):
-    """A lesson question whose turn has come (1, 3, 7, 21 days after its lesson); oldest lesson first."""
-    due = [q for q in daily.questions(home) if topic in (None, q["topic"]) and q["qid"] not in exclude
+    """A lesson question whose turn has come (1, 3, 7, 21 days after its lesson); oldest lesson first; never a paused topic."""
+    off = lowblock.paused(home, today)
+    due = [q for q in daily.questions(home) if topic in (None, q["topic"]) and q["qid"] not in exclude and q["topic"] not in off
            and count.get(q["qid"], 0) < len(daily.INTERVALS)
            and (today - q["date"]).days >= daily.INTERVALS[count.get(q["qid"], 0)]]
     return min(due, key=lambda q: (q["date"], q["qid"]), default=None)
@@ -116,7 +117,8 @@ COOLDOWN = 3  # a missed question waits for this many other asks before it comes
 
 
 def _next_question(home, events, topic=None, today=None, mc=False, exclude=()):
-    bank = [q for q in load_bank(home) if topic in (None, q["topic"]) and q["qid"] not in exclude]
+    off = lowblock.paused(home, today or dt.date.today())
+    bank = [q for q in load_bank(home) if topic in (None, q["topic"]) and q["qid"] not in exclude and q["topic"] not in off]
     if mc:
         bank = [q for q in bank if choices.options(q)] or bank
     last, count, attempts = {}, {}, {}
@@ -142,7 +144,7 @@ def _next_question(home, events, topic=None, today=None, mc=False, exclude=()):
 
 def _focus_topic(home, today):
     """The topic focus picks from life/exams.md among topics that have questions, or None (no file)."""
-    topics = {q["topic"] for q in load_bank(home)}
+    topics = {q["topic"] for q in load_bank(home)} - lowblock.paused(home, today)
     return focus.pick_topic(home, today, extra_topics=sorted(topics), only=topics)
 
 
@@ -286,7 +288,7 @@ def _ask_in_round(home, api, now, lead=""):
         return _next_question(home, events, t, now.date(), mc=True, exclude=exclude)
     current = pick(topic) if topic and rnd and rnd["asked"] < 2 else None
     drawn = tgprep.next_question(home, events, now.date(), exclude) if rnd and rnd["prep"] else None
-    question = drawn or current or hourlesson.round_question(home, events) or pick(topic) or pick(None)
+    question = drawn or current or hourlesson.round_question(home, events, now.date()) or pick(topic) or pick(None)
     if question is None:
         _finish_round(home, api, now, rnd, lead + "\nNo more distinct questions are available in this bank.")
         return
