@@ -57,6 +57,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
 .project-card summary{cursor:pointer;list-style:none}.project-card summary::-webkit-details-marker{display:none}.project-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.steps{counter-reset:build-step;list-style:none;margin:0;padding:0;display:grid;gap:8px}.steps li{counter-increment:build-step;padding:10px 12px 10px 40px;border-top:1px solid var(--line);position:relative;font-size:.84rem}.steps li::before{content:counter(build-step);position:absolute;left:10px;color:var(--ochre);font-family:var(--font-mono)}.interview{border-top:4px solid var(--blue)}.rubric{display:grid;gap:7px}.rubric label{display:flex;gap:8px;align-items:flex-start;font-size:.82rem;color:var(--mute)}
 .channel-grid{display:grid;gap:13px}.channel{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:13px;align-items:start}.channel-mark{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--blue);font:750 .78rem var(--font-mono)}.channel p{margin:4px 0 0;color:var(--muted);font-size:.82rem}.permission-ladder{counter-reset:permission;list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line)}.permission-ladder li{counter-increment:permission;padding:15px;border-right:1px solid var(--line);font-size:.78rem}.permission-ladder li:last-child{border-right:0}.permission-ladder li::before{content:'0' counter(permission);display:block;color:var(--ochre);font:650 .66rem var(--font-mono);margin-bottom:7px}.reply-studio{border-top:5px solid var(--moss)}.reply-actions{display:flex;flex-wrap:wrap;gap:8px}.privacy-note{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:.78rem}.privacy-note b{color:var(--moss)}
 .journey-tabs{display:flex;gap:7px;overflow:auto;padding-bottom:8px}.journey-step{position:relative;padding:14px 14px 14px 48px;border:1px solid var(--line);border-radius:12px;margin:9px 0;background:var(--paper);cursor:pointer;color:var(--text);width:100%;text-align:left}.journey-step::before{content:attr(data-step);position:absolute;left:13px;top:13px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--paper-2);color:var(--muted);font:650 .65rem var(--font-mono)}.journey-step.complete::before{content:'✓';background:var(--moss);color:#07110F}.journey-step.current{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 12%,transparent)}.journey-step.current::before{background:var(--blue);color:#0A0C12}.journey-step small{display:block;color:var(--muted);margin-top:3px}.streak-card{background:linear-gradient(140deg,color-mix(in srgb,var(--ochre) 14%,var(--paper)),var(--paper));border-color:color-mix(in srgb,var(--ochre) 45%,var(--line))}.streak-number{font:750 3.4rem/.9 var(--font-display);color:var(--ochre)}.gap-card{border-left:4px solid var(--red)}.score-badge{font:700 1.1rem var(--font-mono);color:var(--moss)}
+.learn-mission{position:relative;overflow:hidden;padding:clamp(26px,4vw,48px);border-radius:var(--r-lg);background:linear-gradient(145deg,#121A2E,#263B68 58%,#5046E5);color:#fff;box-shadow:0 24px 60px rgba(27,39,78,.24);margin-bottom:18px}.learn-mission::after{content:'';position:absolute;right:-110px;top:-150px;width:330px;height:330px;border:64px solid rgba(255,255,255,.06);border-radius:50%;pointer-events:none}.learn-mission>*{position:relative;z-index:1}.learn-mission .eyebrow,.learn-mission .mono,.learn-mission .quiet-details summary{color:#D8D6FF}.learn-mission h1{max-width:16ch;margin:10px 0 12px}.learn-mission p{max-width:64ch;color:#E1E6F3}.learn-mission .learning-loop,.learn-mission .learning-step{border-color:rgba(255,255,255,.22)}.learn-mission .learning-step{color:#D8DEEB}.learn-mission .learning-step b{color:#fff}.learn-mission .btn:not(.primary){background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}.learn-mission .btn.primary{background:#fff;color:#25205F;border-color:#fff}.resume-card{display:flex;align-items:center;justify-content:space-between;gap:16px;border-left:5px solid var(--ochre);margin-bottom:18px}.proof-receipt{border-left:5px solid var(--moss);background:linear-gradient(135deg,color-mix(in srgb,var(--moss) 10%,var(--paper)),var(--paper));margin-bottom:18px}.receipt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}.receipt-grid div{background:var(--paper);padding:12px}.receipt-grid b{display:block;font-size:.78rem}.receipt-grid span{color:var(--muted);font-size:.8rem}.handoff{display:grid;gap:8px}@media(min-width:700px){.handoff{grid-template-columns:minmax(0,1fr) auto;align-items:end}}.learn-progress{display:grid;gap:14px;margin-bottom:20px}@media(min-width:960px){.learn-progress{grid-template-columns:minmax(0,1.3fr) minmax(320px,.7fr)}}.track-grid{display:grid;gap:10px}.track-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;padding:12px 0;border-top:1px solid var(--hair)}.track-row:first-child{border-top:0}.track-row p{grid-column:1/3;margin:0;color:var(--muted);font-size:.82rem}.track-row progress{grid-column:1/3;width:100%;height:8px;border:0;border-radius:99px;overflow:hidden;background:var(--line)}.track-row progress::-webkit-progress-bar{background:var(--line);border-radius:99px}.track-row progress::-webkit-progress-value{background:linear-gradient(90deg,var(--blue),var(--moss));border-radius:99px}.track-row progress::-moz-progress-bar{background:var(--blue);border-radius:99px}.track-row.current{padding-left:12px;border-left:3px solid var(--blue)}.evidence-pipeline{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}.pipeline-step{background:var(--paper);padding:15px}.pipeline-step strong{display:block;font:720 1.65rem/1 var(--font-display);margin-bottom:5px}.pipeline-step span{font-size:.76rem;color:var(--muted)}@media(max-width:699px){.resume-card{align-items:stretch;flex-direction:column}.resume-card .btn{width:100%}}
 .compass{display:grid;gap:18px}.compass-hero{position:relative;overflow:hidden;padding:clamp(26px,4vw,54px);border-radius:var(--r-lg);background:linear-gradient(145deg,#171E31,#202B49 62%,#443C84);color:#fff;box-shadow:0 24px 60px rgba(20,28,52,.22)}.compass-hero::after{content:'';position:absolute;width:340px;height:340px;border-radius:50%;right:-150px;top:-180px;border:70px solid rgba(255,255,255,.05)}.compass-hero .eyebrow,.compass-hero .mono{color:#C9C6FF}.compass-hero h1{max-width:16ch;margin:10px 0 14px}.compass-hero p{max-width:62ch;color:#D8DEEB}.compass-focus{font:650 clamp(1.05rem,2vw,1.35rem)/1.45 var(--font-display);padding-left:14px;border-left:3px solid #FFB067}.compass-grid{display:grid;gap:16px}.recommendation{display:grid;grid-template-columns:36px 1fr;gap:12px;padding:15px 0;border-top:1px solid var(--line)}.recommendation:first-of-type{border-top:0}.recommendation-mark{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 12%,var(--paper));color:var(--blue);font:700 .72rem var(--font-mono)}.recommendation p{margin:3px 0 0;color:var(--muted);font-size:.82rem}.course-grid{display:grid;gap:10px}.course{padding:16px;border-radius:12px;background:var(--paper-2);border-left:4px solid var(--blue)}.course b{display:block;margin:4px 0}.pulse{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}.pulse div{background:var(--paper);padding:15px}.pulse strong{display:block;font:650 1.7rem/1 var(--font-display);margin-top:5px}.quiet-details{margin-top:2px}.quiet-details summary{cursor:pointer;color:var(--muted);font-size:.82rem}.today-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}@media (min-width:1000px){.compass-grid{grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr)}}@media (max-width:700px){.pulse{grid-template-columns:repeat(2,1fr)}.compass-hero{border-radius:18px}.today-actions .btn{flex:1 1 100%}}
 .focus-mode .rail{display:none}.focus-mode .shell{display:block}.focus-mode .main{max-width:1100px;margin:auto}.focus-mode .evidence-margin,.focus-mode .syllabus{display:none}.focus-mode .atelier{display:block}.theme-toggle{margin-left:auto}
 .toast{position:fixed;right:22px;bottom:22px;background:var(--rail);color:var(--rail-text);border-left:4px solid var(--ochre);padding:11px 16px;font-size:.82rem;display:none;z-index:99;box-shadow:var(--shadow)}
@@ -108,7 +109,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
 <script>
 const DATA = __LIFEOS_DATA_JSON__;
 const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
-let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', soloSource: '', highlightTask: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, practiceMode: '', revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+isoLocal(new Date())) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
+let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'study', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', soloSource: '', highlightTask: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, practiceMode: '', revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], sessionReceipt: null, sessionTopic: '', sessionInterrupted: false, checkin: localStorage.getItem('lifeos_checkin_'+isoLocal(new Date())) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
 if(localStorage.getItem('lifeos_theme') === 'night') document.body.classList.add('night');
 
 function esc(value){
@@ -179,64 +180,55 @@ document.getElementById('nav-mastery').textContent = DATA.learning.mastery_pct +
 document.getElementById('nav-project-count').textContent = (DATA.project_chamber.projects || []).length;
 syncThemeButton();
 
+function studySessionKey(){ return 'lifeos_study_session_v1'; }
+function studySessionStore(){ try{return typeof sessionStorage === 'undefined' ? null : sessionStorage;}catch(_e){return null;} }
+function saveStudySession(endsAt=0){
+  const store=studySessionStore(); if(!store) return;
+  const topic=document.getElementById('session-topic'); if(topic) state.sessionTopic=topic.value;
+  try{store.setItem(studySessionKey(),JSON.stringify({plannedMin:state.plannedMin,timerSec:state.timerSec,running:state.timerRunning,endsAt,topic:state.sessionTopic||''}));}catch(_e){}
+}
+function clearStudySession(){ const store=studySessionStore(); if(store){try{store.removeItem(studySessionKey());}catch(_e){}} }
+function restoreStudySession(){
+  const store=studySessionStore(); if(!store) return;
+  try{
+    const saved=JSON.parse(store.getItem(studySessionKey())||'null'); if(!saved) return;
+    const planned=Number(saved.plannedMin), limit=planned*60; if(!Number.isFinite(planned)||planned<1||planned>240) return;
+    let remaining=Number(saved.timerSec); if(saved.running&&Number(saved.endsAt)>0) remaining=Math.ceil((Number(saved.endsAt)-Date.now())/1000);
+    if(!Number.isFinite(remaining)||remaining<0||remaining>limit) return;
+    state.plannedMin=planned; state.timerSec=remaining; state.timerRunning=false; state.sessionInterrupted=Boolean(saved.running)||remaining<limit; state.sessionTopic=String(saved.topic||'').slice(0,160);
+  }catch(_e){}
+}
+
+function careerMission(){
+  const direction=DATA.career_direction||{}, tracks=direction.tracks||[];
+  const weakest=tracks.find(t=>t.title===direction.weakest_track)||tracks.slice().sort((a,b)=>(Number(a.evidence_pct)||0)-(Number(b.evidence_pct)||0))[0];
+  if(!weakest) return {exists:false,track:'',skill:'',proof:''};
+  return {exists:true,track:weakest.title||'Career foundation',skill:weakest.next_skill||'Evidence',proof:weakest.next_proof||'Produce one small proof without AI help'};
+}
+function missionMinutes(){return state.checkin==='low-energy'?10:25;}
+function startCareerMission(){
+  const mission=careerMission(), minutes=missionMinutes(); state.sessionReceipt=null; state.sessionInterrupted=false; state.plannedMin=minutes;
+  if(!state.timerRunning) state.timerSec=minutes*60; state.sessionTopic=mission.skill; render(); saveStudySession();
+  const proof=document.getElementById('session-proof'); if(proof&&mission.exists&&!proof.value){proof.value=mission.proof;draftSave(proof);} if(proof){proof.focus();proof.scrollIntoView({behavior:'smooth',block:'center'});}
+}
+
 function renderLearning(){
-  const l = DATA.learning;
-  const s = DATA.study_engine;
-  const focus = (l.focus_tasks || []).map((t, i) => `
-    <li><span><b>${i+1}. ${esc(t.goal)}</b><br><span class="mono">${esc(t.id)}${t.due ? ' · due '+esc(t.due) : ''}</span></span><span class="pill copper">${esc(t.status)}</span></li>
-  `).join('') || '<li><span>No open study task. Choose one source and define a proof.</span></li>';
-  const mins = String(Math.floor(state.timerSec/60)).padStart(2,'0');
-  const secs = String(state.timerSec%60).padStart(2,'0');
-  const verified = (s.trust_counts.verified || 0) + (s.trust_counts.trusted || 0);
-  const streak = s.streak || {current:0,longest:0,active_days_7:0,nudge:'Complete one recall today.'};
-  const weather = verified >= 10 && s.due_count <= 8 ? 'Clear for a timed mock' : verified ? 'Building — verify more coverage' : 'No trusted questions yet';
-  return `
-    <section class="hero">
-      <div class="eyebrow">Study Atelier · Capture → Learn → Recall → Exam → Reflect</div>
-      <h1>Make one idea yours today.</h1>
-      <p>You do not need a perfect day. Choose one meaningful proof, attempt it without help, then leave the desk knowing exactly what changed.</p>
-      <details class="quiet-details"><summary>How the five-step study loop works</summary>
-      <div class="learning-loop">
-        <div class="learning-step"><b>01 · CAPTURE</b>Keep the source and its origin</div>
-        <div class="learning-step"><b>02 · LEARN</b>Read for one clear outcome</div>
-        <div class="learning-step"><b>03 · RECALL</b>Commit before revealing</div>
-        <div class="learning-step"><b>04 · EXAM</b>Reproduce under constraints</div>
-        <div class="learning-step"><b>05 · REFLECT</b>Name the misconception</div>
-      </div></details>
-    </section>
-    <div class="atelier">
-      <aside class="syllabus" aria-label="Queue and sources">
-        <span class="eyebrow">Today’s choices</span>
-        <ul class="list">${focus}</ul>
-        <button class="book-spine" onclick="setTab('practice')"><b>Retrieve what is due</b><br><span class="mono">${s.due_count} question${s.due_count===1?'':'s'}</span></button>
-        <button class="book-spine" onclick="setTab('study')"><b>Open the library</b><br><span class="mono">${s.source_count} grounded sources</span></button>
-        <button class="book-spine" onclick="recoveryMode()"><b>Recovery mode</b><br><span class="mono">10 quiet minutes · no debt</span></button>
-      </aside>
-      <section class="work-surface desk-paper focus-card">
-        <span class="eyebrow">Focus contract · AI stays closed until the attempt ends</span>
-        <div class="session-clock" id="session-clock">${mins}:${secs}</div>
-        <h2>What will exist when this block ends?</h2>
-        <select id="session-topic" class="input">${(l.focus_tasks||[]).map(t=>`<option value="${esc(t.goal)}">${esc(t.goal)}</option>`).join('')}<option value="Independent recall practice">Independent recall practice</option></select>
-        <input id="session-proof" class="input" placeholder="One proof: query, code or explanation">
-        <div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div>
-        <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':'Begin the contract'}</button><button class="btn" onclick="finishStudySession()">Finish with proof</button><button class="btn" onclick="toggleFocus()">Quiet the room</button></div>
-      </section>
-      <aside class="evidence-margin" aria-label="Evidence notes">
-        <span class="eyebrow">Evidence margin</span>
-        <div class="margin-note"><b>Exam weather</b>${esc(weather)}</div>
-        <div class="margin-note"><b>Question trust</b>${verified} verified · ${s.trust_counts.grounded || 0} waiting for review</div>
-        <div class="margin-note"><b>Learning rhythm</b>${l.study_hours} h study · ${l.german_hours} h language this week</div>
-        <div class="margin-note"><b>Proof shelf</b>${l.mastery_pct}% re-proved after the reset</div>
-        <div class="margin-note"><b>Study streak</b>${streak.current} day${streak.current===1?'':'s'} · best ${streak.longest}</div>
-        <p class="mono">Ctrl+K finds any page, source or task. Escape leaves focus mode.</p>
-      </aside>
-    </div>
-    <div class="grid c3" style="margin-top:22px">
-      <section class="card streak-card"><span class="eyebrow">Evidence streak</span><div class="streak-number">${streak.current}</div><h3>${streak.active_days_7}/7 active days this week</h3><p>${esc(streak.nudge)}</p><button class="btn" onclick="setTab('practice')">Protect the chain</button></section>
-      <section class="card soft"><span class="eyebrow">Quick evidence log</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.25" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What can you now reproduce without help?"><button class="btn primary" onclick="submitHours()">Place proof on the shelf</button></section>
-      <section class="card"><span class="eyebrow">A useful ending</span><ul class="list"><li><span>Retrieve before rereading</span><span class="pill mint">Memory</span></li><li><span>Check against an exact source</span><span class="pill steel">Truth</span></li><li><span>Name the error, not your mood</span><span class="pill clay">Reflect</span></li><li><span>Choose the next smallest proof</span><span class="pill copper">Return</span></li></ul></section>
-    </div>
-  `;
+  const l=DATA.learning, s=DATA.study_engine, direction=DATA.career_direction||{tracks:[]}, mission=careerMission();
+  const focus=(l.focus_tasks||[]).map((t,i)=>`<li><span><b>${i+1}. ${esc(t.goal)}</b><br><span class="mono">${esc(t.id)}${t.due?' · due '+esc(t.due):''}</span></span><span class="pill copper">${esc(t.status)}</span></li>`).join('')||'<li><span>No open study task. Choose one source and define a proof.</span></li>';
+  const mins=String(Math.floor(state.timerSec/60)).padStart(2,'0'), secs=String(state.timerSec%60).padStart(2,'0');
+  const verified=(s.trust_counts.verified||0)+(s.trust_counts.trusted||0), streak=s.streak||{current:0,longest:0,active_days_7:0,nudge:'Complete one recall today.'};
+  const weather=verified>=10&&s.due_count<=8?'Clear for a timed mock':verified?'Building — verify more coverage':'No trusted questions yet';
+  const tracks=(direction.tracks||[]).map(t=>{const pct=Math.min(100,Math.max(0,Number(t.evidence_pct)||0));return `<div class="track-row${t.title===direction.weakest_track?' current':''}"><b>${esc(t.title)}</b><span class="mono">${pct}% evidence</span><progress value="${pct}" max="100" aria-label="${esc(t.title)} evidence ${pct}%"></progress><p>Next: <b>${esc(t.next_skill||'Choose a skill')}</b> · ${esc(t.next_proof||'Define one checkable proof')}</p></div>`;}).join('')||'<p class="mono">Add AI, Data and ML career tracks in cockpit.json to compare evidence coverage.</p>';
+  const topicOptions=[mission.exists?mission.skill:'',...(l.focus_tasks||[]).map(t=>t.goal),'Independent recall practice'].filter((v,i,a)=>v&&a.indexOf(v)===i).map(v=>`<option value="${esc(v)}" ${v===state.sessionTopic?'selected':''}>${esc(v)}</option>`).join('');
+  const receipt=state.sessionReceipt?`<section class="card proof-receipt" role="status" aria-live="polite"><span class="eyebrow">Proof receipt · recorded in your LifeOS log</span><h2>${esc(state.sessionReceipt.proof)}</h2><div class="receipt-grid"><div><b>Focused time</b><span>${esc(state.sessionReceipt.minutes)} minutes</span></div><div><b>Career track</b><span>${esc(state.sessionReceipt.track)}</span></div><div><b>Skill</b><span>${esc(state.sessionReceipt.skill)}</span></div><div><b>Learning block</b><span>${esc(state.sessionReceipt.topic)}</span></div></div>${state.sessionReceipt.next_move?`<p><b>Next move queued:</b> ${esc(state.sessionReceipt.next_move)}</p>`:`<div class="handoff"><label><span class="mono">Tomorrow’s first move</span><input id="receipt-next" class="input" placeholder="Small enough to start without planning"></label><button class="btn primary" onclick="queueTomorrowMove()">Queue next move</button></div>`}</section>`:'';
+  const interrupted=state.sessionInterrupted&&state.timerSec>0?`<section class="card resume-card"><div><span class="eyebrow">Interrupted block saved</span><h2>Resume your ${esc(state.plannedMin)}-minute block.</h2><p class="mono">${mins}:${secs} remaining · ${esc(state.sessionTopic||'learning block')}</p></div><button class="btn primary" onclick="toggleTimer()">Resume</button></section>`:'';
+  const minutes=missionMinutes();
+  return `${receipt}${interrupted}<section class="learn-mission" aria-labelledby="learning-mission-title"><div class="eyebrow">Today’s career mission · one proof, not another course</div><h1 id="learning-mission-title">${mission.exists?esc(mission.proof):'Choose your next proof'}</h1><p>${mission.exists?`<b>${esc(mission.track)}</b> needs stronger evidence in <b>${esc(mission.skill)}</b>. Finish something you can show, test or explain without help.`:'Connect your AI, Data and ML tracks to the knowledge map, then choose the smallest proof you can finish today.'}</p><div class="today-actions">${mission.exists?`<button class="btn primary" onclick="startCareerMission()">${minutes===10?'Start 10-minute gentle proof':'Start 25-minute proof sprint'}</button>`:''}<button class="btn" onclick="setTab('mastery')">Open the knowledge map</button><button class="btn" onclick="setTab('practice')">Recall what is due · ${s.due_count}</button></div><details class="quiet-details"><summary>Capture → Learn → Recall → Exam → Reflect</summary><div class="learning-loop"><div class="learning-step"><b>01 · CAPTURE</b>Keep the source and its origin</div><div class="learning-step"><b>02 · LEARN</b>Read for one clear outcome</div><div class="learning-step"><b>03 · RECALL</b>Commit before revealing</div><div class="learning-step"><b>04 · EXAM</b>Reproduce under constraints</div><div class="learning-step"><b>05 · REFLECT</b>Name the misconception</div></div></details></section>
+  <div class="learn-progress"><section class="card"><span class="eyebrow">AI · Data · ML evidence coverage</span><h2>Grow the weakest track on purpose.</h2><div class="track-grid">${tracks}</div><p class="mono">Progress means demonstrated skill against your target—not videos watched or notes collected.</p></section><section class="card"><span class="eyebrow">Learning pipeline</span><h2>Turn material into memory.</h2><div class="evidence-pipeline"><div class="pipeline-step"><strong>${s.source_count||0}</strong><span>Sources</span></div><div class="pipeline-step"><strong>${verified}</strong><span>Verified</span></div><div class="pipeline-step"><strong>${s.attempt_count||0}</strong><span>Attempts</span></div><div class="pipeline-step"><strong>${s.due_count||0}</strong><span>Due now</span></div></div><p class="mono">Capture less. Verify the source. Retrieve more than you reread.</p></section></div>
+  <div class="atelier"><aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Today’s choices</span><ul class="list">${focus}</ul><button class="book-spine" onclick="setTab('practice')"><b>Retrieve what is due</b><br><span class="mono">${s.due_count} question${s.due_count===1?'':'s'}</span></button><button class="book-spine" onclick="setTab('study')"><b>Open the library</b><br><span class="mono">${s.source_count} grounded sources</span></button><button class="book-spine" onclick="recoveryMode()"><b>Recovery mode</b><br><span class="mono">10 quiet minutes · no debt</span></button></aside>
+  <section class="work-surface desk-paper focus-card"><span class="eyebrow">Focus contract · AI stays closed until the attempt ends</span><div class="session-clock" id="session-clock">${mins}:${secs}</div><h2>What will exist when this block ends?</h2><select id="session-topic" class="input">${topicOptions}</select><input id="session-proof" class="input" maxlength="160" placeholder="One proof: query, code or explanation"><div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div><div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':'Begin the contract'}</button><button class="btn" onclick="finishStudySession()">Finish with proof</button><button class="btn" onclick="toggleFocus()">Quiet the room</button></div></section>
+  <aside class="evidence-margin" aria-label="Evidence notes"><span class="eyebrow">Evidence margin</span><div class="margin-note"><b>Exam weather</b>${esc(weather)}</div><div class="margin-note"><b>Question trust</b>${verified} verified · ${s.trust_counts.grounded||0} waiting for review</div><div class="margin-note"><b>Learning rhythm</b>${l.study_hours} h study · ${l.german_hours} h language this week</div><div class="margin-note"><b>Proof shelf</b>${l.mastery_pct}% re-proved after the reset</div><div class="margin-note"><b>Study streak</b>${streak.current} day${streak.current===1?'':'s'} · best ${streak.longest}</div><p class="mono">Ctrl+K finds any page, source or task. Escape leaves focus mode.</p></aside></div>
+  <div class="grid c3" style="margin-top:22px"><section class="card streak-card"><span class="eyebrow">Evidence streak</span><div class="streak-number">${streak.current}</div><h3>${streak.active_days_7}/7 active days this week</h3><p>${esc(streak.nudge)}</p><button class="btn" onclick="setTab('practice')">Protect the chain</button></section><section class="card soft"><span class="eyebrow">Quick evidence log</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.25" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What can you now reproduce without help?"><button class="btn primary" onclick="submitHours()">Place proof on the shelf</button></section><section class="card"><span class="eyebrow">A useful ending</span><ul class="list"><li><span>Retrieve before rereading</span><span class="pill mint">Memory</span></li><li><span>Check against an exact source</span><span class="pill steel">Truth</span></li><li><span>Name the error, not your mood</span><span class="pill clay">Reflect</span></li><li><span>Choose the next smallest proof</span><span class="pill copper">Return</span></li></ul></section></div>`;
 }
 
 function renderPractice(){
@@ -674,11 +666,13 @@ function saveCheckin(val){
 
 function toggleTimer(){
   state.timerRunning = !state.timerRunning;
+  if(state.timerRunning) state.sessionInterrupted = false;
   if(window._timerInt) clearInterval(window._timerInt);
   const button = document.getElementById('timer-toggle');
   if(button) button.textContent = state.timerRunning ? 'Pause' : 'Start closed-book block';
   if(state.timerRunning){
     const endsAt = Date.now() + state.timerSec * 1000;
+    saveStudySession(endsAt);
     window._timerInt = setInterval(()=>{
       state.timerSec = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
       if(state.timerSec > 0){
@@ -691,11 +685,12 @@ function toggleTimer(){
       } else {
         state.timerRunning = false;
         clearInterval(window._timerInt);
+        saveStudySession();
         if(button) button.textContent = 'Start closed-book block';
         toast('Attempt-first block complete. Explain the answer before opening AI feedback.');
       }
     }, 1000);
-  }
+  } else saveStudySession();
 }
 
 function renderCommunications(){
@@ -754,7 +749,10 @@ function setSessionLength(minutes){
   if(state.timerRunning){ toast('Pause the current block before changing its length.'); return; }
   state.plannedMin = minutes;
   state.timerSec = minutes * 60;
+  state.sessionTopic = '';
+  state.sessionInterrupted = false;
   render();
+  saveStudySession();
 }
 
 async function finishStudySession(){
@@ -764,12 +762,25 @@ async function finishStudySession(){
   const proofEl = document.getElementById('session-proof');
   const topic = topicEl ? topicEl.value : 'Study session';
   const proof = proofEl ? proofEl.value.trim() : '';
+  if(!proof){ toast('Name the proof you produced before finishing.'); if(proofEl) proofEl.focus(); return; }
   const hours = Math.round((elapsedMin / 60) * 100) / 100;
-  const note = (topic + (proof ? ' · proof: ' + proof : ' · recall proof pending')).slice(0,200);
+  const note = (topic + ' · proof: ' + proof).slice(0,200);
   state.timerRunning = false;
   if(window._timerInt) clearInterval(window._timerInt);
   const res = await apiPost('/api/log', {action:'hours', area:'study', hours, note});
-  if(res){ toast('Learning session logged: ' + elapsedMin.toFixed(0) + ' min'); refreshState(); }
+  if(res){
+    const mission=careerMission();
+    state.sessionReceipt={minutes:Math.round(elapsedMin),proof,topic,track:mission.track||'General learning',skill:mission.skill||topic,next_move:'',task_path:''};
+    clearDraft('session-proof'); clearStudySession(); state.timerSec=state.plannedMin*60; state.sessionInterrupted=false;
+    toast('Proof recorded: '+elapsedMin.toFixed(0)+' focused minutes.'); if(!await refreshState()) render();
+  }
+}
+
+async function queueTomorrowMove(){
+  const input=document.getElementById('receipt-next'), sentence=input?input.value.trim():'';
+  if(!sentence){toast('Write the smallest useful next move first.');if(input)input.focus();return;}
+  const res=await apiPost('/api/task',{sentence,level:'L2'});
+  if(res&&state.sessionReceipt){state.sessionReceipt.next_move=sentence;state.sessionReceipt.task_path=res.path||'';clearDraft('receipt-next');toast('Next move queued in Tasks.');render();}
 }
 
 function markRecall(index, rating){
@@ -824,6 +835,7 @@ function render(){
   afterRender(el);
 }
 __LIFEOS_DRILL_JS__
+restoreStudySession();
 render();
 __LIFEOS_LIVE_JS__
 </script>
