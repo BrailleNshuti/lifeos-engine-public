@@ -114,6 +114,15 @@ def test_verified_study_card_is_typed_and_receipted(tmp_path):
     assert rows(tmp_path, "answered")[0]["attempt_ref"] in bot.sent[-1][0]
 
 
+
+def test_a_verified_study_answer_tolerates_only_a_trailing_semicolon(tmp_path):
+    _approved_card(tmp_path)
+    bot = Bot()
+    for i, (typed, ok) in enumerate([("group by;", True), ("GROUP BY ; ", True), ("GROUP; BY", False), ("GROUP BY.", False)]):
+        telegram.reply(tmp_path, bot, "/studycard sql", NOW)
+        telegram.reply(tmp_path, bot, typed, NOW, update_id=40 + i)
+        assert rows(tmp_path, "answered")[-1]["ok"] is ok, typed
+
 def test_revoked_study_card_cannot_leak_answer_or_record_grade(tmp_path):
     source, _ = _approved_card(tmp_path)
     bot = Bot()

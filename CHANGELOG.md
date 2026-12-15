@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Telegram fixes: a typed Study answer may end with `;` (`GROUP BY;` is right; other punctuation stays literal); missed concepts from `/write` are appended to `misses.jsonl` under the store lock; a failure to record a failed update is printed to stderr (update id and error types only) instead of being dropped.
 - Tests: the STATE.md pull-request check skips in a shallow clone (`git rev-parse --is-shallow-repository`), where older merges are missing and merged pull requests looked unmerged.
 - Tests: line and function length ratchets (`tests/test_code_shape.py`). No line over 160 characters and no function over 80 lines in any module, the `*ui.py` files and `cockpit_page.py` included; existing offenders are listed with their current numbers and may only shrink.
 - Note: 20-question multiple-choice pool sheets logged before the elective paper format was corrected (rows without a `mode` field and with no written or SQL part) do not count toward readiness or the forecast, the same as multiple-choice practice today. They are no longer dropped silently: the Sunday mock line and the forecast say how many were not counted. Older complete papers keep counting.

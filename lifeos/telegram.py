@@ -64,6 +64,11 @@ def _shown(question):
     return (question.get("shown") or question["answers"])[0]
 
 
+def _literal(text):
+    """Case and spacing folded; a trailing SQL statement end (`;`) is not part of the answer. Other punctuation stays."""
+    return " ".join(str(text).casefold().split()).rstrip(";").rstrip()
+
+
 def _ref(qid):
     """The id a button carries (Telegram allows 64 bytes): the id itself when short, otherwise a short hash."""
     qid = str(qid)
@@ -451,7 +456,7 @@ def _handle_reply(home, api, text, now, update_id=None):
         return
     if question and str(pending["qid"]).startswith("study:"):
         # A verified Study answer is literal, not a keyword/number match. Keep punctuation for SQL and math.
-        ok = " ".join(text.casefold().split()) == " ".join(_shown(question).casefold().split())
+        ok = _literal(text) == _literal(_shown(question))
     else:
         ok = bool(question) and (_tap_right(question, text) if pick else _is_right(question, text))
     row = {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": text, "ok": ok}
