@@ -1,6 +1,7 @@
 """Lesson pacing, the 06:00 and 22:00 lines, Sunday mocks and pool mock sheets. Made-up data only."""
 import datetime as dt
 import json
+from pathlib import Path
 
 from lifeos import daily, fullexam, lessonplan, tgtext
 
@@ -137,7 +138,7 @@ def test_mini_sheet_has_its_own_file_and_full_minutes(tmp_path):
     full, _ = fullexam.build(tmp_path, "database", 1, "2027-01-10")
     mini, _ = fullexam.build(tmp_path, "database:mini", 1, "2027-01-10")
     assert str(full) != str(mini) and "mini" in str(mini)
-    sheet_id = fullexam.SHEET_NAME.pattern and str(full).split("/")[-1].rsplit(".", 1)[0]
+    sheet_id = Path(full).stem
     assert fullexam.public(tmp_path, sheet_id, {"minutes_per_point": 1.0})["minutes"] == fullexam.POOL_MINUTES
 
 
