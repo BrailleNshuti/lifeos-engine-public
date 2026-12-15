@@ -3,6 +3,11 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Telegram fixes: a typed Study answer may end with `;` (`GROUP BY;` is right; other punctuation stays literal); missed concepts from `/write` are appended to `misses.jsonl` under the store lock; a failure to record a failed update is printed to stderr (update id and error types only) instead of being dropped.
+- Tests: the STATE.md pull-request check skips in a shallow clone (`git rev-parse --is-shallow-repository`), where older merges are missing and merged pull requests looked unmerged.
+- Tests: line and function length ratchets (`tests/test_code_shape.py`). No line over 160 characters and no function over 80 lines in any module, the `*ui.py` files and `cockpit_page.py` included; existing offenders are listed with their current numbers and may only shrink.
+- Note: 20-question multiple-choice pool sheets logged before the elective paper format was corrected (rows without a `mode` field and with no written or SQL part) do not count toward readiness or the forecast, the same as multiple-choice practice today. They are no longer dropped silently: the Sunday mock line and the forecast say how many were not counted. Older complete papers keep counting.
+- Fix: the grade forecast, readiness and the Cockpit history now use one rule (`mockcount.py`), so they cannot disagree. A complete, timed, on-time paper counts; pooled mocks count and the forecast labels them indicative (no official past paper); mini quizzes, multiple-choice practice and `forge mock` quiz sheets never count; a broken log line no longer crashes the forecast.
 - Lowest-priority blocks: `- low-priority | date | Label | text` in `life/study-plan.md` is shown last in the 06:00 plan as "lowest priority, skipped first", reported at 22:00 as minutes plus a four-week average with no catch-up or debt, and served last by the hourly lesson (`lowblock.py`). The 09:00 top three no longer fills with a language block.
 - Mocks count toward readiness and history only when timed and on time (one shared filter); a pooled mock shows an indicative grade; example dates in the lesson-plan docs are made up.
 - Sunday elective mocks preserve written and SQL sections when the required rubrics and questions are available. Multiple-choice practice and minis are labelled separately and do not count as full mock results.

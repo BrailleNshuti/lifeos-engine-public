@@ -114,6 +114,15 @@ def test_verified_study_card_is_typed_and_receipted(tmp_path):
     assert rows(tmp_path, "answered")[0]["attempt_ref"] in bot.sent[-1][0]
 
 
+
+def test_a_verified_study_answer_tolerates_only_a_trailing_semicolon(tmp_path):
+    _approved_card(tmp_path)
+    bot = Bot()
+    for i, (typed, ok) in enumerate([("group by;", True), ("GROUP BY ; ", True), ("GROUP; BY", False), ("GROUP BY.", False)]):
+        telegram.reply(tmp_path, bot, "/studycard sql", NOW)
+        telegram.reply(tmp_path, bot, typed, NOW, update_id=40 + i)
+        assert rows(tmp_path, "answered")[-1]["ok"] is ok, typed
+
 def test_revoked_study_card_cannot_leak_answer_or_record_grade(tmp_path):
     source, _ = _approved_card(tmp_path)
     bot = Bot()
@@ -131,3 +140,21 @@ def test_study_card_does_not_replace_active_round(tmp_path):
     telegram.reply(tmp_path, bot, "/studycard sql", NOW)
     assert "Finish or skip" in bot.sent[-1][0]
     assert telegram._round(telegram.read_events(tmp_path))["asked"] == 1
+
+
+def test_a_failure_while_recording_an_error_is_reported_not_swallowed(tmp_path, capsys):
+    def broken_handle(*_):
+        raise OSError("synthetic send outage")
+
+    calls = {"n": 0}
+
+    def flaky_read(_home):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise PermissionError("synthetic storage outage")
+        return []
+
+    assert tgreceipt.reply(tmp_path, Bot(), "hello", NOW, 7, flaky_read, broken_handle) is False
+    err = capsys.readouterr().err
+    assert "OSError" in err and "PermissionError" in err and "update 7" in err
+    assert "synthetic" not in err  # type names only: a message could carry private text

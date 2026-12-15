@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+from pathlib import Path
 
 from lifeos import telegram
 
@@ -261,6 +262,35 @@ def test_write_command_marks_against_the_rubric_and_logs_missing_concepts(tmp_pa
     assert "4/6" in api.sent[-1] and "null left" in api.sent[-1]
     assert "missing:null left" in (tmp_path / "logs" / "misses.jsonl").read_text(encoding="utf-8")
 
+
+
+def test_missing_concepts_are_appended_under_the_store_lock(tmp_path, monkeypatch):
+    import contextlib
+    held, seen = [], []
+
+    @contextlib.contextmanager
+    def fake_lock(home, timeout=10.0):
+        held.append(True)
+        try:
+            yield
+        finally:
+            held.pop()
+
+    real_open = Path.open
+
+    def spy_open(self, *a, **kw):
+        if self.name == "misses.jsonl":
+            seen.append(bool(held))
+        return real_open(self, *a, **kw)
+
+    monkeypatch.setattr(telegram, "store_lock", fake_lock, raising=False)
+    monkeypatch.setattr(Path, "open", spy_open)
+    api = Fake()
+    (tmp_path / "plan" / "rubrics").mkdir(parents=True)
+    (tmp_path / "plan" / "rubrics" / "t.md").write_text("database | 6 | Describe a RIGHT JOIN. | right table: right; null left: null\n", encoding="utf-8")
+    telegram.reply(tmp_path, api, "/write", at(10))
+    telegram.reply(tmp_path, api, "It keeps the right table.", at(10, 5))
+    assert seen and all(seen)
 
 def test_commands_work_in_hourly_polling_mode_too(tmp_path):
     api = Fake([msg(1, "/sql")])

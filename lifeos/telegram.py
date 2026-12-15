@@ -19,6 +19,7 @@ from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank li
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
 from .guard import private_patterns, scan_text
+from .store import store_lock
 
 FIRST_HOUR, LAST_HOUR = 7, 21
 MORNING_HOUR, TOP3_HOUR, EVENING_HOUR = 6, 9, 22
@@ -61,6 +62,11 @@ def _norm(text):
 def _shown(question):
     """The first right answer with its own capitals and units, for display."""
     return (question.get("shown") or question["answers"])[0]
+
+
+def _literal(text):
+    """Case and spacing folded; a trailing SQL statement end (`;`) is not part of the answer. Other punctuation stays."""
+    return " ".join(str(text).casefold().split()).rstrip(";").rstrip()
 
 
 def _ref(qid):
@@ -227,8 +233,9 @@ def _mark_drill(home, api, drill, text, now):
     if missing:
         log = Path(home) / "logs" / "misses.jsonl"
         log.parent.mkdir(parents=True, exist_ok=True)
-        with log.open("a", encoding="utf-8") as f:
-            f.writelines(json.dumps({"date": now.date().isoformat(), "topic": task["topic"], "cause": "concept", "rule": f"missing:{m}"}) + "\n" for m in missing)
+        rows = [{"date": now.date().isoformat(), "topic": task["topic"], "cause": "concept", "rule": f"missing:{m}"} for m in missing]
+        with store_lock(home), log.open("a", encoding="utf-8") as f:  # the Cockpit and the exam marker append here too
+            f.writelines(json.dumps(r) + "\n" for r in rows)
     api.send(f"{got:g}/{task['points']:g}" + (f". Missing: {', '.join(missing)}." if missing else ". All concepts present.") + " (keyword check: compare with your course material.)")
 
 
@@ -449,7 +456,7 @@ def _handle_reply(home, api, text, now, update_id=None):
         return
     if question and str(pending["qid"]).startswith("study:"):
         # A verified Study answer is literal, not a keyword/number match. Keep punctuation for SQL and math.
-        ok = " ".join(text.casefold().split()) == " ".join(_shown(question).casefold().split())
+        ok = _literal(text) == _literal(_shown(question))
     else:
         ok = bool(question) and (_tap_right(question, text) if pick else _is_right(question, text))
     row = {"t": "answered", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"], "topic": pending["topic"], "answer": text, "ok": ok}

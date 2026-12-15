@@ -23,13 +23,13 @@ def test_on_time_is_not_overtime(tmp_path):
 
 def test_history_lists_percent_per_topic_in_date_order(tmp_path):
     for i, (d, pts) in enumerate([("2026-12-01", 30), ("2026-12-08", 45)]):
-        fullexam._append(tmp_path, "mocks.jsonl", {"date": d, "topic": "robotics", "n": 90, "right": pts, "full": True, "elapsed": 60})
+        fullexam._append(tmp_path, "mocks.jsonl", {"date": d, "topic": "robotics", "n": 90, "right": pts, "full": True, "elapsed": 60, "mode": "mixed"})
     fullexam._append(tmp_path, "mocks.jsonl", {"date": "2026-12-09", "topic": "robotics", "n": 5, "right": 3, "full": False})
     assert fullexam.history(tmp_path) == {"robotics": [{"date": "2026-12-01", "percent": 33}, {"date": "2026-12-08", "percent": 50}]}
 
 
 def test_history_skips_untimed_and_overtime_mocks(tmp_path):
-    base = {"topic": "robotics", "n": 90, "right": 80, "full": True}
+    base = {"topic": "robotics", "n": 90, "right": 80, "full": True, "mode": "mixed"}
     fullexam._append(tmp_path, "mocks.jsonl", {**base, "date": "2026-12-01", "elapsed": 60})
     fullexam._append(tmp_path, "mocks.jsonl", {**base, "date": "2026-12-02"})
     fullexam._append(tmp_path, "mocks.jsonl", {**base, "date": "2026-12-03", "elapsed": 99999, "overtime": True})

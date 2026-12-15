@@ -19,7 +19,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import answercheck, examstyle, focus, forge, fullexam, genq, sqldrill, writing
+from . import answercheck, examstyle, focus, forge, fullexam, genq, mockcount, sqldrill, writing
 
 ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills", "style", "sql", "write", "exam", "rules")
 CAUSES = {"concept": "you did not know the idea: re-read the source, then write it in your own words",
@@ -343,24 +343,24 @@ def miss(args, home, today):
 
 
 def forecast(home, today):
-    rows = _read(Path(home) / "logs" / "mocks.jsonl")
+    rows = mockcount.read(home)
     exams = {r["topic"]: r for r in focus.read_exams(home, today)}
-    print("Grade forecast from mock exams only (quiz answers measure recognition, not exam skill).")
-    topics = sorted({r["topic"] for r in rows} | set(exams))
+    print("Grade forecast from complete, timed mock papers only (the same rule as readiness; quizzes measure recognition).")
+    topics = sorted({r["topic"] for r in rows if r.get("topic")} | set(exams))
     for t in topics:
-        mine = [100 * r["right"] / r["n"] for r in rows
-                if r["topic"] == t and r.get("n") and not r.get("mini") and not r.get("assumed")
-                and r.get("mode") != "practice" and not r.get("overtime")
-                and (not r.get("full") or any((r.get("parts") or {}).get(part, [0, 0])[1]
-                                              for part in ("B SQL", "C written")))][-MIN_MOCKS:]
+        mine = mockcount.counted(home, t)[-MIN_MOCKS:]
+        pcts = [mockcount.percent(r) for r in mine]
         when = f", exam {exams[t]['date']}" if t in exams else ""
-        if len(mine) < MIN_MOCKS:
-            print(f"- {t}{when}: hidden until {MIN_MOCKS} mock exams ({len(mine)} so far). A forecast from fewer would be a guess.")
+        if len(pcts) < MIN_MOCKS:
+            print(f"- {t}{when}: hidden until {MIN_MOCKS} mock exams ({len(pcts)} so far{mockcount.skipped_note(home, t)})."
+                  " A forecast from fewer would be a guess.")
             continue
-        lo, hi = max(0, min(mine) - 5), min(100, max(mine) + 5)
+        lo, hi = max(0, min(pcts) - 5), min(100, max(pcts) + 5)
         glo, ghi = grade_for(hi), grade_for(lo)
         gap = "on target" if ghi <= TARGET else f"{round(ghi - TARGET, 1)} above the {TARGET} target in the worst case"
-        print(f"- {t}{when}: {int(lo)}-{int(hi)}% in mocks, grade {glo} to {ghi}; {gap}. Mocks are fresh questions; real exams also test explanations, so keep the margin.")
+        note = " Indicative: pooled practice questions, no official past paper." if any(r.get("assumed") for r in mine) else ""
+        print(f"- {t}{when}: {int(lo)}-{int(hi)}% in mocks, grade {glo} to {ghi}; {gap}."
+              f" Mocks are fresh questions; real exams also test explanations, so keep the margin.{note}")
     return 0
 
 

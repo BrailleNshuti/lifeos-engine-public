@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 
 from . import store
@@ -92,8 +93,9 @@ def reply(home, api, text, now, update_id, read, handle):
                     _notify_saved(home, api, now, saved)
             else:
                 api.send("Could not confirm that message was processed. Retry or send /receipt.")
-        except Exception:  # noqa: BLE001  (storage or transport is still unavailable)
-            pass
+        except Exception as inner:  # noqa: BLE001  (storage or transport is still unavailable: say so on stderr)
+            print(f"telegram: update {update_id} failed ({type(err).__name__}) and the error could not be recorded"
+                  f" ({type(inner).__name__})", file=sys.stderr)
         return bool(saved)
 
 

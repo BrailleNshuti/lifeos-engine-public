@@ -112,11 +112,13 @@ def test_miss_records_causes_and_names_the_biggest(tmp_path, capsys):
 
 def test_forecast_stays_hidden_until_three_mocks_then_gives_a_range(tmp_path, capsys):
     home = _home(tmp_path)
+    paper = {"topic": "robotics", "n": 20, "full": True, "mode": "mixed", "elapsed": 3000, "overtime": False}
     for right in (14, 16):
-        brain._append(home, "mocks.jsonl", {"date": "2026-12-01", "topic": "robotics", "n": 20, "right": right, "brier": 0.1})
+        brain._append(home, "mocks.jsonl", {**paper, "date": "2026-12-01", "right": right})
+    brain._append(home, "mocks.jsonl", {"date": "2026-12-02", "topic": "robotics", "n": 20, "right": 20, "brier": 0.1})  # quiz sheet
     brain.forecast(home, DAY)
     assert "hidden until 3 mock exams (2 so far)" in capsys.readouterr().out
-    brain._append(home, "mocks.jsonl", {"date": "2026-12-08", "topic": "robotics", "n": 20, "right": 15, "brier": 0.1})
+    brain._append(home, "mocks.jsonl", {**paper, "date": "2026-12-08", "right": 15})
     brain.forecast(home, DAY)
     out = capsys.readouterr().out
     assert "65-85%" in out and "grade 1.7 to 3.0" in out and "above the 2.3 target" in out
