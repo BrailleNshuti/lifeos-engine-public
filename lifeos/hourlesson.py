@@ -46,6 +46,8 @@ def accuracy(home):
 
 def choose_track(home, now, events):
     """(track, reason): time-of-day weight times need, less for a track just served twice."""
+    if lessonplan.rest_day(home, now.date()):
+        return None, ""  # an exam day or the day before: light recall only, no new lesson of any track
     tracks, acc = _have(home), accuracy(home)
     weights = lowest_weight(home, now.date(), _weights(now.hour))
     rows = daily.load(home)

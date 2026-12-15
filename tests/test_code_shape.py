@@ -53,7 +53,7 @@ LONG_LINES = {
     "sqldrill.py": (213, 14),
     "telegram.py": (553, 7),
     "tgkeep.py": (162, 1),
-    "tgtext.py": (198, 2),
+    "tgtext.py": (198, 1),
     "today.py": (184, 1),
     "tokens.py": (446, 6),
     "weeklyui.py": (364, 26),

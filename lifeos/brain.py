@@ -19,7 +19,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import answercheck, examstyle, focus, forge, fullexam, genq, mockcount, sqldrill, writing
+from . import answercheck, examstyle, focus, forge, fullexam, genq, lessonplan, mockcount, sqldrill, writing
 
 ACTIONS = ("gen", "mock", "miss", "forecast", "facts", "skills", "style", "sql", "write", "exam", "rules")
 CAUSES = {"concept": "you did not know the idea: re-read the source, then write it in your own words",
@@ -346,7 +346,7 @@ def forecast(home, today):
     rows = mockcount.read(home)
     exams = {r["topic"]: r for r in focus.read_exams(home, today)}
     print("Grade forecast from complete, timed mock papers only (the same rule as readiness; quizzes measure recognition).")
-    topics = sorted({r["topic"] for r in rows if r.get("topic")} | set(exams))
+    topics = sorted(({r["topic"] for r in rows if r.get("topic")} | set(exams)) - lessonplan.taken(home, today))
     for t in topics:
         mine = mockcount.counted(home, t)[-MIN_MOCKS:]
         pcts = [mockcount.percent(r) for r in mine]
