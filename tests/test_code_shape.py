@@ -23,7 +23,7 @@ LONG_LINES = {
     "cliparse_tail.py": (181, 2),
     "cmds_misc.py": (170, 1),
     "cockpit.py": (224, 6),
-    "cockpit_page.py": (2012, 132),
+    "cockpit_page.py": (2012, 131),
     "cockpitdata.py": (168, 1),
     "daily.py": (231, 1),
     "drill.py": (163, 1),

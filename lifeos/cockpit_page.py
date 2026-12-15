@@ -211,8 +211,10 @@ function renderLearning(){
   const weather = verified ? 'Verified questions available for practice' : 'No verified questions available';
   return `
     <header class="page-heading"><div><p class="mono">One question or one focused block</p><h1>Learn</h1></div></header>
+    ${learnReceipt()}
+    ${learnMission()}
     ${recallDesk(s,true)}
-    <details class="week-sheet" ${state.studyToolsOpen || state.timerRunning?'open':''} ontoggle="state.studyToolsOpen=this.open"><summary>Study timer and evidence</summary>
+    <details class="week-sheet" ${state.studyToolsOpen || state.timerRunning || state.sessionInterrupted?'open':''} ontoggle="state.studyToolsOpen=this.open"><summary>Study timer and evidence</summary>
     <div class="atelier study-first">
       <section class="work-surface desk-paper focus-card">
         <h2>Study session</h2>
@@ -221,7 +223,8 @@ function renderLearning(){
         <div class="chips">${[10,25,35,45].map(n=>`<button class="chip ${state.plannedMin===n?'on':''}" aria-pressed="${state.plannedMin===n}" onclick="setSessionLength(${n})">${n} min</button>`).join('')}</div>
         <div class="chips"><button class="btn primary" id="timer-toggle" onclick="toggleTimer()">${state.timerRunning?'Pause':(state.timerSec>0&&state.timerSec<state.plannedMin*60?'Resume study session':'Start study session')}</button>${s.due_count ? `<button class="btn" onclick="setTab('practice')">Review ${s.due_count} due</button>` : `<button class="btn" onclick="setTab('study')">${s.source_count ? 'Browse sources' : 'Set up a source'}</button>`}</div>
         <label for="session-topic">Study topic</label>
-        <select id="session-topic" class="input">${(l.focus_tasks||[]).map(t=>`<option value="${esc(t.goal)}"${goal?.id===t.id?' selected':''}>${esc(clip(t.goal,70))}</option>`).join('')}<option value="Independent recall practice">Independent recall practice</option></select>
+        <select id="session-topic" class="input" onchange="state.sessionTopic=this.value;studioSave()">
+          ${studyTopicOptions(l.focus_tasks||[],goal)}</select>
         <input id="session-proof" data-draft-key="session:${esc(goal?.id||'general')}" class="input" placeholder="One proof: query, code or explanation">
         <div class="chips"><button class="btn" onclick="finishStudySession()">Log session</button><button class="btn" onclick="toggleFocus()">Focus mode</button></div>
         <div class="radar-box">${examRadar()}</div>
@@ -250,6 +253,7 @@ function renderLearning(){
       <section class="card soft"><span class="eyebrow">Quick evidence log</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.25" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What can you now reproduce without help?"><button class="btn primary" onclick="submitHours()">Place proof on the shelf</button></section>
     </div>
     </details>
+    ${learnProgress(s,verified)}
   `;
 }
 
@@ -821,7 +825,8 @@ async function finishStudySession(){
   const proofEl = document.getElementById('session-proof');
   const topic = topicEl ? topicEl.value : 'Study session';
   const originalProof=proofEl?.value || '';
-  const proof=originalProof.trim();
+  const proof=originalProof.trim(), mission=state.sessionMission;
+  if(mission && !proof){ toast('Name the proof you produced before finishing.'); proofEl?.focus(); return; }
   const hours = Math.round((elapsedMin / 60) * 100) / 100;
   const note = (topic + (proof ? ' · proof: ' + proof : ' · recall proof pending')).slice(0,200);
   state.timerRunning=false; state.timerEnds=null; clearInterval(window._timerInt); studioSave(); studioUpdateClock();
@@ -834,6 +839,10 @@ async function finishStudySession(){
         if(current && draftKey(current)===key && current.value===originalProof) current.value='';
         if(state.drafts[key]===originalProof) clearDraft(key);
       }
+      if(mission){
+        state.sessionReceipt={minutes:Math.round(elapsedMin),proof,topic,track:mission.track,skill:mission.skill};
+      }
+      state.sessionMission=null; state.sessionInterrupted=false; state.sessionTopic='';
       state.timerSec=state.plannedMin*60; writeStudioRecord('study',null);
       toast('Study session saved: '+elapsedMin.toFixed(0)+' min'+(proof?' · proof recorded':''));
       await refreshState();
