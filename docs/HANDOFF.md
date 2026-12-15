@@ -60,6 +60,7 @@ batch. Run it alone: do not edit files in the repo while it runs, because severa
 | Trap | What happens | What to do |
 |---|---|---|
 | Size ratchet (`tests/test_budgets.py`) | `cli.py` max 1250 lines, `ask.py` 1100, every other module 800 | Put new code in a new module; never raise a limit |
+| Shape ratchet (`tests/test_code_shape.py`) | A line over 160 characters or a function over 80 lines fails; listed old offenders may not grow | Wrap or split; when you shorten a listed one, lower its entry |
 | Layer map (`tests/test_layering.py`) | A new module not in `LAYER` fails; a module importing an equal or higher layer fails | Add the module to `LAYER` with a layer above everything it imports |
 | Architecture graph | `docs/ARCHITECTURE-GRAPH.md` goes stale on any import change | `lifeos arch --write docs/ARCHITECTURE-GRAPH.md`, commit it (takes about 2 minutes, it runs tests) |
 | Import cycle | A lazy `import` inside a function still counts in the graph | Pass the value in instead of importing the higher module |

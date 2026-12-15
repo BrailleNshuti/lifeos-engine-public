@@ -352,13 +352,15 @@ def forecast(home, today):
         pcts = [mockcount.percent(r) for r in mine]
         when = f", exam {exams[t]['date']}" if t in exams else ""
         if len(pcts) < MIN_MOCKS:
-            print(f"- {t}{when}: hidden until {MIN_MOCKS} mock exams ({len(pcts)} so far{mockcount.skipped_note(home, t)}). A forecast from fewer would be a guess.")
+            print(f"- {t}{when}: hidden until {MIN_MOCKS} mock exams ({len(pcts)} so far{mockcount.skipped_note(home, t)})."
+                  " A forecast from fewer would be a guess.")
             continue
         lo, hi = max(0, min(pcts) - 5), min(100, max(pcts) + 5)
         glo, ghi = grade_for(hi), grade_for(lo)
         gap = "on target" if ghi <= TARGET else f"{round(ghi - TARGET, 1)} above the {TARGET} target in the worst case"
         note = " Indicative: pooled practice questions, no official past paper." if any(r.get("assumed") for r in mine) else ""
-        print(f"- {t}{when}: {int(lo)}-{int(hi)}% in mocks, grade {glo} to {ghi}; {gap}. Mocks are fresh questions; real exams also test explanations, so keep the margin.{note}")
+        print(f"- {t}{when}: {int(lo)}-{int(hi)}% in mocks, grade {glo} to {ghi}; {gap}."
+              f" Mocks are fresh questions; real exams also test explanations, so keep the margin.{note}")
     return 0
 
 

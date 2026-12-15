@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Tests: line and function length ratchets (`tests/test_code_shape.py`). No line over 160 characters and no function over 80 lines in any module, the `*ui.py` files and `cockpit_page.py` included; existing offenders are listed with their current numbers and may only shrink.
 - Note: 20-question multiple-choice pool sheets logged before the elective paper format was corrected (rows without a `mode` field and with no written or SQL part) do not count toward readiness or the forecast, the same as multiple-choice practice today. They are no longer dropped silently: the Sunday mock line and the forecast say how many were not counted. Older complete papers keep counting.
 - Fix: the grade forecast, readiness and the Cockpit history now use one rule (`mockcount.py`), so they cannot disagree. A complete, timed, on-time paper counts; pooled mocks count and the forecast labels them indicative (no official past paper); mini quizzes, multiple-choice practice and `forge mock` quiz sheets never count; a broken log line no longer crashes the forecast.
 - Mocks count toward readiness and history only when timed and on time (one shared filter); a pooled mock shows an indicative grade; example dates in the lesson-plan docs are made up.
