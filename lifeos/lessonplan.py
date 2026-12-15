@@ -280,7 +280,8 @@ def evening_lines(home, today, rows, track=TRACK):
     t = f"; tomorrow's quota {after['quota']}" if after and after["quota"] else ""
     t = "; tomorrow is mock prep, no new lessons" if after and after["prep"] else t
     behind = f" {gap} lesson(s) short of today's quota, they move to tomorrow." if gap and st["remaining"] else ""
-    return [f"📚 Electives: {st['served_today']}/{st['quota']} lessons today, {st['remaining']} left, {st['days_left']} lesson day(s) to {st['finish']}{t}.{behind}"]
+    return [f"📚 Electives: {st['served_today']}/{st['quota']} lessons today, {st['remaining']} left, "
+            f"{st['days_left']} lesson day(s) to {st['finish']}{t}.{behind}"]
 
 
 def milestones(home, today, limit=3):
