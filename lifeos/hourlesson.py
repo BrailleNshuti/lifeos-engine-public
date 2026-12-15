@@ -7,7 +7,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from . import daily, eventlog, focus, lessonplan, tgstyle
+from . import daily, eventlog, focus, lessonplan, lowblock, tgstyle
 
 TIME_WEIGHT = {  # (from hour, to hour) -> weight per track
     (0, 12): {"elective": 5.0, "class": 3.0, "german": 2.0, "career": 1.0},
@@ -20,6 +20,13 @@ WEAK_BELOW = 0.6
 
 def _weights(hour):
     return next(w for (a, b), w in TIME_WEIGHT.items() if a <= hour < b)
+
+
+def lowest_weight(home, today, weights):
+    """A track named by a lowest-priority block in life/study-plan.md gets half the lowest weight, so it comes last."""
+    low = lowblock.tracks(home, today) & set(weights)
+    floor = min((w for t, w in weights.items() if t not in low), default=1.0) / 2
+    return {t: (floor if t in low else w) for t, w in weights.items()}
 
 
 def _have(home):
@@ -39,7 +46,8 @@ def accuracy(home):
 
 def choose_track(home, now, events):
     """(track, reason): time-of-day weight times need, less for a track just served twice."""
-    tracks, acc, weights = _have(home), accuracy(home), _weights(now.hour)
+    tracks, acc = _have(home), accuracy(home)
+    weights = lowest_weight(home, now.date(), _weights(now.hour))
     rows = daily.load(home)
     tracks = [t for t in tracks if t != lessonplan.TRACK or lessonplan.allowed(home, now.date(), rows)]
     if not tracks:

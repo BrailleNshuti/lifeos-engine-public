@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tgreceipt, tgresume, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, lowblock, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tgreceipt, tgresume, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
@@ -498,6 +498,7 @@ def _evening_text(home, now):
     if day["hours"]:
         lines.append("Logged: " + ", ".join(f"{h['area']} {h['hours']} h" for h in day["hours"]))
     lines += lessonplan.evening_lines(home, now.date(), daily.load(home))
+    lines += lowblock.evening_lines(home, now.date())
     lines.append("💬 Quote: " + QUOTES[now.toordinal() % len(QUOTES)])
     return "\n".join(lines)
 
