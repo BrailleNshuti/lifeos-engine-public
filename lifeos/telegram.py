@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, lowblock, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tglesson, tgreceipt, tgresume, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, lowblock, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
@@ -261,12 +261,12 @@ def _day_streak(events, today):
     return n
 
 
-def _start_round(home, api, now, lead=""):
+def _start_round(home, api, now, lead="", prep=False):
     events = read_events(home)
     pending = _pending(events)
     if pending:
         _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
-    _add(home, {"t": "round", "kind": "mc", "size": tgstyle.ROUND_SIZE, "at": now.isoformat(timespec="minutes")})
+    _add(home, {"t": "round", "kind": "mc", "size": tgstyle.ROUND_SIZE, "at": now.isoformat(timespec="minutes"), **({"prep": True} if prep else {})})
     _ask_in_round(home, api, now, lead)
 
 
@@ -285,7 +285,8 @@ def _ask_in_round(home, api, now, lead=""):
     def pick(t):
         return _next_question(home, events, t, now.date(), mc=True, exclude=exclude)
     current = pick(topic) if topic and rnd and rnd["asked"] < 2 else None
-    question = current or hourlesson.round_question(home, events) or pick(topic) or pick(None)
+    drawn = tgprep.next_question(home, events, now.date(), exclude) if rnd and rnd["prep"] else None
+    question = drawn or current or hourlesson.round_question(home, events) or pick(topic) or pick(None)
     if question is None:
         _finish_round(home, api, now, rnd, lead + "\nNo more distinct questions are available in this bank.")
         return
@@ -541,11 +542,14 @@ def tick(home, api, chat_id, now):
         _once(home, events, now, "morning", _plan_text, api)
     elif now.hour == TOP3_HOUR:
         _once(home, events, now, "top3", _top3_text, api)
-    elif now.hour == EVENING_HOUR:
+    elif now.hour == EVENING_HOUR and not tgprep.active(home, now.date()):
         _once(home, events, now, "evening", _evening_text, api)
-    if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now):
+    if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now) and not tgprep.quiet(home, now):
         hour_key = f"{iso}T{now.hour:02d}"
-        if not tgkeep.slot_handled(events, hour_key):
+        if tgprep.active(home, now.date()) and not tgkeep.slot_handled(events, hour_key):
+            _once(home, events, now, "prep", lambda h, n: tgprep.pack_text(h, n, read_events(h)), api)
+            _start_round(home, api, now, tgprep.ROUND_LEAD, prep=True)
+        elif not tgkeep.slot_handled(events, hour_key):
             kind = _detail_kind(home, now) if now.hour in (FIRST_HOUR, LAST_HOUR) else None
             served = hourlesson.serve(home, now, events)
             if served:
@@ -589,6 +593,7 @@ def _detail_kind(home, now):
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
         "/notes (saved today), /receipt (latest quiz save), /resume (show open practice), /keep (hold the current quiz next hour), /studycard [topic] (verified typed recall), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
+        "/prep (mock prep: what Sunday's mock covers, the week's misses and lessons, then a round from this week's lessons), "
         "/lesson (today's lessons again), /lesson <code> (one lesson, e.g. /lesson db 1), /lesson list [track] (all codes). "
         "Voice notes are not read yet: please type.")
 
@@ -644,6 +649,22 @@ def reply(home, api, text, now, update_id=None):
     return tgreceipt.reply(home, api, text, now, update_id, read_events, _reply_body)
 
 
+def _studycard(home, api, word, now):
+    """/studycard [topic]: one verified typed card, only when nothing else is open; a block says what is open."""
+    ev, topic = read_events(home), word.partition(" ")[2]
+    blocked = tgresume.studycard_block(_pending(ev), _open_drill(ev, None, now), _round(ev))
+    if blocked:
+        api.send(blocked)
+        return
+    cards = [q for q in study.telegram_cards(home) if not topic or q["topic"] == topic]
+    asked = [e["qid"] for e in ev if e["t"] == "asked"]
+    card = min(cards, key=lambda q: asked.count(q["qid"]), default=None)
+    if card is None:
+        api.send(tgresume.no_card_text(topic))
+        return
+    _send_question(api, card, lead="Verified Study recall. Type a short answer.", salt=_record_question(home, card, now))
+
+
 def _reply_body(home, api, text, now, update_id=None):
     word = " ".join(str(text or "").lower().split())
     if word in ("/start", "/help"):
@@ -651,17 +672,7 @@ def _reply_body(home, api, text, now, update_id=None):
     elif word in ("/voice", "voice"):
         api.send("I cannot read voice notes yet. Please type a short answer.")
     elif word.split(" ", 1)[0] == "/studycard":
-        ev, topic = read_events(home), word.partition(" ")[2]
-        if _pending(ev) or _open_drill(ev, None, now) or _round(ev):
-            api.send("Finish or skip the open practice before requesting a Study card.")
-            return
-        cards = [q for q in study.telegram_cards(home) if not topic or q["topic"] == topic]
-        asked = [e["qid"] for e in ev if e["t"] == "asked"]
-        card = min(cards, key=lambda q: asked.count(q["qid"]), default=None)
-        if card is None:
-            api.send("No current, verified Study card has opted in for that topic.")
-            return
-        _send_question(api, card, lead="Verified Study recall. Type a short answer.", salt=_record_question(home, card, now))
+        _studycard(home, api, word, now)
     elif word == "/keep":
         ev = read_events(home)
         pending = _pending(ev)
@@ -714,6 +725,9 @@ def _reply_body(home, api, text, now, update_id=None):
         _ask_drill(home, api, word[1:], now)
     elif word in ("/hint", "/skip"):
         _handle_reply(home, api, word, now)
+    elif word == "/prep":
+        api.send(tgprep.pack_text(home, now, read_events(home)))
+        _start_round(home, api, now, tgprep.ROUND_LEAD, prep=True)
     elif word == "/round":
         _start_round(home, api, now, "🚀 New round: 5 questions. Tap your answers.")
     elif word == "/streak":

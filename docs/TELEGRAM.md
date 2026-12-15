@@ -25,6 +25,32 @@ The hourly lesson card arrives once. If you could not read it (in class, on the 
 These commands only read. They do not log a lesson as served, change today's quota, move the 1, 3, 7 and 21 day reviews, or
 change what the next hour serves. Like every command, they answer only your own chat id.
 
+## Study plan pacing, one course at a time, and the weekly mock prep: /prep
+
+`life/study-plan.md` paces the elective lessons: `- elective | 2030-03-01 | db, de, ita, itp | 2 a day`. A comma means one course
+after the other (a later course starts when the earlier one has served its last lesson); `+` runs courses hand in hand. The optional
+`| 2 a day` caps the daily number, so a missed day moves the end date (the 06:00 plan says to when) instead of doubling a later day.
+
+A line `- prep | 2030-01-01 | saturday` (the latest line on or before a day applies; `off` ends it) makes that weekday a mock-prep day:
+no new lessons, and it does not count as a lesson day in the pacing. On that day:
+
+- 06:00 plan: says it is mock prep; the last line says rounds run 07:00 to 12:00 and the bot is quiet from 13:00.
+- From the first hourly run (07:00): one message with what tomorrow's mock covers per course, the week's missed questions and the
+  concepts missing in written answers (`logs/misses.jsonl`), a digest of the week's lessons (title and the `**Earns marks:**` line
+  or the first point, each with its `/lesson <code>`) and a checklist. Then a round of five questions every hour until 12:00, drawn
+  only from the lessons served in the last seven days, last answered wrong first, then the least asked.
+- From 13:00: nothing on its own (no rounds, no lesson, no 22:00 summary). Reminders you scheduled yourself still arrive, and a
+  command you send is still answered.
+
+`/prep` sends the same message and starts a prep round on any day (midweek it shows the coming Sunday's coverage as of now).
+
+Sunday mocks test only what was taught. A course whose lessons are all served before the day gets the complete paper. A course still
+being taught gets a partial mock: multiple choice only, from pool lines (`learning/mocks/<topic>-pool.md`) whose `| L: db-03` tag
+names a lesson served before the day (SQL and written tasks are not tied to lessons, so they wait for the complete paper). A course
+not started is not tested. The sheet, the 06:00 plan and the prep message say the coverage ("lessons 1-7 of 14"). Partial results
+are logged with that coverage and never count toward readiness or the whole-course forecast; `lifeos forge forecast` shows them on
+their own line ("covers lessons 1-7 of 14").
+
 ## Live replies and a reliable hourly timer (about 15 minutes, once)
 
 GitHub's own hourly schedule is unreliable (it can skip runs for hours). The same free Cloudflare Worker fixes both problems: it answers each message you send within about a minute, and a Cron Trigger starts the hourly check-in on time. You need: a free Cloudflare account, your bot token, your chat id, and a GitHub token made in step 1.

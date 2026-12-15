@@ -4,7 +4,9 @@ A mock counts when it is a complete paper (multiple choice plus a written or SQL
 Mini quizzes, multiple-choice-only practice and `forge mock` quiz sheets never count. Mocks from a question pool
 (`assumed`: there is no official past paper) do count, because they are the only signal for those exams; callers label
 them indicative. Rows logged before the paper format was corrected carry no `mode` field: they count only when their
-parts show a written or SQL section; earlier multiple-choice-only pool sheets are reported by `legacy_skipped`, not hidden."""
+parts show a written or SQL section; earlier multiple-choice-only pool sheets are reported by `legacy_skipped`, not hidden.
+A partial mock (a course still being taught: questions only from the lessons served so far, `coverage` on the row) never moves
+readiness or the whole-course forecast; it counts apart (`counts_partial`) and is always shown with what it covers."""
 import json
 from pathlib import Path
 
@@ -37,11 +39,42 @@ def _complete(row):
     return bool(row.get("full")) and _has_written_part(row)
 
 
-def counts(row):
-    """True when this row moves readiness, history and the forecast."""
+def partial(row):
+    """True when the row covers only part of a course (`coverage`: covered < total lessons)."""
+    cov = row.get("coverage")
+    return (isinstance(cov, dict) and isinstance(cov.get("covered"), int) and isinstance(cov.get("total"), int)
+            and cov["covered"] < cov["total"])
+
+
+def _timed(row):
     n = row.get("n")
     return (isinstance(n, (int, float)) and n > 0 and isinstance(row.get("right"), (int, float)) and bool(row.get("topic"))
-            and not row.get("mini") and row.get("elapsed") is not None and not row.get("overtime") and _complete(row))
+            and not row.get("mini") and row.get("elapsed") is not None and not row.get("overtime"))
+
+
+def counts(row):
+    """True when this row moves readiness, history and the forecast for the whole course."""
+    return _timed(row) and not partial(row) and _complete(row)
+
+
+def counts_partial(row):
+    """True for a timed, on-time partial mock: shown with its coverage, never mixed into whole-course readiness."""
+    return _timed(row) and row.get("mode") == "partial" and partial(row)
+
+
+def counted_partial(home, topic=None):
+    rows = [r for r in read(home) if counts_partial(r) and (topic is None or r["topic"] == topic)]
+    return sorted(rows, key=lambda r: str(r.get("date", "")))
+
+
+def coverage_label(row):
+    return f"covers {row['coverage'].get('label') or str(row['coverage']['covered']) + ' lessons'}"
+
+
+def partial_note(home, topic):
+    """`; last partial 85% (covers lessons 1-7 of 14)`, or ''."""
+    rows = counted_partial(home, topic)
+    return f"; last partial {round(percent(rows[-1]))}% ({coverage_label(rows[-1])})" if rows else ""
 
 
 def counted(home, topic=None):

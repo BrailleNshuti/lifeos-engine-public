@@ -351,6 +351,9 @@ def forecast(home, today):
         mine = mockcount.counted(home, t)[-MIN_MOCKS:]
         pcts = [mockcount.percent(r) for r in mine]
         when = f", exam {exams[t]['date']}" if t in exams else ""
+        part = mockcount.partial_note(home, t)
+        if part:
+            print(f"- {t}: partial mocks so far{part}; not a forecast for the whole course.")
         if len(pcts) < MIN_MOCKS:
             print(f"- {t}{when}: hidden until {MIN_MOCKS} mock exams ({len(pcts)} so far{mockcount.skipped_note(home, t)})."
                   " A forecast from fewer would be a guess.")

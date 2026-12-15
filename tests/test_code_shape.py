@@ -30,7 +30,7 @@ LONG_LINES = {
     "drillui.py": (611, 16),
     "exam.py": (263, 13),
     "forge.py": (203, 7),
-    "fullexam.py": (246, 2),
+    "fullexam.py": (165, 1),
     "genq.py": (329, 48),
     "goals.py": (214, 1),
     "goalsui.py": (516, 15),
@@ -74,7 +74,6 @@ LONG_FUNCTIONS = {
     ("study.py", "study_snapshot"): 106,
     ("study.py", "build_question_candidates"): 92,
     ("telegram.py", "_handle_reply"): 88,
-    ("telegram.py", "_reply_body"): 83,
 }
 
 

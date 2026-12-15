@@ -38,7 +38,7 @@ def test_study_round_trip_receipt_and_cockpit_count_share_identity(tmp_path, mon
     source, bank, qid = seed(tmp_path)
     bot = Bot()
     telegram.reply(tmp_path, bot, "/studycard sql", NOW, update_id=101)
-    assert "No current, verified" in bot.sent[-1][0]
+    assert "No verified Study card yet" in bot.sent[-1][0]
 
     study.set_question_trust(tmp_path, bank, qid, "verified")
     telegram.reply(tmp_path, bot, "/studycard sql", NOW, update_id=102)
