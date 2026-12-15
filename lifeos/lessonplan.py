@@ -2,9 +2,13 @@
 
 `life/study-plan.md` holds one line per track: `- elective | 2030-06-01 | db+de, itp+ita`. The date is the day the last lesson must be
 served. Courses joined with `+` run hand in hand (the one that is further behind goes next); a later group starts when the earlier one
-is done. Lessons are `learning/lessons/<track>/NNN-<course>-NN-slug.md`; the course code is the word after the number.
-The quota is recomputed from what is left each time it is asked, so a missed day raises tomorrow's number by itself.
-No model, no network. Callers pass the served rows (`daily.load`), so this module imports only the shared mock-counting rule (mockcount)."""
+is done, so `db, de` runs one course after the other. An optional last field `| 2 a day` caps the daily number: a missed day then moves
+the end instead of being caught up. `- prep | 2030-01-01 | saturday` (latest line on or before a day applies; `off` ends it) makes that
+weekday a mock-prep day: no new lessons, and it is not counted as a lesson day.
+Lessons are `learning/lessons/<track>/NNN-<course>-NN-slug.md`; the course code is the word after the number.
+The quota is recomputed from what is left each time it is asked, so without a cap a missed day raises tomorrow's number by itself.
+No model, no network. Callers pass the served rows (`daily.load`), so this module imports only the shared
+mock-counting rule (mockcount)."""
 import datetime as dt
 import math
 import re
@@ -15,6 +19,7 @@ from . import mockcount
 TRACK = "elective"
 COURSES = {"db": "database", "de": "data-engineering", "ita": "it-architecture", "itp": "it-project-mgmt"}
 NAMES = {"db": "Database", "de": "Data Engineering", "ita": "IT Architecture", "itp": "IT Project Management"}
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 OVERDUE_QUOTA = 4  # after the finish date the quota is capped so the hourly lessons do not serve everything at once
 _STEM = re.compile(r"^\d{3}-([a-z]+)-")
 _LINE = re.compile(r"^\s*-\s*([a-z]+)\s*\|\s*(\d{4})-(\d{2})-(\d{2})\s*\|\s*(.+?)\s*$")
@@ -44,11 +49,50 @@ def read_plan(home):
             finish = dt.date(int(m.group(2)), int(m.group(3)), int(m.group(4)))
         except ValueError:
             continue
-        if m.group(1) == "milestone":
+        if m.group(1) in ("milestone", "prep"):
             continue
-        groups = [[c.strip() for c in g.split("+") if c.strip()] for g in m.group(5).split(",")]
-        plan[m.group(1)] = {"finish": finish, "groups": [g for g in groups if g]}
+        spec, _, extra = m.group(5).partition("|")
+        groups = [[c.strip() for c in g.split("+") if c.strip()] for g in spec.split(",")]
+        cap = re.fullmatch(r"\s*(\d{1,2})\s+a\s+day\s*", extra)
+        plan[m.group(1)] = {"finish": finish, "groups": [g for g in groups if g], "cap": int(cap.group(1)) if cap and int(cap.group(1)) else None}
     return plan
+
+
+def _prep_lines(home):
+    """[(from date, weekday or None)] of `- prep | date | <weekday>|off` lines, sorted."""
+    path = Path(home) / "life" / "study-plan.md"
+    out = []
+    if path.is_file():
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
+            m = _LINE.match(raw)
+            if m and m.group(1) == "prep":
+                word = m.group(5).strip().lower()
+                try:
+                    day = dt.date(int(m.group(2)), int(m.group(3)), int(m.group(4)))
+                except ValueError:
+                    continue
+                if word == "off" or word in WEEKDAYS:
+                    out.append((day, WEEKDAYS.index(word) if word != "off" else None))
+    return sorted(out)
+
+
+def _is_prep(lines, day):
+    current = None
+    for start, weekday in lines:
+        if start <= day:
+            current = weekday
+    return current is not None and day.weekday() == current
+
+
+def prep_day(home, day):
+    """Is this day the weekly mock-prep day (no new lessons)?"""
+    return _is_prep(_prep_lines(home), day)
+
+
+def lesson_days(home, first, last):
+    """Days from `first` to `last` (both included) that are not prep days."""
+    lines = _prep_lines(home)
+    return sum(1 for i in range((last - first).days + 1) if not _is_prep(lines, first + dt.timedelta(days=i)))
 
 
 def files(home, track):
@@ -70,15 +114,31 @@ def status(home, today, rows, track=TRACK):
     left = [s for s in stems if s not in served]
     today_n = len({r["lesson"] for r in rows if r.get("track") == track and r.get("date") == today.isoformat()})
     finish = plan["finish"] if plan else None
-    days_left = max(1, (finish - today).days + 1) if finish else None
+    cap = plan.get("cap") if plan else None
+    prep = bool(plan) and prep_day(home, today)
+    days_left = max(1, lesson_days(home, today, finish)) if finish else None
     quota = math.ceil((len(left) + today_n) / days_left) if days_left else 1
     if finish and finish < today:
-        quota = min(quota, OVERDUE_QUOTA)
-    if not left and not today_n:
+        quota = min(quota, cap or OVERDUE_QUOTA)
+    quota = min(quota, cap) if cap else quota
+    if (not left and not today_n) or prep:
         quota = 0
     return {"track": track, "total": len(stems), "served": len(stems) - len(left), "remaining": len(left), "finish": finish,
             "days_left": days_left, "overdue": bool(finish and finish < today and left), "quota": quota, "served_today": today_n,
-            "left_today": max(0, quota - today_n) if left else 0}
+            "left_today": max(0, quota - today_n) if left else 0, "cap": cap, "prep": prep}
+
+
+def projected_end(home, today, rows, track=TRACK):
+    """The day the last lesson comes at the capped pace from today on (prep days skipped), or None without a cap."""
+    st = status(home, today, rows, track)
+    if not st or not st["cap"] or not st["remaining"]:
+        return None
+    left, day = st["remaining"] - st["left_today"], today
+    while left > 0:
+        day += dt.timedelta(days=1)
+        if not prep_day(home, day):
+            left -= st["cap"]
+    return day
 
 
 def allowed(home, today, rows, track=TRACK):
@@ -130,6 +190,35 @@ def preview(home, today, rows, track=TRACK):
     return out
 
 
+def _why(home, track, codes):
+    """Why today's lessons are these: hand in hand, one course at a time, or the furthest behind."""
+    plan = read_plan(home).get(track) or {}
+    groups = plan.get("groups") or []
+    if {"db", "de"} <= set(codes) and any({"db", "de"} <= set(g) for g in groups):
+        return "Database and Data Engineering run hand in hand so design and pipelines support each other"
+    if groups and all(len(g) == 1 for g in groups):
+        order = [g[0] for g in groups]
+        if len(codes) > 1:
+            return f"one course at a time: {NAMES.get(codes[0], codes[0])} ends today, {NAMES.get(codes[-1], codes[-1])} starts"
+        after = order[order.index(codes[0]) + 1:] if codes[0] in order else []
+        then = f", then {NAMES.get(after[0], after[0])}" if after else ""
+        return f"one course at a time: {NAMES.get(codes[0], codes[0])} until its last lesson{then}"
+    return "these courses are the furthest behind their share, so every course reaches the date"
+
+
+def _prep_brief(home, today, rows, st, track):
+    week = len({r["lesson"] for r in rows if r.get("track") == track and 0 < (today - _day(r)).days <= 7})
+    return [f"📚 Electives: {today:%A} is mock prep, no new lessons. 07:00 to 12:00: a digest of this week's {week} lessons, your misses first, "
+            f"then rounds from this week's lessons only (/prep any time). {st['remaining']} lessons left. From 13:00 the bot is quiet: offline half-day."]
+
+
+def _day(row):
+    try:
+        return dt.date.fromisoformat(str(row.get("date")))
+    except ValueError:
+        return dt.date.min
+
+
 def brief_lines(home, today, rows, track=TRACK):
     """Plain lines for the 06:00 plan: pace, today's lessons with the reason, and what is left."""
     st = status(home, today, rows, track)
@@ -137,23 +226,47 @@ def brief_lines(home, today, rows, track=TRACK):
         return []
     if not st["finish"]:
         return [f"📚 Electives: {st['remaining']} lessons left, one a day (no finish date in life/study-plan.md)."]
+    if st["prep"]:
+        return _prep_brief(home, today, rows, st, track)
     lines = []
     if st["overdue"]:
         lines.append(f"📚 Electives: finish date {st['finish']} has passed with {st['remaining']} lessons left. Re-plan or catch up today.")
     else:
-        lines.append(f"📚 Electives: {st['remaining']} lessons left, {st['days_left']} day(s) to {st['finish']} → {st['quota']} a day. "
+        lines.append(f"📚 Electives: {st['remaining']} lessons left, {st['days_left']} lesson day(s) to {st['finish']} → {st['quota']} a day. "
                      f"{st['served']}/{st['total']} done.")
+    end = projected_end(home, today, rows, track)
+    if end and end > st["finish"]:
+        lines.append(f"At {st['cap']} a day the last lesson moves to {end}: missed days move the end, they are not caught up.")
     nxt = preview(home, today, rows, track)
     if nxt:
         names = "; ".join(f"{NAMES.get(c, c)}: {t}" for c, t in nxt)
-        codes = {c for c, _ in nxt}
-        why = ("Database and Data Engineering run hand in hand so design and pipelines support each other" if {"db", "de"} <= codes
-               else "these courses are the furthest behind their share, so every course reaches the date")
-        lines.append(f"Today: {names}. Why: {why}; "
+        codes = list(dict.fromkeys(c for c, _ in nxt))
+        lines.append(f"Today: {names}. Why: {_why(home, track, codes)}; "
                      "every lesson is followed by five questions and comes back after 1, 3, 7 and 21 days.")
     elif st["remaining"] == 0:
         lines.append("All elective lessons are served: today is revision, mistakes first.")
     return lines
+
+
+def coverage(home, rows, code, before, track=TRACK):
+    """What a mock of one course may test on `before`: lessons of that course served on an earlier day.
+    {covered, total, numbers, tags ({"db-03", ...}, the `L:` tags of the mock pool), label ("lessons 1-7 of 14")}."""
+    stems = [f.stem for f in files(home, track) if code_of(f.stem) == code]
+    served = {r["lesson"] for r in rows if r.get("track") == track and _day(r) < before}
+    nums = sorted(int(s.split("-")[2]) for s in stems if s in served and s.split("-")[2].isdigit())
+    return {"covered": len(nums), "total": len(stems), "numbers": nums, "tags": {f"{code}-{n:02d}" for n in nums},
+            "label": _range_label(nums, len(stems))}
+
+
+def _range_label(nums, total):
+    if not nums:
+        return f"no lessons of {total}"
+    parts, start = [], nums[0]
+    for a, b in zip(nums, nums[1:] + [None]):
+        if b != a + 1:
+            parts.append(f"{start}-{a}" if a != start else str(a))
+            start = b
+    return f"lesson{'s' if len(nums) > 1 else ''} {', '.join(parts)} of {total}"
 
 
 def evening_lines(home, today, rows, track=TRACK):
@@ -165,8 +278,9 @@ def evening_lines(home, today, rows, track=TRACK):
     gap = max(0, st["quota"] - st["served_today"])
     after = status(home, tomorrow, rows, track)
     t = f"; tomorrow's quota {after['quota']}" if after and after["quota"] else ""
+    t = "; tomorrow is mock prep, no new lessons" if after and after["prep"] else t
     behind = f" {gap} lesson(s) short of today's quota, they move to tomorrow." if gap and st["remaining"] else ""
-    return [f"📚 Electives: {st['served_today']}/{st['quota']} lessons today, {st['remaining']} left, {st['days_left']} day(s) to {st['finish']}{t}.{behind}"]
+    return [f"📚 Electives: {st['served_today']}/{st['quota']} lessons today, {st['remaining']} left, {st['days_left']} lesson day(s) to {st['finish']}{t}.{behind}"]
 
 
 def milestones(home, today, limit=3):
@@ -209,12 +323,17 @@ def readiness(home, topic):
     return streak, pcts[-3:]
 
 
-def mock_lines(home, today, exams, available=None, *, mixed=None):
-    """Sunday only: a full mock for every elective, a mini mock for every other written exam still ahead. `exams` = focus.read_exams rows."""
+def mock_lines(home, today, exams, available=None, *, mixed=None, cover=None):
+    """Sunday only: a mock for every elective, a mini mock for every other written exam still ahead. `exams` = focus.read_exams rows.
+    `cover` (fullexam.sunday_plan) limits a course still being taught to a partial mock of the lessons served so far."""
     if today.weekday() != 6:
         return []
     lines = ["📝 Sunday mocks (Cockpit, Mock exam tab, closed book, timed):"]
     for topic in COURSES.values():
+        state = (cover or {}).get(topic) or {"state": "complete"}
+        if state["state"] != "complete":
+            lines.append(_partial_line(home, topic, state))
+            continue
         streak, last = readiness(home, topic)
         seen = f" last: {', '.join(str(p) + '%' for p in last)}" if last else " no mock yet"
         if mixed is None or topic in mixed:
@@ -226,3 +345,18 @@ def mock_lines(home, today, exams, available=None, *, mixed=None):
         if row["kind"] == "exam" and row["topic"] not in COURSES.values() and (available is None or row["topic"] in available):
             lines.append(f"- {row['topic']}: mini mock, 5 questions, 15 minutes (choose {row['topic']}:mini).")
     return lines if len(lines) > 1 else []
+
+
+def course_name(topic):
+    code = next((c for c, t in COURSES.items() if t == topic), None)
+    return NAMES.get(code, topic)
+
+
+def _partial_line(home, topic, state):
+    name = course_name(topic)
+    if state["state"] == "not started":
+        return f"- {name}: not started, not tested yet."
+    if state["state"] == "unavailable":
+        return f"- {name}: {state['label']} taught, only {state['questions']} tagged question(s): practise in the rounds, no mock yet."
+    return (f"- {name}: partial mock, {state['label']} ({state['questions']} multiple-choice questions from those lessons only, "
+            f"about {3 * state['questions']} minutes; choose {topic} in Cockpit){mockcount.partial_note(home, topic)}.")

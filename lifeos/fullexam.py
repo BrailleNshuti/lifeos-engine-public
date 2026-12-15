@@ -3,6 +3,8 @@
 For a topic with a fact table (`plan/facts/<topic>.md`), SQL generators and a rubric (`plan/rubrics/<topic>.md`) the sheet has
 14 multiple-choice questions (3 points each), SQL tasks (6, 6, 8) and written tasks (8, 10, 10): 90 points. Answers go in one file:
 `1: B` ... `14: D`, `15: <SQL>`, ..., `18: <text>`. Counts of parts follow the learned exam style when there is one.
+A course still being taught gets a partial mock: multiple choice only, from pool lines whose `L:` lesson was served before the day
+(SQL and written tasks are not tied to lessons, so they wait for the complete paper). Nothing is tested before its lesson.
 """
 import datetime as dt
 import json
@@ -10,7 +12,7 @@ import random
 import re
 from pathlib import Path
 
-from . import examstyle, genq, mockcount, sqldrill, writing
+from . import daily, examstyle, genq, lessonplan, mockcount, sqldrill, writing
 from .store import atomic_write_bytes, store_lock
 
 SQL_POINTS = (6, 6, 8)
@@ -20,6 +22,7 @@ WRITTEN_POINTS = (8, 10, 10)
 POOL_N = 20
 POOL_MINUTES = 90
 MINI_N = 5
+PARTIAL_MIN = 3  # fewer questions than this is not a mock
 ELECTIVE_FORMATS = {
     "database": (14, SQL_POINTS, WRITTEN_POINTS),
     "it-architecture": (7, (), (6, 8, 10)),
@@ -37,7 +40,7 @@ def pool_file(home, topic):
     return Path(home) / "learning" / "mocks" / f"{topic}-pool.md"
 
 
-def pool_questions(home, topic, n, seed):
+def pool_questions(home, topic, n, seed, lessons=None):
     """Questions from learning/mocks/<topic>-pool.md, lines `- Q: ... | A: right | W: a; b; c [| L: lesson]`, in a seeded order."""
     path = pool_file(home, topic)
     out, seen = [], set()
@@ -50,7 +53,8 @@ def pool_questions(home, topic, n, seed):
             wrong = [w.strip() for w in m.group(3).split(";") if w.strip()]
             question = " ".join(m.group(1).lower().split())
             choices = {" ".join(v.casefold().split()) for v in [right, *wrong]}
-            if len(wrong) == 3 and right and len(choices) == 4 and question not in seen:
+            taught = lessons is None or m.group(4) in lessons
+            if len(wrong) == 3 and right and len(choices) == 4 and question not in seen and taught:
                 seen.add(question)
                 out.append({"question": m.group(1), "answer": right, "wrong": wrong[:3], "explanation": f"Lesson {m.group(4)}." if m.group(4) else "See the lesson.",
                             "skill": f"{topic}:{m.group(4) or 'pool'}", "tags": {}})
@@ -98,7 +102,27 @@ def _full_sections(topic, mc, sql, written):
             and tuple(t["points"] for t in written) == written_points)
 
 
-def _parts(home, topic, mini, seed):
+def coverage(home, topic, day):
+    """Lesson coverage of an elective course on `day` (lessonplan.coverage), or None when the whole course may be tested:
+    not an elective, no lesson files, or every lesson served before the day."""
+    code = next((c for c, t in lessonplan.COURSES.items() if t == topic), None)
+    if not code:
+        return None
+    cov = lessonplan.coverage(home, daily.load(home), code, day)
+    return cov if cov["total"] and cov["covered"] < cov["total"] else None
+
+
+def _partial_parts(home, topic, mini, seed, cov):
+    if not cov["covered"]:
+        raise ValueError(f"Nothing of {topic} has been taught yet, so there is no mock until its first lesson.")
+    n = MINI_N if mini else ELECTIVE_FORMATS.get(topic, (14,))[0]
+    mc = pool_questions(home, topic, n, seed, cov["tags"]) if pool_file(home, topic).is_file() else []
+    return mc, [], [], "mini" if mini else "partial"
+
+
+def _parts(home, topic, mini, seed, cov=None):
+    if cov:
+        return _partial_parts(home, topic, mini, seed, cov)
     pooled = pool_file(home, topic).is_file()
     if mini:
         return _mc(home, topic, seed, MINI_N), [], [], "mini"
@@ -118,8 +142,9 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     topic, mini = split_topic(topic)
     pooled = pool_file(home, topic).is_file()
     rng = random.Random(f"fullmc:{topic}:{seed}")
-    mc, sql, written, mode = _parts(home, topic, mini, seed)
-    if not (mc or sql or written) or (mini and len(mc) != MINI_N):
+    cov = coverage(home, topic, dt.date.fromisoformat(date_iso))
+    mc, sql, written, mode = _parts(home, topic, mini, seed, cov)
+    if not (mc or sql or written) or (mini and len(mc) != MINI_N) or (mode == "partial" and len(mc) < PARTIAL_MIN):
         raise ValueError("There are not enough usable questions for this sheet.")
     key = []
     for q in mc:
@@ -130,16 +155,18 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     total = sum(k["points"] for k in key) + sum(t["points"] for t in sql) + sum(t["points"] for t in written)
     mpp = (style or {}).get("minutes_per_point") or 1.0
     minutes = 15 if mini else (45 if topic == "it-architecture" else POOL_MINUTES) if pooled else round(total * mpp)
-    assumed = pooled or mini or mode == "practice"
+    minutes = round(total * mpp) if mode == "partial" else minutes
+    assumed = pooled or mini or mode in ("practice", "partial")
     n = len(key)
-    label = {"mixed": "Mixed mock", "mini": "Mini quiz", "practice": "Multiple-choice practice"}[mode]
+    label = {"mixed": "Mixed mock", "mini": "Mini quiz", "practice": "Multiple-choice practice", "partial": "Partial mock"}[mode]
+    scope = f"Covers {cov['label']} only: nothing taught later is tested." if cov else ""
     answer_types = ["1: B"] if mc else []
     if sql:
         answer_types.append(f"{n + 1}: <SQL>")
     if written:
         answer_types.append(f"{n + len(sql) + 1}: <text>")
     body = [f"# {label}: {topic} · {date_iso}", f"Maximum: {total:g} points. Time: {minutes} minutes. No notes, no AI, no feedback until you finish.",
-            "Practice format and timing are indicative." if assumed else "",
+            "Practice format and timing are indicative." if assumed else "", scope,
             "Missing answers earn zero. Answer file examples: " + ", ".join(f"`{a}`" for a in answer_types)
             + ". Mark with: lifeos forge exam <sheet> <answers>\n",
             "## Part A: multiple choice (3 points each)"]
@@ -152,7 +179,10 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     base = Path(home) / "reviews" / (name or f"exam-{topic}{'-mini' if mini else ''}-{date_iso}")
     base.parent.mkdir(parents=True, exist_ok=True)
     base.with_suffix(".md").write_text("\n".join(body) + "\n", encoding="utf-8")
-    atomic_write_bytes(base.with_suffix(".key.json"), json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": minutes, "mini": mini, "mode": mode, "assumed": assumed}, ensure_ascii=False).encode("utf-8"))
+    meta = {"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": minutes, "mini": mini, "mode": mode, "assumed": assumed}
+    if cov:
+        meta["coverage"] = {"label": cov["label"], "covered": cov["covered"], "total": cov["total"]}
+    atomic_write_bytes(base.with_suffix(".key.json"), json.dumps(meta, ensure_ascii=False).encode("utf-8"))
     return base.with_suffix(".md"), total
 
 
@@ -335,6 +365,26 @@ def _time_review(elapsed, limit, parts):
             "overtime_seconds": max(0, elapsed - limit * 60) if timed else None, "steps": steps}
 
 
+def _coverage_field(key):
+    return {"coverage": key["coverage"]} if isinstance(key.get("coverage"), dict) else {}
+
+
+def sunday_plan(home, day, elective_topics=None):
+    """{topic: {state, label, questions}} for each elective course on `day`: "complete" (whole course taught), "partial",
+    "not started" or "unavailable" (too few tagged questions). One source for the Sunday plan and the Saturday prep."""
+    out = {}
+    for topic in elective_topics or lessonplan.COURSES.values():
+        cov = coverage(home, topic, day)
+        if cov is None:
+            out[topic] = {"state": "complete", "label": "the whole course", "questions": None}
+        elif not cov["covered"]:
+            out[topic] = {"state": "not started", "label": cov["label"], "questions": 0}
+        else:
+            n = len(_partial_parts(home, topic, False, 0, cov)[0])
+            out[topic] = {"state": "partial" if n >= PARTIAL_MIN else "unavailable", "label": cov["label"], "questions": n}
+    return out
+
+
 def finish(home, sheet, answers, today, recall=True, meta=None):
     """Mark a sheet once, even when two requests arrive together: the key is read again under the store lock."""
     (Path(home) / "logs").mkdir(parents=True, exist_ok=True)  # store_lock does nothing without a logs folder
@@ -379,7 +429,7 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
                                   "full": mixed, "mini": bool(key.get("mini")), "mode": key.get("mode") or ("mixed" if mixed else "practice"),
                                   "assumed": bool(key.get("assumed")),
                                   "elapsed": time_review["elapsed_seconds"], "overtime": overtime,
-                                  "parts": {k: [v[0], v[1]] for k, v in parts.items()}})
+                                  "parts": {k: [v[0], v[1]] for k, v in parts.items()}, **_coverage_field(key)})
     wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]
     back = to_recall(home, key, wrong) if recall else 0
     result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,

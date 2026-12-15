@@ -3,6 +3,10 @@ from . import applications, daily, focus, fullexam, lessonplan, lowblock, yieldp
 from .dayview import day_view
 
 
+PREP_LAST = ("🎯 Rounds 07:00 to 12:00, only from this week's lessons, misses first; German, if at all, before 13:00. "
+             "Afternoon offline: quiet from 13:00.")
+
+
 def due_lines(home, today, limit=3):
     """Open applications and deadlines due within 14 days (overdue first), as short plan lines."""
     rows = applications.summary(home, today)["due"][:limit]
@@ -27,13 +31,14 @@ def plan_text(home, now):
     lines += lessonplan.milestone_lines(home, now.date())
     if now.weekday() == 6:
         mixed, minis = fullexam.sunday_modes(home, lessonplan.COURSES.values())
-        lines += lessonplan.mock_lines(home, now.date(), exams, minis, mixed=mixed)
+        lines += lessonplan.mock_lines(home, now.date(), exams, minis, mixed=mixed, cover=fullexam.sunday_plan(home, now.date()))
     best = yieldplan.best_hour(home, now.date())
     if best:
         lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")
     lines += due_lines(home, now.date())
     lines += lowblock.brief_lines(home, now.date())  # always the last block
-    lines.append("🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
+    lines.append(PREP_LAST if lessonplan.prep_day(home, now.date()) else
+                 "🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
 
 
