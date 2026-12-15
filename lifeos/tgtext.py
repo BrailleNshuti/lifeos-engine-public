@@ -1,5 +1,5 @@
 """Telegram morning plan and top-3 text, built from the day view, exams, yield plan and application deadlines."""
-from . import applications, daily, focus, fullexam, lessonplan, yieldplan
+from . import applications, daily, focus, fullexam, lessonplan, lowblock, yieldplan
 from .dayview import day_view
 
 
@@ -32,6 +32,7 @@ def plan_text(home, now):
     if best:
         lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")
     lines += due_lines(home, now.date())
+    lines += lowblock.brief_lines(home, now.date())  # always the last block
     lines.append("🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
 
@@ -39,5 +40,5 @@ def plan_text(home, now):
 def top3_text(home, now):
     day = day_view(home, now.date().isoformat())
     items = [t["goal"] or t["id"] for t in day["tasks"][:3]]
-    items += ["Study block on your hardest subject", "German, 15 minutes", "Gym"][: 3 - len(items)]
+    items += ["Study block on your hardest subject", "Gym", "Second study block, mistakes first"][: 3 - len(items)]
     return "⭐ Top 3 for today:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(items, 1))
