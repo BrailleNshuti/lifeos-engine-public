@@ -19,6 +19,7 @@ from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank li
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
 from .guard import private_patterns, scan_text
+from .store import store_lock
 
 FIRST_HOUR, LAST_HOUR = 7, 21
 MORNING_HOUR, TOP3_HOUR, EVENING_HOUR = 6, 9, 22
@@ -227,8 +228,9 @@ def _mark_drill(home, api, drill, text, now):
     if missing:
         log = Path(home) / "logs" / "misses.jsonl"
         log.parent.mkdir(parents=True, exist_ok=True)
-        with log.open("a", encoding="utf-8") as f:
-            f.writelines(json.dumps({"date": now.date().isoformat(), "topic": task["topic"], "cause": "concept", "rule": f"missing:{m}"}) + "\n" for m in missing)
+        rows = [{"date": now.date().isoformat(), "topic": task["topic"], "cause": "concept", "rule": f"missing:{m}"} for m in missing]
+        with store_lock(home), log.open("a", encoding="utf-8") as f:  # the Cockpit and the exam marker append here too
+            f.writelines(json.dumps(r) + "\n" for r in rows)
     api.send(f"{got:g}/{task['points']:g}" + (f". Missing: {', '.join(missing)}." if missing else ". All concepts present.") + " (keyword check: compare with your course material.)")
 
 
