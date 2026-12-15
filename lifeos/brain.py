@@ -280,7 +280,8 @@ def exam(args, home, today):
         r = fullexam.finish(home, args.arg, Path(args.answers).read_text(encoding="utf-8-sig"), today)
         print("\n".join(r["lines"]))
         print("; ".join(f"{k}: {v[0]:g}/{v[1]:g}" for k, v in r["parts"].items()))
-        print(f"{r['topic']}: {r['points']:g} of {r['max']:g} points ({r['percent']}%), grade about {r['grade']} on the mock scale. Written parts are keyword-marked: read the master solution for depth. {r['to_recall']} missed question(s) went to Recall.")
+        grade = f"Grade about {r['grade']} on the mock scale." if r["grade"] is not None else "Practice score only."
+        print(f"{r['topic']}: {r['points']:g} of {r['max']:g} points ({r['percent']}%). {grade} Written parts are keyword-marked: read the master solution for depth. {r['to_recall']} missed question(s) went to Recall.")
         return 0
     topic = (args.arg or args.topic or "database").lower()
     sheet, total = fullexam.build(home, topic, args.seed, today.isoformat(), style)
@@ -347,7 +348,11 @@ def forecast(home, today):
     print("Grade forecast from mock exams only (quiz answers measure recognition, not exam skill).")
     topics = sorted({r["topic"] for r in rows} | set(exams))
     for t in topics:
-        mine = [100 * r["right"] / r["n"] for r in rows if r["topic"] == t and not r.get("mini")][-MIN_MOCKS:]
+        mine = [100 * r["right"] / r["n"] for r in rows
+                if r["topic"] == t and r.get("n") and not r.get("mini") and not r.get("assumed")
+                and r.get("mode") != "practice" and not r.get("overtime")
+                and (not r.get("full") or any((r.get("parts") or {}).get(part, [0, 0])[1]
+                                              for part in ("B SQL", "C written")))][-MIN_MOCKS:]
         when = f", exam {exams[t]['date']}" if t in exams else ""
         if len(mine) < MIN_MOCKS:
             print(f"- {t}{when}: hidden until {MIN_MOCKS} mock exams ({len(mine)} so far). A forecast from fewer would be a guess.")

@@ -43,7 +43,7 @@ def test_mock_exam_build_hides_the_key_and_marks_and_feeds_recall(home):
         assert "answer" not in json.dumps(sheet["items"]).lower().replace("answered", "")
         wrong = {str(i["n"]): "A" for i in sheet["items"] if i["kind"] == "mc"}
         done = _post(server, handler, "/api/exam/mark", {"id": sheet["id"], "answers": wrong})
-        assert done["max"] >= 14 * 3 - 1 and 0 <= done["points"] <= done["max"] and done["grade"] >= 1.0
+        assert done["max"] >= 14 * 3 - 1 and 0 <= done["points"] <= done["max"] and done["grade"] is None
         assert (home / "logs" / "mocks.jsonl").exists() and (home / "logs" / "skillruns.jsonl").exists()
         assert done["to_recall"] >= 1 and "robotics |" in (home / "life" / "hourly.md").read_text(encoding="utf-8")
         again = _post(server, handler, "/api/exam/mark", {"id": sheet["id"], "answers": wrong})

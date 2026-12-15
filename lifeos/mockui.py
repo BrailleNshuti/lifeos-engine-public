@@ -147,7 +147,8 @@ function mockRepairReview(r){
 function mockResult(r){
   const bars = Object.entries(r.parts).map(([k, v]) => { const pct = v[1] ? Math.round(100 * v[0] / v[1]) : 0; return `<div class="mk-bar2"><span>${esc(k)}</span><div class="mk-track"><div class="mk-fill" style="width:${pct}%"></div></div><b>${v[0]}/${v[1]}</b></div>`; }).join('');
   const lines = r.lines.map(l => `<li>${esc(l)}</li>`).join('');
-  return `<section class="hero"><span class="eyebrow">Mock exam · marked</span><div class="mk-grade">${r.grade.toFixed(1)}</div><h1 class="mk-result-focus" id="mock-result-title" tabindex="-1">${r.points} of ${r.max} points · ${r.percent}%</h1><p>${esc(mockTimeReview(r))} Sure and wrong: <b>${r.calibration ? r.calibration.sure_wrong : 0}</b> · unsure and right: <b>${r.calibration ? r.calibration.unsure_right : 0}</b>. Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
+  const resultTitle={mini:'Mini quiz',practice:'Multiple-choice practice'}[r.mode] || 'Mock exam';
+  return `<section class="hero"><span class="eyebrow">${resultTitle} · marked</span>${typeof r.grade==='number' ? `<div class="mk-grade">${r.grade.toFixed(1)}</div>` : '<p>Practice result · indicative format</p>'}<h1 class="mk-result-focus" id="mock-result-title" tabindex="-1">${r.points} of ${r.max} points · ${r.percent}%</h1><p>${esc(mockTimeReview(r))} Sure and wrong: <b>${r.calibration ? r.calibration.sure_wrong : 0}</b> · unsure and right: <b>${r.calibration ? r.calibration.unsure_right : 0}</b>. Written answers are marked by your own concept keywords: read the master solution for depth.</p></section>
   <section class="card"><div class="mk-bars">${bars}</div></section>
   <section class="card"><span class="eyebrow">What to fix</span>${lines ? `<ul class="list">${lines}</ul>` : '<p>Nothing to fix.</p>'}
   <p>${r.to_recall ? r.to_recall + ' missed question(s) were added to the recall pool.' : 'No new questions were added to your rounds.'}</p>
@@ -184,7 +185,8 @@ function renderMock(){
       m.sheet.items.filter(item=>item.kind===kind).map(mockItem).join('')+'</section>').join('');
     const left=Math.max(0,Math.round((m.endAt-Date.now())/1000));
     const clock=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
-    return `<div class="mk-sheet"><header class="page-heading"><div><p class="mono">${esc(m.sheet.topic)} · ${m.sheet.total} points · ${m.sheet.minutes} minutes</p><h1 id="mock-sheet-title" tabindex="-1">Timed paper</h1><p>No notes, no AI. Feedback stays hidden until you submit.</p></div></header>
+    const sheetTitle={mixed:'Mixed mock paper', mini:'Mini quiz', practice:'Multiple-choice practice'}[m.sheet.mode] || 'Timed paper';
+    return `<div class="mk-sheet"><header class="page-heading"><div><p class="mono">${esc(m.sheet.topic)} · ${m.sheet.total} points · ${m.sheet.minutes} minutes</p><h1 id="mock-sheet-title" tabindex="-1">${sheetTitle}</h1><p>${m.sheet.assumed?'Practice format and timing are indicative. ':''}No notes, no AI. Feedback stays hidden until you submit.</p></div></header>
       <div class="mk-bar"><span class="mk-clock" id="mk-clock" role="timer" aria-label="Time remaining">${clock}</span><span id="mk-count">${mockAnswered()} of ${m.sheet.items.length} answered</span><button class="btn primary" id="mock-mark" onclick="mockMark()" ${m.busy?'disabled':''}>${m.busy?'Marking…':'Mark it'}</button></div>
       <nav class="mk-jumps" aria-label="Jump to paper section">${parts.map(([kind,label])=>`<button class="btn" onclick="mockJump('${kind}')">${label}</button>`).join('')}</nav>${body}</div>`;
   }

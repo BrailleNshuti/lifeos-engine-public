@@ -202,7 +202,9 @@ def mock_percents(home, topic):
                 r = json.loads(line)
             except ValueError:
                 continue
-            if r.get("topic") == topic and r.get("full") and r.get("n"):
+            sections = r.get("parts") or {}
+            if (r.get("topic") == topic and r.get("full") and r.get("n") and not r.get("overtime")
+                and any(sections.get(part, [0, 0])[1] > 0 for part in ("B SQL", "C written"))):
                 out.append((r.get("date", ""), 100 * r["right"] / r["n"]))
     return [round(p, 1) for _, p in sorted(out, key=lambda x: x[0])]
 
@@ -218,7 +220,7 @@ def readiness(home, topic):
     return streak, pcts[-3:]
 
 
-def mock_lines(home, today, exams, available=None):
+def mock_lines(home, today, exams, available=None, *, mixed=None):
     """Sunday only: a full mock for every elective, a mini mock for every other written exam still ahead. `exams` = focus.read_exams rows."""
     if today.weekday() != 6:
         return []
@@ -226,7 +228,10 @@ def mock_lines(home, today, exams, available=None):
     for topic in COURSES.values():
         streak, last = readiness(home, topic)
         seen = f" last: {', '.join(str(p) + '%' for p in last)}" if last else " no mock yet"
-        lines.append(f"- {topic}: full mock, 20 questions, 90 minutes. Ready for 1.0 = three in a row at 96 %: {streak}/3,{seen}.")
+        if mixed is None or topic in mixed:
+            lines.append(f"- {topic}: mixed mock in Cockpit. Practice target: three at 96% or above, {streak}/3,{seen}.")
+        else:
+            lines.append(f"- {topic}: full mock unavailable. Add the missing written rubric or question coverage.")
     for row in exams:
         if row["kind"] == "exam" and row["topic"] not in COURSES.values() and (available is None or row["topic"] in available):
             lines.append(f"- {row['topic']}: mini mock, 5 questions, 15 minutes (choose {row['topic']}:mini).")

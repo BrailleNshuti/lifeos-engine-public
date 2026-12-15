@@ -91,25 +91,31 @@ def test_plan_text_includes_elective_block(tmp_path):
 
 def test_sunday_mock_lines_and_readiness(tmp_path):
     (tmp_path / "logs").mkdir()
-    rows = [{"date": f"2027-01-{d:02d}", "topic": "database", "n": 60, "right": r, "full": True} for d, r in ((3, 58), (10, 59), (17, 60))]
+    rows = [{"date": f"2027-01-{d:02d}", "topic": "database", "n": 60, "right": r, "full": True,
+             "parts": {"C written": [18, 18]}} for d, r in ((3, 58), (10, 59), (17, 60))]
     (tmp_path / "logs" / "mocks.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     assert lessonplan.readiness(tmp_path, "database") == (3, [96.7, 98.3, 100.0])
     exams = [{"topic": "cloud", "kind": "exam"}, {"topic": "cv-project", "kind": "case"}]
     sunday, monday = D(2027, 1, 17), D(2027, 1, 18)
     text = "\n".join(lessonplan.mock_lines(tmp_path, sunday, exams))
-    assert "database: full mock" in text and "3/3" in text and "cloud: mini mock" in text and "cv-project" not in text
+    assert "database: mixed mock" in text and "3/3" in text and "cloud: mini mock" in text and "cv-project" not in text
     assert lessonplan.mock_lines(tmp_path, monday, exams) == []
 
 
-def test_pool_mock_sheet_is_20_questions_90_minutes_and_mini_is_5(tmp_path):
+def test_full_database_keeps_sql_and_writing_when_a_pool_exists(tmp_path):
     pool = tmp_path / "learning" / "mocks"
     pool.mkdir(parents=True)
     pool.joinpath("database-pool.md").write_text(
         "".join(f"- Q: question {i}? | A: right {i} | W: w1 {i}; w2 {i}; w3 {i} | L: db-01\n" for i in range(30)), encoding="utf-8")
+    rubrics = tmp_path / "plan" / "rubrics"
+    rubrics.mkdir(parents=True)
+    (rubrics / "database.md").write_text("database | 8 | Explain a join. | join\ndatabase | 10 | Explain keys. | keys\ndatabase | 10 | Explain a dependency. | dependency\n", encoding="utf-8")
     assert "database" in fullexam.topics(tmp_path) and "database:mini" in fullexam.topics(tmp_path)
     sheet, total = fullexam.build(tmp_path, "database", 7, "2027-01-17")
     key = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
-    assert (len(key["mc"]), total, key["minutes"], key["sql"], key["written"]) == (20, 60, 90, [], [])
+    assert (len(key["mc"]), len(key["sql"]), len(key["written"]), total, key["minutes"]) == (14, 3, 3, 90, 90)
+    result = fullexam.mark_given(key, {i: "\n" for i in range(1,21)})[1]
+    assert tuple(result["B SQL"]) == (0,20) and tuple(result["C written"]) == (0,28)
     sheet, total = fullexam.build(tmp_path, "database:mini", 7, "2027-01-17", name="exam-database-mini-2027-01-17")
     key = json.loads(sheet.with_suffix(".key.json").read_text(encoding="utf-8"))
     assert (len(key["mc"]), total, key["mini"], key["topic"]) == (5, 15, True, "database")
@@ -124,8 +130,10 @@ def test_overdue_quota_is_capped(tmp_path):
 
 def test_two_mocks_on_one_day_keep_their_logged_order(tmp_path):
     (tmp_path / "logs").mkdir()
-    rows = [{"topic": "database", "date": "2027-01-10", "full": True, "n": 100, "right": 99},
-            {"topic": "database", "date": "2027-01-10", "full": True, "n": 100, "right": 50}]
+    rows = [{"topic": "database", "date": "2027-01-10", "full": True, "n": 100, "right": p,
+             "parts": {"C written": [10, 20]}} for p in (99, 50)]
+    rows.append({"topic": "database", "date": "2027-01-10", "full": True, "n": 60, "right": 60,
+                 "parts": {"A multiple choice": [60, 60]}})
     (tmp_path / "logs" / "mocks.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
     assert lessonplan.mock_percents(tmp_path, "database") == [99.0, 50.0]
     assert lessonplan.readiness(tmp_path, "database")[0] == 0
@@ -140,6 +148,26 @@ def test_mini_sheet_has_its_own_file_and_full_minutes(tmp_path):
     assert str(full) != str(mini) and "mini" in str(mini)
     sheet_id = Path(full).stem
     assert fullexam.public(tmp_path, sheet_id, {"minutes_per_point": 1.0})["minutes"] == fullexam.POOL_MINUTES
+    assert fullexam.public(tmp_path, sheet_id)["mode"] == "practice"
+
+
+def test_sunday_does_not_advertise_a_pool_without_written_rubrics(tmp_path):
+    pool = tmp_path / "learning" / "mocks"
+    pool.mkdir(parents=True)
+    (pool / "it-architecture-pool.md").write_text(
+        "- Q: a synthetic question? | A: right | W: a; b; c\n" * 20, encoding="utf-8")
+    mixed, minis = fullexam.sunday_modes(tmp_path, ["it-architecture"])
+    text = "\n".join(lessonplan.mock_lines(tmp_path, D(2027, 1, 3), [], minis, mixed=mixed))
+    assert "it-architecture: full mock unavailable" in text
+    assert "it-architecture" not in minis
+
+
+def test_sunday_does_not_offer_incomplete_elective_without_a_pool(tmp_path):
+    rubric = tmp_path / "plan" / "rubrics"
+    rubric.mkdir(parents=True)
+    (rubric / "it-architecture.md").write_text("it-architecture | 6 | Explain this. | contrast", encoding="utf-8")
+    mixed, _ = fullexam.sunday_modes(tmp_path, ["it-architecture", "database"])
+    assert mixed == set()
 
 
 def test_sunday_line_lists_only_topics_with_a_sheet(tmp_path):
