@@ -162,6 +162,14 @@ def test_sunday_does_not_advertise_a_pool_without_written_rubrics(tmp_path):
     assert "it-architecture" not in minis
 
 
+def test_sunday_does_not_offer_incomplete_elective_without_a_pool(tmp_path):
+    rubric = tmp_path / "plan" / "rubrics"
+    rubric.mkdir(parents=True)
+    (rubric / "it-architecture.md").write_text("it-architecture | 6 | Explain this. | contrast", encoding="utf-8")
+    mixed, _ = fullexam.sunday_modes(tmp_path, ["it-architecture", "database"])
+    assert mixed == set()
+
+
 def test_sunday_line_lists_only_topics_with_a_sheet(tmp_path):
     exams = [{"kind": "exam", "topic": "cloud", "date": D(2027, 3, 1)}, {"kind": "exam", "topic": "networks", "date": D(2027, 3, 2)}]
     out = "\n".join(lessonplan.mock_lines(tmp_path, D(2027, 1, 3), exams, available={"networks"}))

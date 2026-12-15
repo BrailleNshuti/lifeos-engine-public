@@ -20,6 +20,12 @@ WRITTEN_POINTS = (8, 10, 10)
 POOL_N = 20
 POOL_MINUTES = 90
 MINI_N = 5
+ELECTIVE_FORMATS = {
+    "database": (14, SQL_POINTS, WRITTEN_POINTS),
+    "it-architecture": (7, (), (6, 8, 10)),
+    "data-engineering": (14, (), (6, 6, 8, 8, 10, 10)),
+    "it-project-mgmt": (14, (), (6, 6, 8, 8, 10, 10)),
+}
 
 
 def split_topic(topic):
@@ -71,7 +77,7 @@ def _mc(home, topic, seed, n):
 
 def _written(home, topic, seed, points=WRITTEN_POINTS, strict=False):
     f = Path(home) / "plan" / "rubrics" / f"{topic}.md"
-    tasks = [t for t in writing.parse(f.read_text(encoding="utf-8-sig")) if t["topic"] == topic] if f.is_file() else []
+    tasks = [t for t in writing.parse(f.read_text(encoding="utf-8-sig")) if t["topic"] == topic.lower()] if f.is_file() else []
     rng = random.Random(f"fullwrite:{topic}:{seed}")
     out, left = [], list(tasks)
     for pts in points:
@@ -83,21 +89,29 @@ def _written(home, topic, seed, points=WRITTEN_POINTS, strict=False):
     return out
 
 
+def _full_sections(topic, mc, sql, written):
+    profile = ELECTIVE_FORMATS.get(topic)
+    if not profile:
+        return bool(sql or written)
+    mc_n, sql_points, written_points = profile
+    return (len(mc) == mc_n and tuple(t["points"] for t in sql) == sql_points
+            and tuple(t["points"] for t in written) == written_points)
+
+
 def _parts(home, topic, mini, seed):
     pooled = pool_file(home, topic).is_file()
     if mini:
         return _mc(home, topic, seed, MINI_N), [], [], "mini"
     sql = sqldrill.pick(SQL_POINTS, seed) if topic == "database" else []
-    if not pooled:
+    if topic not in ELECTIVE_FORMATS:
         written = _written(home, topic, seed)
         return _mc(home, topic, seed, 14), sql, written, "mixed" if sql or written else "practice"
-    mc_n = 7 if topic == "it-architecture" else 14
-    weights = (6, 8, 10) if topic == "it-architecture" else WRITTEN_POINTS if topic == "database" else (6, 6, 8, 8, 10, 10)
+    mc_n, _, weights = ELECTIVE_FORMATS[topic]
     mc = _mc(home, topic, seed, mc_n)
     written = _written(home, topic, seed, weights, strict=True)
-    if len(mc) == mc_n and len(written) == len(weights):
+    if _full_sections(topic, mc, sql, written):
         return mc, sql, written, "mixed"
-    return _mc(home, topic, seed, POOL_N), [], [], "practice"
+    return (_mc(home, topic, seed, POOL_N) if pooled else mc), [], [], "practice"
 
 
 def build(home, topic, seed, date_iso, style=None, name=None):
@@ -119,9 +133,15 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     assumed = pooled or mini or mode == "practice"
     n = len(key)
     label = {"mixed": "Mixed mock", "mini": "Mini quiz", "practice": "Multiple-choice practice"}[mode]
+    answer_types = ["1: B"] if mc else []
+    if sql:
+        answer_types.append(f"{n + 1}: <SQL>")
+    if written:
+        answer_types.append(f"{n + len(sql) + 1}: <text>")
     body = [f"# {label}: {topic} · {date_iso}", f"Maximum: {total:g} points. Time: {minutes} minutes. No notes, no AI, no feedback until you finish.",
             "Practice format and timing are indicative." if assumed else "",
-            "A wrong, missing or multiple answer in Part A earns 0 points. Answer file: `1: B` ... then `%d: <SQL>`, `%d: <text>`; mark with: lifeos forge exam <sheet> <answers>\n" % (n + 1, n + len(sql) + 1),
+            "Missing answers earn zero. Answer file examples: " + ", ".join(f"`{a}`" for a in answer_types)
+            + ". Mark with: lifeos forge exam <sheet> <answers>\n",
             "## Part A: multiple choice (3 points each)"]
     for i, k in enumerate(key, 1):
         body.append(f"{i}. {k['question']}\n" + "\n".join(f"   {l}) {t}" for l, t in k["options"].items()))
@@ -261,7 +281,9 @@ def history(home):
             except ValueError:
                 continue
             sections = r.get("parts") or {}
-            if r.get("full") and r.get("n") and any(sections.get(part, [0, 0])[1] > 0 for part in ("B SQL", "C written")):
+            if r.get("full") and r.get("n") and (not sections or any(
+                sections.get(part, [0, 0])[1] > 0 for part in ("B SQL", "C written")
+            )):
                 out.setdefault(r["topic"], []).append({"date": r["date"], "percent": int(100 * r["right"] / r["n"])})
     return {t: sorted(v, key=lambda x: x["date"]) for t, v in out.items()}
 
@@ -361,7 +383,7 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
     for i, k in enumerate(key["mc"], 1):
         ok = _letter(given.get(i)) == k["answer"]
         cal[("sure" if sure.get(i) else "unsure") + ("_right" if ok else "_wrong")] += 1
-    mixed = bool(key["sql"] or key["written"]) and not key.get("mini")
+    mixed = _full_sections(topic, key["mc"], key["sql"], key["written"]) and not key.get("mini")
     n, right = (top, got) if mixed else (len(key["mc"]), int(got // 3))
     _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": n, "right": right, "brier": None, "free": 0,
                                   "full": mixed, "mini": bool(key.get("mini")), "mode": key.get("mode") or ("mixed" if mixed else "practice"),
@@ -372,6 +394,7 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
     back = to_recall(home, key, wrong) if recall else 0
     result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
               "percent": int(pct), "grade": None if key.get("assumed") or not mixed else grade_for(pct), "to_recall": back,
+              "mode": key.get("mode") or ("mixed" if mixed else "mini" if key.get("mini") else "practice"),
               "overtime": overtime, "calibration": cal, "time_review": time_review,
               "sql_repairs": _repairs(key, runs, today)}
     key["result"] = result
