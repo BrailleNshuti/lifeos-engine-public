@@ -39,6 +39,13 @@ def request(base, path, body=None, nonce=""):
             return err.code, json.loads(err.read())
 
 
+def state_with(base, key):
+    """GET /api/state and fail with the real status and body when `key` is missing, so a CI failure is diagnosable."""
+    status, body = request(base, "/api/state")
+    assert status == 200 and isinstance(body, dict) and key in body, f"/api/state -> {status}: {json.dumps(body)[:2000]}"
+    return body
+
+
 def token(base):
     status, html = request(base, "/")
     assert status == 200
@@ -125,7 +132,7 @@ def test_capture_save_replays_a_lost_response_without_adding_a_second_idea(tmp_p
         assert first[0] == 200
         assert request(base, "/api/capture", payload, nonce) == first
         assert request(base, "/api/capture", {**payload, "text": "A different idea"}, nonce)[0] == 400
-        rows = request(base, "/api/state")[1]["capture"]["inbox"]
+        rows = state_with(base, "capture")["capture"]["inbox"]
         assert [x["text"] for x in rows] == [payload["text"]]
         cid = rows[0]["id"]
         assert request(base, "/api/capture", {"action": "convert", "id": cid}, nonce)[0] == 200
@@ -133,7 +140,7 @@ def test_capture_save_replays_a_lost_response_without_adding_a_second_idea(tmp_p
     with served(tmp_path) as base:
         nonce = token(base)
         assert request(base, "/api/capture", payload, nonce)[0] == 200
-        current = request(base, "/api/state")[1]["capture"]
+        current = state_with(base, "capture")["capture"]
         assert current["inbox"] == [] and [r["text"] for r in current["recent"]] == [payload["text"]]
         assert request(base, "/api/capture", {**payload, "request_id": "cd" * 16}, nonce)[0] == 200
-        assert [r["text"] for r in request(base, "/api/state")[1]["capture"]["inbox"]] == [payload["text"]]
+        assert [r["text"] for r in state_with(base, "capture")["capture"]["inbox"]] == [payload["text"]]
