@@ -148,8 +148,9 @@ def test_starting_a_career_mission_preserves_an_existing_study_block():
 const DATA={json.dumps(sample_data())};
 const state={{timerSec:900,plannedMin:25,timerRunning:false,sessionTopic:'Earlier topic',checkin:'low-energy'}};
 let opened=0, started=0;
-const openStudyTimer=()=>opened++, toggleTimer=()=>started++;
+const toggleTimer=()=>started++;
 {learnui.LEARN_JS}
+openStudyTimer=()=>opened++;
 startCareerMission();
 const existing={{...state}};
 state.timerSec=1500;
