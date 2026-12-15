@@ -131,3 +131,21 @@ def test_study_card_does_not_replace_active_round(tmp_path):
     telegram.reply(tmp_path, bot, "/studycard sql", NOW)
     assert "Finish or skip" in bot.sent[-1][0]
     assert telegram._round(telegram.read_events(tmp_path))["asked"] == 1
+
+
+def test_a_failure_while_recording_an_error_is_reported_not_swallowed(tmp_path, capsys):
+    def broken_handle(*_):
+        raise OSError("synthetic send outage")
+
+    calls = {"n": 0}
+
+    def flaky_read(_home):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise PermissionError("synthetic storage outage")
+        return []
+
+    assert tgreceipt.reply(tmp_path, Bot(), "hello", NOW, 7, flaky_read, broken_handle) is False
+    err = capsys.readouterr().err
+    assert "OSError" in err and "PermissionError" in err and "update 7" in err
+    assert "synthetic" not in err  # type names only: a message could carry private text
