@@ -63,3 +63,16 @@ def resend(home, api, pending, drill, rnd, lookup, send_question):
         return
     send_question(api, question, rnd["asked"] if rnd else None, rnd["size"] if rnd else None,
                   lead="Still open · Reply to this same question.", salt=pending.get("ask_id", pending["at"]))
+
+
+def studycard_block(pending, drill, rnd):
+    """What keeps /studycard from opening, named so you know what to close: a task first, then a round, then a question."""
+    if drill:
+        return "Open SQL task. Send your SQL or /skip." if drill["t"] == "sqlask" else "Open written task. Send your answer or /skip."
+    if rnd:
+        return "A round is running. Finish it or send /skip."
+    return "Open quiz question. Answer it or send /skip." if pending else ""
+
+
+def no_card_text(topic):
+    return f"No verified Study card yet for {topic}. Use /round or /concept." if topic else "No verified Study card yet. Use /round or /concept."

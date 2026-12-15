@@ -644,6 +644,22 @@ def reply(home, api, text, now, update_id=None):
     return tgreceipt.reply(home, api, text, now, update_id, read_events, _reply_body)
 
 
+def _studycard(home, api, word, now):
+    """/studycard [topic]: one verified typed card, only when nothing else is open; a block says what is open."""
+    ev, topic = read_events(home), word.partition(" ")[2]
+    blocked = tgresume.studycard_block(_pending(ev), _open_drill(ev, None, now), _round(ev))
+    if blocked:
+        api.send(blocked)
+        return
+    cards = [q for q in study.telegram_cards(home) if not topic or q["topic"] == topic]
+    asked = [e["qid"] for e in ev if e["t"] == "asked"]
+    card = min(cards, key=lambda q: asked.count(q["qid"]), default=None)
+    if card is None:
+        api.send(tgresume.no_card_text(topic))
+        return
+    _send_question(api, card, lead="Verified Study recall. Type a short answer.", salt=_record_question(home, card, now))
+
+
 def _reply_body(home, api, text, now, update_id=None):
     word = " ".join(str(text or "").lower().split())
     if word in ("/start", "/help"):
@@ -651,17 +667,7 @@ def _reply_body(home, api, text, now, update_id=None):
     elif word in ("/voice", "voice"):
         api.send("I cannot read voice notes yet. Please type a short answer.")
     elif word.split(" ", 1)[0] == "/studycard":
-        ev, topic = read_events(home), word.partition(" ")[2]
-        if _pending(ev) or _open_drill(ev, None, now) or _round(ev):
-            api.send("Finish or skip the open practice before requesting a Study card.")
-            return
-        cards = [q for q in study.telegram_cards(home) if not topic or q["topic"] == topic]
-        asked = [e["qid"] for e in ev if e["t"] == "asked"]
-        card = min(cards, key=lambda q: asked.count(q["qid"]), default=None)
-        if card is None:
-            api.send("No current, verified Study card has opted in for that topic.")
-            return
-        _send_question(api, card, lead="Verified Study recall. Type a short answer.", salt=_record_question(home, card, now))
+        _studycard(home, api, word, now)
     elif word == "/keep":
         ev = read_events(home)
         pending = _pending(ev)

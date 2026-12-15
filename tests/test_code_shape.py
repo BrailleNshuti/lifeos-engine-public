@@ -74,7 +74,6 @@ LONG_FUNCTIONS = {
     ("study.py", "study_snapshot"): 106,
     ("study.py", "build_question_candidates"): 92,
     ("telegram.py", "_handle_reply"): 88,
-    ("telegram.py", "_reply_body"): 83,
 }
 
 

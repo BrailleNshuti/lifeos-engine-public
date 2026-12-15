@@ -138,7 +138,7 @@ def test_study_card_does_not_replace_active_round(tmp_path):
     bot = Bot()
     telegram.reply(tmp_path, bot, "/round", NOW)
     telegram.reply(tmp_path, bot, "/studycard sql", NOW)
-    assert "Finish or skip" in bot.sent[-1][0]
+    assert bot.sent[-1][0] == "A round is running. Finish it or send /skip."
     assert telegram._round(telegram.read_events(tmp_path))["asked"] == 1
 
 
