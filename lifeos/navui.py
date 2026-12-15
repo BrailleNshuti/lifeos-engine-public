@@ -395,7 +395,10 @@ function studioUpdateClock(){
   if(button) button.textContent=state.timerRunning ? 'Pause' : (n>0 && n<state.plannedMin*60 ? 'Resume study session' : 'Start study session');
 }
 function studioSave(){
-  writeStudioRecord('study',{ends:state.timerEnds,seconds:state.timerSec,minutes:state.plannedMin,task:state.studioTask||'',updated:Date.now()});
+  writeStudioRecord('study',{
+    ends:state.timerEnds,seconds:state.timerSec,minutes:state.plannedMin,task:state.studioTask||'',
+    topic:state.sessionTopic||'',mission:state.sessionMission||null,updated:Date.now()
+  });
 }
 function studioTick(){
   state.timerSec=studioRemaining({ends:state.timerEnds,seconds:state.timerSec});
@@ -404,8 +407,8 @@ function studioTick(){
 }
 function studioTask(id){ return (DATA.tasks || []).find(t=>t.id===id); }
 function openStudyTask(id){
-  if(!studioTask(id) || state.timerRunning) return;
-  state.studioTask=id; studioSave(); setTab('learning'); document.getElementById('timer-toggle')?.focus();
+  if(!studioTask(id) || state.timerRunning || state.sessionMission) return;
+  state.studioTask=id; state.sessionTopic=''; studioSave(); setTab('learning'); document.getElementById('timer-toggle')?.focus();
 }
 function restoreStudio(){
   const r=readStudioRecord('study');
@@ -413,8 +416,12 @@ function restoreStudio(){
     state.plannedMin=r.minutes;
     state.studioTask=studioTask(r.task) ? r.task : '';
     state.timerSec=Math.min(r.minutes*60,studioRemaining(r));
-    state.timerRunning=Number.isFinite(r.ends) && state.timerSec>0;
+    state.sessionTopic=typeof r.topic==='string' ? r.topic : '';
+    state.sessionMission=r.mission?.track && r.mission?.skill ? r.mission : null;
+    state.sessionInterrupted=!!state.sessionMission;
+    state.timerRunning=!state.sessionMission && Number.isFinite(r.ends) && state.timerSec>0;
     state.timerEnds=state.timerRunning ? r.ends : null;
+    if(state.sessionInterrupted && Number.isFinite(r.ends)) studioSave();
     if(state.timerRunning) window._timerInt=setInterval(studioTick,1000);
   }
   if(typeof restoreWeeklyFocus==='function') restoreWeeklyFocus();

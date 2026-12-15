@@ -1,5 +1,89 @@
 """Learn and Recall share the same source-checked study flow."""
 LEARN_JS = r"""
+function careerMission(){
+  const direction=DATA.career_direction || {}, tracks=direction.tracks || [];
+  const track=tracks.find(row=>row.title===direction.weakest_track) || tracks[0];
+  return track?.next_skill && track.next_proof ? track : null;
+}
+function missionMinutes(){ return state.checkin==='low-energy' ? 10 : 25; }
+function startCareerMission(){
+  const track=careerMission();
+  if(!track || state.studioSaving) return;
+  if(state.sessionMission || state.timerRunning || state.timerSec<state.plannedMin*60){ openStudyTimer(); return; }
+  state.sessionMission={track:track.title,skill:track.next_skill};
+  state.sessionTopic=track.next_skill;
+  state.sessionReceipt=null;
+  state.studioTask='';
+  state.plannedMin=missionMinutes();
+  state.timerSec=state.plannedMin*60;
+  toggleTimer();
+  openStudyTimer();
+}
+function learnMission(){
+  const track=careerMission(), minutes=missionMinutes();
+  if(!track) return `<section class="week-sheet"><h2>Choose your next proof</h2>
+    <a class="btn" href="#mastery">Open the knowledge map</a></section>`;
+  const active=state.sessionMission || state.timerRunning || state.timerSec<state.plannedMin*60;
+  const resume=state.sessionInterrupted ? 'Resume your '+state.plannedMin+'-minute block' : 'Return to study session';
+  const action=active ? resume :
+    (minutes===10 ? 'Start 10-minute gentle proof' : 'Start 25-minute proof sprint');
+  return `<section class="week-sheet learn-mission" aria-label="Career mission">
+    <h2>Today\u2019s career mission</h2>
+    <p><b>${esc(track.title)}</b> &middot; ${esc(track.next_skill)}</p>
+    <p>${esc(track.next_proof)}</p>
+    <button class="btn primary" onclick="startCareerMission()">${action}</button></section>`;
+}
+function learnProgress(study, verified){
+  const tracks=DATA.career_direction?.tracks || [];
+  const rows=tracks.map(track=>{
+    const value=Math.min(100,Math.max(0,Number(track.evidence_pct)||0)), title=esc(track.title);
+    return `<li><b>${title}</b> <span>${value}%</span>
+      <progress max="100" value="${value}" aria-label="${title} evidence ${value}%"></progress></li>`;
+  }).join('');
+  const counts=[[study.source_count,'Sources'],[verified,'Verified'],[study.attempt_count,'Attempts'],[study.due_count,'Due now']];
+  const items=counts.map(([count,label])=>`<div><dt>${label}</dt><dd>${Number(count)||0}</dd></div>`).join('');
+  return `<section class="week-sheet learn-progress" aria-label="Learning progress">
+    ${rows ? '<h2>Career evidence</h2><ul class="learn-tracks">'+rows+'</ul>' : ''}
+    <h2>Practice evidence</h2><dl class="learn-counts">${items}</dl></section>`;
+}
+function studyTopicOptions(tasks, goal){
+  if(state.sessionMission){
+    const skill=esc(state.sessionMission.skill);
+    return `<option value="${skill}">${skill}</option>`;
+  }
+  const fallback='Independent recall practice';
+  const selected=state.sessionTopic || goal?.goal || tasks[0]?.goal || fallback;
+  return [...tasks.map(task=>task.goal),fallback].map(topic=>
+    `<option value="${esc(topic)}"${selected===topic?' selected':''}>${esc(clip(topic,70))}</option>`).join('');
+}
+function learnReceipt(){
+  const receipt=state.sessionReceipt;
+  if(!receipt) return '';
+  const next=receipt.next_move ? `<p>Next move queued: ${esc(receipt.next_move)}</p>` :
+    `<label for="receipt-next">Tomorrow\u2019s first move</label>
+      <input class="input" id="receipt-next" maxlength="160">
+      <button class="btn" onclick="queueTomorrowMove()" ${state.receiptSaving?'disabled':''}>Queue next move</button>`;
+  return `<section class="week-sheet learn-receipt" aria-label="Proof receipt">
+    <h2>Proof receipt</h2><p>${esc(receipt.proof)}</p>
+    <p>${receipt.minutes} min &middot; ${esc(receipt.track)} &middot; ${esc(receipt.skill)}</p>${next}</section>`;
+}
+async function queueTomorrowMove(){
+  const receipt=state.sessionReceipt;
+  if(!receipt || receipt.next_move || state.receiptSaving) return;
+  const input=document.getElementById('receipt-next'), sentence=input?.value.trim();
+  if(!sentence){ toast('Write the smallest useful next move first.'); input?.focus(); return; }
+  state.receiptSaving=true;
+  try {
+    const res=await apiPost('/api/task',{sentence,level:'L2'},true);
+    if(res){
+      receipt.next_move=sentence;
+      receipt.task_path=res.path || '';
+      if(state.sessionReceipt===receipt) clearDraft('receipt-next');
+      toast('Next move queued in Tasks.');
+      await refreshState();
+    }
+  } finally { state.receiptSaving=false; render(); }
+}
 function recallQueue(s){
   const due=s.due || [], dates=s.upcoming_reviews || [];
   const scheduled=dates.reduce((total,row)=>total+row.count,0);
@@ -158,6 +242,16 @@ function studyReader(source){
 }
 """
 LEARN_CSS = """
+.learn-mission,.learn-receipt,.learn-progress{margin-block:0 16px}
+.learn-mission{border-inline-start:3px solid var(--blue)}
+.learn-mission .btn,.learn-receipt .btn{min-height:44px}
+.learn-receipt{border-inline-start:3px solid var(--moss);overflow-wrap:anywhere}
+.learn-receipt input{margin-block:6px;max-width:100%}
+.learn-tracks{list-style:none;padding:0;display:grid;gap:12px}
+.learn-tracks li{display:grid;grid-template-columns:1fr auto;gap:6px}
+.learn-tracks progress{width:100%;grid-column:1/-1;accent-color:var(--blue)}
+.learn-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px}
+.learn-counts dd{margin:0;font-size:1.35rem;font-variant-numeric:tabular-nums}
 .field-desk{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-items:start;margin-block:0 16px}
 .field-work{min-width:0;display:grid;gap:14px;align-content:start;padding:clamp(18px,3vw,32px);border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:11px;background:var(--surface);overflow-wrap:anywhere}
 .field-work h2,.field-work p{margin:0}#view .field-work h2{line-height:1.13;font-size:clamp(1.55rem,3vw,2.1rem);letter-spacing:-.035em;text-wrap:balance;max-width:34ch}
