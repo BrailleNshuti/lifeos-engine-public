@@ -12,6 +12,19 @@ Hours: 06:00 plan, 09:00 top three, 22:00 graded summary. A line `- low-priority
 Your own questions: `life/hourly.md`, one per line: `topic | question | answer; other answer | explanation`. Add a fifth part with three wrong options (`| wrong; wrong; wrong`) and the question comes with A to D buttons; you can still type. In lesson files the same is `- Q: ... | A: answer | W: wrong; wrong; wrong`. Update the engine before you commit data that uses the fifth part: an older engine skips such lines.
 Records: `logs/hourly.jsonl` (append-only). Data goes through Telegram's servers; keep questions and plans free of personal data.
 
+## Read a lesson again: /lesson
+
+The hourly lesson card arrives once. If you could not read it (in class, on the train), ask for it again:
+
+- `/lesson`: every lesson served today, oldest first, as the same card (title and body, never the quiz or its answers).
+- `/lesson <code>`: one lesson. Codes are forgiving about case and spaces: `/lesson 101-db-01`, `/lesson 101`, `/lesson db 1`,
+  `/lesson de 3` (course letters of the elective track), or a track and number for the others, such as `/lesson german 1`.
+  An unknown or ambiguous code answers with up to five close codes.
+- `/lesson list [track]`: the codes of a track (elective by default), ✅ for served and ▫️ for not yet. Long lists come in parts.
+
+These commands only read. They do not log a lesson as served, change today's quota, move the 1, 3, 7 and 21 day reviews, or
+change what the next hour serves. Like every command, they answer only your own chat id.
+
 ## Live replies and a reliable hourly timer (about 15 minutes, once)
 
 GitHub's own hourly schedule is unreliable (it can skip runs for hours). The same free Cloudflare Worker fixes both problems: it answers each message you send within about a minute, and a Cron Trigger starts the hourly check-in on time. You need: a free Cloudflare account, your bot token, your chat id, and a GitHub token made in step 1.

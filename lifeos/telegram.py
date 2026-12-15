@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, lowblock, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tgreceipt, tgresume, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, lowblock, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tglesson, tgreceipt, tgresume, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
@@ -589,6 +589,7 @@ def _detail_kind(home, now):
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
         "/notes (saved today), /receipt (latest quiz save), /resume (show open practice), /keep (hold the current quiz next hour), /studycard [topic] (verified typed recall), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
+        "/lesson (today's lessons again), /lesson <code> (one lesson, e.g. /lesson db 1), /lesson list [track] (all codes). "
         "Voice notes are not read yet: please type.")
 
 
@@ -684,10 +685,10 @@ def _reply_body(home, api, text, now, update_id=None):
     elif word.split(" ")[0] == "/coverage":
         topic = word.split(" ", 1)[1].strip() if " " in word else ""
         api.send(forge.coverage_text(home, topic) if topic else "Which topic? e.g. /coverage " + (sorted({q["topic"] for q in load_bank(home)}) or ["sql"])[0])
-    elif word == "/weak":
-        api.send(_weak_text(home))
-    elif word == "/notes":
-        api.send(_notes_text(home, now))
+    elif word in ("/weak", "/notes"):
+        api.send(_weak_text(home) if word == "/weak" else _notes_text(home, now))
+    elif word.split(" ", 1)[0] == "/lesson":
+        tglesson.reply(home, api, word, now)
     elif word.split(" ")[0] in ("next", "/next"):
         topic = word.split(" ", 1)[1] if " " in word else None
         events = read_events(home)

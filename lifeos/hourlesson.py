@@ -70,12 +70,16 @@ def next_lesson(home, track):
     return daily.pick(home, track, seen)
 
 
-def card(home, track, key, why, now):
+REPLAY = "📖 Sent again on request. Your plan and the next hour stay the same."
+
+
+def card(home, track, key, why, now, replay=False):
+    """Title and body of a lesson, never its quiz. `replay` marks a copy sent on request (/lesson)."""
     stem = key.split("-", 1)[1] if key.startswith(track + "-") else key
     lesson = daily.parse((Path(home) / "learning" / "lessons" / track / f"{stem}.md").read_text(encoding="utf-8"))
     rule = "━━━━━━━━━━━━━━"
     lines = [f"{ICON.get(track, '📖')} Lesson · {track} · {now:%H:%M}", rule, lesson["title"], "", lesson["body"], rule,
-             f"🧠 {tgstyle.ROUND_SIZE} questions on this come next hour. Read it once, slowly."]
+             REPLAY if replay else f"🧠 {tgstyle.ROUND_SIZE} questions on this come next hour. Read it once, slowly."]
     if why:
         lines.append(f"Why this one: {why}")
     return "\n".join(lines)
