@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Mocks count toward readiness and history only when timed and on time (one shared filter); a pooled mock shows an indicative grade; example dates in the lesson-plan docs are made up.
 - Sunday elective mocks preserve written and SQL sections when the required rubrics and questions are available. Multiple-choice practice and minis are labelled separately and do not count as full mock results.
 - Study pacing: `life/study-plan.md` gives a track a finish date and course groups that run hand in hand (`lessonplan.py`). The elective track serves only today's quota (lessons left divided by days left, recomputed each time), lessons are answered under their course topic, and the 06:00 plan and 22:00 summary state the pace, the reason for today's lessons and the next dated milestones. Sunday plan lines list a full mock for every elective and a mini mock for every other written exam; mock sheets can come from `learning/mocks/<topic>-pool.md` (20 questions, 90 minutes), and `<topic>:mini` makes a five-question sheet.
 - The live Cockpit applies data changes automatically, keeps open panels, and waits for active work before redrawing. Today separates overdue items from upcoming deadlines and shows actual correct-answer counts.

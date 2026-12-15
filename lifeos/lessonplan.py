@@ -1,6 +1,6 @@
 """Lesson pacing: how many new lessons a track may serve today so a block ends on its date.
 
-`life/study-plan.md` holds one line per track: `- elective | 2027-02-01 | db+de, itp+ita`. The date is the day the last lesson must be
+`life/study-plan.md` holds one line per track: `- elective | 2030-06-01 | db+de, itp+ita`. The date is the day the last lesson must be
 served. Courses joined with `+` run hand in hand (the one that is further behind goes next); a later group starts when the earlier one
 is done. Lessons are `learning/lessons/<track>/NNN-<course>-NN-slug.md`; the course code is the word after the number.
 The quota is recomputed from what is left each time it is asked, so a missed day raises tomorrow's number by itself.
@@ -168,7 +168,7 @@ def evening_lines(home, today, rows, track=TRACK):
 
 
 def milestones(home, today, limit=3):
-    """Dated lines `- milestone | 2027-04-22 | some dated goal` of life/study-plan.md: the next ones, as (date, text)."""
+    """Dated lines `- milestone | 2030-05-01 | some dated goal` of life/study-plan.md: the next ones, as (date, text)."""
     path = Path(home) / "life" / "study-plan.md"
     rows = []
     if path.is_file():
@@ -203,7 +203,7 @@ def mock_percents(home, topic):
             except ValueError:
                 continue
             sections = r.get("parts") or {}
-            if (r.get("topic") == topic and r.get("full") and r.get("n") and not r.get("overtime")
+            if (r.get("topic") == topic and r.get("full") and r.get("n") and not r.get("overtime") and r.get("elapsed") is not None
                 and any(sections.get(part, [0, 0])[1] > 0 for part in ("B SQL", "C written"))):
                 out.append((r.get("date", ""), 100 * r["right"] / r["n"]))
     return [round(p, 1) for _, p in sorted(out, key=lambda x: x[0])]

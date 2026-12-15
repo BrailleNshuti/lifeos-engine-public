@@ -281,7 +281,7 @@ def history(home):
             except ValueError:
                 continue
             sections = r.get("parts") or {}
-            if r.get("full") and r.get("n") and (not sections or any(
+            if r.get("full") and r.get("n") and not r.get("overtime") and r.get("elapsed") is not None and (not sections or any(
                 sections.get(part, [0, 0])[1] > 0 for part in ("B SQL", "C written")
             )):
                 out.setdefault(r["topic"], []).append({"date": r["date"], "percent": int(100 * r["right"] / r["n"])})
@@ -393,7 +393,8 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
     wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]
     back = to_recall(home, key, wrong) if recall else 0
     result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
-              "percent": int(pct), "grade": None if key.get("assumed") or not mixed else grade_for(pct), "to_recall": back,
+              "percent": int(pct), "grade": None if key.get("assumed") or not mixed else grade_for(pct),
+              "indicative_grade": grade_for(pct) if key.get("assumed") and mixed else None, "to_recall": back,
               "mode": key.get("mode") or ("mixed" if mixed else "mini" if key.get("mini") else "practice"),
               "overtime": overtime, "calibration": cal, "time_review": time_review,
               "sql_repairs": _repairs(key, runs, today)}
