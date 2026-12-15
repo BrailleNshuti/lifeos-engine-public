@@ -1,7 +1,5 @@
 """Telegram morning plan and top-3 text, built from the day view, exams, yield plan and application deadlines."""
-from pathlib import Path
-
-from . import applications, daily, focus, genq, lessonplan, yieldplan
+from . import applications, daily, focus, fullexam, lessonplan, yieldplan
 from .dayview import day_view
 
 
@@ -10,16 +8,6 @@ def due_lines(home, today, limit=3):
     rows = applications.summary(home, today)["due"][:limit]
     return [f"📌 {r['item']}: " + (f"{-r['days_left']} days overdue" if r["days_left"] < 0 else "today" if r["days_left"] == 0 else f"in {r['days_left']} days")
             + (f" · {r['next']}" if r["next"] else "") for r in rows]
-
-
-def _mock_topics(home):
-    """Topics that can make a mock sheet (generator, fact table, rubric or pool), the same sources as fullexam.topics."""
-    found = set(genq.GENERATORS)
-    for sub in ("plan/facts", "plan/rubrics"):
-        d = Path(home) / sub
-        found |= {f.stem for f in d.glob("*.md")} if d.is_dir() else set()
-    d = Path(home) / "learning" / "mocks"
-    return found | ({f.stem[: -len("-pool")] for f in d.glob("*-pool.md")} if d.is_dir() else set())
 
 
 def plan_text(home, now):
@@ -37,7 +25,9 @@ def plan_text(home, now):
     rows = daily.load(home)
     lines += lessonplan.brief_lines(home, now.date(), rows)
     lines += lessonplan.milestone_lines(home, now.date())
-    lines += lessonplan.mock_lines(home, now.date(), exams, _mock_topics(home))
+    if now.weekday() == 6:
+        mixed, minis = fullexam.sunday_modes(home, lessonplan.COURSES.values())
+        lines += lessonplan.mock_lines(home, now.date(), exams, minis, mixed=mixed)
     best = yieldplan.best_hour(home, now.date())
     if best:
         lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")

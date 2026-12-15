@@ -574,7 +574,7 @@ graph BT
   tgtext --> daily
   tgtext --> dayview
   tgtext --> focus
-  tgtext --> genq
+  tgtext --> fullexam
   tgtext --> lessonplan
   tgtext --> yieldplan
   timeline --> store

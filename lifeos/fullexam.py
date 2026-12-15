@@ -17,8 +17,8 @@ SQL_POINTS = (6, 6, 8)
 WRITTEN_POINTS = (8, 10, 10)
 
 
-POOL_N = 20          # a written elective paper: 20 single-choice questions of 3 points
-POOL_MINUTES = 90    # and a 90-minute sitting
+POOL_N = 20
+POOL_MINUTES = 90
 MINI_N = 5
 
 
@@ -34,7 +34,7 @@ def pool_file(home, topic):
 def pool_questions(home, topic, n, seed):
     """Questions from learning/mocks/<topic>-pool.md, lines `- Q: ... | A: right | W: a; b; c [| L: lesson]`, in a seeded order."""
     path = pool_file(home, topic)
-    out = []
+    out, seen = [], set()
     if path.is_file():
         for raw in path.read_text(encoding="utf-8-sig").splitlines():
             m = re.match(r"^\s*-\s*Q:\s*(.+?)\s*\|\s*A:\s*(.+?)\s*\|\s*W:\s*(.+?)\s*(?:\|\s*L:\s*(\S+)\s*)?$", raw)
@@ -42,7 +42,10 @@ def pool_questions(home, topic, n, seed):
                 continue
             right = m.group(2).split(";")[0].strip()
             wrong = [w.strip() for w in m.group(3).split(";") if w.strip()]
-            if len(wrong) >= 3 and right:
+            question = " ".join(m.group(1).lower().split())
+            choices = {" ".join(v.casefold().split()) for v in [right, *wrong]}
+            if len(wrong) == 3 and right and len(choices) == 4 and question not in seen:
+                seen.add(question)
                 out.append({"question": m.group(1), "answer": right, "wrong": wrong[:3], "explanation": f"Lesson {m.group(4)}." if m.group(4) else "See the lesson.",
                             "skill": f"{topic}:{m.group(4) or 'pool'}", "tags": {}})
     random.Random(f"pool:{topic}:{seed}").shuffle(out)
@@ -66,13 +69,13 @@ def _mc(home, topic, seed, n):
     return qs[:n]
 
 
-def _written(home, topic, seed):
+def _written(home, topic, seed, points=WRITTEN_POINTS, strict=False):
     f = Path(home) / "plan" / "rubrics" / f"{topic}.md"
     tasks = [t for t in writing.parse(f.read_text(encoding="utf-8-sig")) if t["topic"] == topic] if f.is_file() else []
     rng = random.Random(f"fullwrite:{topic}:{seed}")
     out, left = [], list(tasks)
-    for pts in WRITTEN_POINTS:
-        fit = [t for t in left if t["points"] == pts] or left
+    for pts in points:
+        fit = [t for t in left if t["points"] == pts] or ([] if strict else left)
         if fit:
             t = rng.choice(fit)
             left.remove(t)
@@ -80,23 +83,44 @@ def _written(home, topic, seed):
     return out
 
 
+def _parts(home, topic, mini, seed):
+    pooled = pool_file(home, topic).is_file()
+    if mini:
+        return _mc(home, topic, seed, MINI_N), [], [], "mini"
+    sql = sqldrill.pick(SQL_POINTS, seed) if topic == "database" else []
+    if not pooled:
+        written = _written(home, topic, seed)
+        return _mc(home, topic, seed, 14), sql, written, "mixed" if sql or written else "practice"
+    mc_n = 7 if topic == "it-architecture" else 14
+    weights = (6, 8, 10) if topic == "it-architecture" else WRITTEN_POINTS if topic == "database" else (6, 6, 8, 8, 10, 10)
+    mc = _mc(home, topic, seed, mc_n)
+    written = _written(home, topic, seed, weights, strict=True)
+    if len(mc) == mc_n and len(written) == len(weights):
+        return mc, sql, written, "mixed"
+    return _mc(home, topic, seed, POOL_N), [], [], "practice"
+
+
 def build(home, topic, seed, date_iso, style=None, name=None):
     topic, mini = split_topic(topic)
     pooled = pool_file(home, topic).is_file()
     rng = random.Random(f"fullmc:{topic}:{seed}")
-    mc, key = _mc(home, topic, seed, MINI_N if mini else POOL_N if pooled else 14), []
+    mc, sql, written, mode = _parts(home, topic, mini, seed)
+    if not (mc or sql or written) or (mini and len(mc) != MINI_N):
+        raise ValueError("There are not enough usable questions for this sheet.")
+    key = []
     for q in mc:
         letters = [q["answer"]] + list(q["wrong"])
         rng.shuffle(letters)
         key.append({"question": q["question"], "options": {"ABCD"[i]: t for i, t in enumerate(letters)}, "answer": "ABCD"[letters.index(q["answer"])],
                     "why": q["explanation"], "skill": q.get("skill", f"{topic}:facts"), "tags": q.get("tags", {}), "points": 3})
-    sql = sqldrill.pick(SQL_POINTS, seed) if topic == "database" and not mini and not pooled else []
-    written = [] if mini or pooled else _written(home, topic, seed)
     total = sum(k["points"] for k in key) + sum(t["points"] for t in sql) + sum(t["points"] for t in written)
     mpp = (style or {}).get("minutes_per_point") or 1.0
-    minutes = POOL_MINUTES if pooled and not mini else round(total * mpp)
+    minutes = 15 if mini else (45 if topic == "it-architecture" else POOL_MINUTES) if pooled else round(total * mpp)
+    assumed = pooled or mini or mode == "practice"
     n = len(key)
-    body = [f"# Exam: {topic} · {date_iso}", f"Maximum: {total:g} points. Time: {minutes} minutes. No notes, no AI, no feedback until you finish.",
+    label = {"mixed": "Mixed mock", "mini": "Mini quiz", "practice": "Multiple-choice practice"}[mode]
+    body = [f"# {label}: {topic} · {date_iso}", f"Maximum: {total:g} points. Time: {minutes} minutes. No notes, no AI, no feedback until you finish.",
+            "Practice format and timing are indicative." if assumed else "",
             "A wrong, missing or multiple answer in Part A earns 0 points. Answer file: `1: B` ... then `%d: <SQL>`, `%d: <text>`; mark with: lifeos forge exam <sheet> <answers>\n" % (n + 1, n + len(sql) + 1),
             "## Part A: multiple choice (3 points each)"]
     for i, k in enumerate(key, 1):
@@ -108,7 +132,7 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     base = Path(home) / "reviews" / (name or f"exam-{topic}{'-mini' if mini else ''}-{date_iso}")
     base.parent.mkdir(parents=True, exist_ok=True)
     base.with_suffix(".md").write_text("\n".join(body) + "\n", encoding="utf-8")
-    atomic_write_bytes(base.with_suffix(".key.json"), json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": minutes, "mini": mini}, ensure_ascii=False).encode("utf-8"))
+    atomic_write_bytes(base.with_suffix(".key.json"), json.dumps({"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": minutes, "mini": mini, "mode": mode, "assumed": assumed}, ensure_ascii=False).encode("utf-8"))
     return base.with_suffix(".md"), total
 
 
@@ -156,7 +180,7 @@ def mark_given(key, given):
     parts["A multiple choice"] = (a, 3 * n_mc)
     b = 0.0
     for j, t in enumerate(key["sql"], n_mc + 1):
-        got, why, _ = sqldrill.mark_one(t, given[j]) if given.get(j) else (0, "no answer", {})
+        got, why, _ = sqldrill.mark_one(t, given[j]) if str(given.get(j, "")).strip() else (0, "no answer", {})
         b += got
         runs.append((f"sql:{t['id']}", got == t["points"]))
         lines.append(f"{j}. SQL {t['title']}: {got:g}/{t['points']} · {why}" + ("" if got == t["points"] else f" · reference: {' '.join(t['ref'])}"))
@@ -189,7 +213,14 @@ def topics(home):
     mocks = Path(home) / "learning" / "mocks"
     if mocks.is_dir():
         found |= {f.stem[: -len("-pool")] for f in mocks.glob("*-pool.md")}
-    return sorted(found | {f"{t}:mini" for t in found})
+    return sorted(found | {f"{t}:mini" for t in found if len(_mc(home, t, 0, MINI_N)) == MINI_N})
+
+
+def sunday_modes(home, elective_topics):
+    available = topics(home)
+    mixed = {topic for topic in elective_topics if topic in available and _parts(home, topic, False, 0)[3] == "mixed"}
+    minis = {t[:-5] for t in available if t.endswith(":mini")}
+    return mixed, minis
 
 
 def sheet_path(home, sheet_id):
@@ -215,7 +246,8 @@ def public(home, sheet_id, style=None):
         n += 1
         items.append({"n": n, "kind": "written", "points": t["points"], "text": t["task"]})
     mpp = (style or {}).get("minutes_per_point") or 1.0
-    return {"id": sheet_id, "topic": key["topic"], "total": key["total"], "minutes": key.get("minutes") or round(key["total"] * mpp), "items": items}
+    return {"id": sheet_id, "topic": key["topic"], "total": key["total"], "minutes": key.get("minutes") or round(key["total"] * mpp), "items": items,
+            "mode": key.get("mode"), "assumed": bool(key.get("assumed"))}
 
 
 def history(home):
@@ -228,7 +260,8 @@ def history(home):
                 r = json.loads(line)
             except ValueError:
                 continue
-            if r.get("full") and r.get("n"):
+            sections = r.get("parts") or {}
+            if r.get("full") and r.get("n") and any(sections.get(part, [0, 0])[1] > 0 for part in ("B SQL", "C written")):
                 out.setdefault(r["topic"], []).append({"date": r["date"], "percent": int(100 * r["right"] / r["n"])})
     return {t: sorted(v, key=lambda x: x["date"]) for t, v in out.items()}
 
@@ -328,13 +361,17 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
     for i, k in enumerate(key["mc"], 1):
         ok = _letter(given.get(i)) == k["answer"]
         cal[("sure" if sure.get(i) else "unsure") + ("_right" if ok else "_wrong")] += 1
-    _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": top, "right": got, "brier": None, "free": 0, "full": not key.get("mini"), "mini": bool(key.get("mini")),
+    mixed = bool(key["sql"] or key["written"]) and not key.get("mini")
+    n, right = (top, got) if mixed else (len(key["mc"]), int(got // 3))
+    _append(home, "mocks.jsonl", {"date": today.isoformat(), "topic": topic, "n": n, "right": right, "brier": None, "free": 0,
+                                  "full": mixed, "mini": bool(key.get("mini")), "mode": key.get("mode") or ("mixed" if mixed else "practice"),
+                                  "assumed": bool(key.get("assumed")),
                                   "elapsed": time_review["elapsed_seconds"], "overtime": overtime,
                                   "parts": {k: [v[0], v[1]] for k, v in parts.items()}})
     wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]
     back = to_recall(home, key, wrong) if recall else 0
     result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
-              "percent": int(pct), "grade": grade_for(pct), "to_recall": back,
+              "percent": int(pct), "grade": None if key.get("assumed") or not mixed else grade_for(pct), "to_recall": back,
               "overtime": overtime, "calibration": cal, "time_review": time_review,
               "sql_repairs": _repairs(key, runs, today)}
     key["result"] = result
