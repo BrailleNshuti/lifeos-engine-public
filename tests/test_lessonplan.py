@@ -92,7 +92,7 @@ def test_plan_text_includes_elective_block(tmp_path):
 def test_sunday_mock_lines_and_readiness(tmp_path):
     (tmp_path / "logs").mkdir()
     rows = [{"date": f"2027-01-{d:02d}", "topic": "database", "n": 60, "right": r, "full": True,
-             "parts": {"C written": [18, 18]}} for d, r in ((3, 58), (10, 59), (17, 60))]
+             "parts": {"C written": [18, 18]}, "elapsed": 3600} for d, r in ((3, 58), (10, 59), (17, 60))]
     (tmp_path / "logs" / "mocks.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     assert lessonplan.readiness(tmp_path, "database") == (3, [96.7, 98.3, 100.0])
     exams = [{"topic": "cloud", "kind": "exam"}, {"topic": "cv-project", "kind": "case"}]
@@ -131,7 +131,7 @@ def test_overdue_quota_is_capped(tmp_path):
 def test_two_mocks_on_one_day_keep_their_logged_order(tmp_path):
     (tmp_path / "logs").mkdir()
     rows = [{"topic": "database", "date": "2027-01-10", "full": True, "n": 100, "right": p,
-             "parts": {"C written": [10, 20]}} for p in (99, 50)]
+             "parts": {"C written": [10, 20]}, "elapsed": 3600} for p in (99, 50)]
     rows.append({"topic": "database", "date": "2027-01-10", "full": True, "n": 60, "right": 60,
                  "parts": {"A multiple choice": [60, 60]}})
     (tmp_path / "logs" / "mocks.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
@@ -174,3 +174,12 @@ def test_sunday_line_lists_only_topics_with_a_sheet(tmp_path):
     exams = [{"kind": "exam", "topic": "cloud", "date": D(2027, 3, 1)}, {"kind": "exam", "topic": "networks", "date": D(2027, 3, 2)}]
     out = "\n".join(lessonplan.mock_lines(tmp_path, D(2027, 1, 3), exams, available={"networks"}))
     assert "networks:mini" in out and "cloud:mini" not in out
+
+
+def test_untimed_and_overtime_mocks_do_not_count_toward_readiness(tmp_path):
+    (tmp_path / "logs").mkdir()
+    base = {"topic": "database", "full": True, "n": 60, "right": 60, "parts": {"C written": [18, 18]}}
+    rows = [{**base, "date": "2027-01-03"}, {**base, "date": "2027-01-10", "elapsed": 99999, "overtime": True},
+            {**base, "date": "2027-01-17", "elapsed": 3000}]
+    (tmp_path / "logs" / "mocks.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    assert lessonplan.mock_percents(tmp_path, "database") == [100.0]
