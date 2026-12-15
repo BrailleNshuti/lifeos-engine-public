@@ -218,7 +218,8 @@ def mock_lines(home, today, exams, available=None, *, mixed=None):
         streak, last = readiness(home, topic)
         seen = f" last: {', '.join(str(p) + '%' for p in last)}" if last else " no mock yet"
         if mixed is None or topic in mixed:
-            lines.append(f"- {topic}: mixed mock in Cockpit. Practice target: three at 96% or above, {streak}/3,{seen}.")
+            lines.append(f"- {topic}: mixed mock in Cockpit. Practice target: three at 96% or above, {streak}/3,{seen}"
+                         f"{mockcount.skipped_note(home, topic)}.")
         else:
             lines.append(f"- {topic}: full mock unavailable. Add the missing written rubric or question coverage.")
     for row in exams:

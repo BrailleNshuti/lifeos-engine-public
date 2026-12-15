@@ -51,3 +51,25 @@ def test_one_filter_decides_every_row():
     for row in _mixed_fixture():
         expected = row["date"] in ("2026-12-15", "2026-12-16", "2026-12-17")
         assert mockcount.counts(row) is expected, row["date"]
+
+
+OLD_POOL = {"date": "2026-12-15", "topic": "database", "n": 60, "right": 59, "brier": None, "free": 0, "full": True, "mini": False,
+            "elapsed": 4000, "overtime": False, "parts": {"A multiple choice": [59, 60]}}  # 20-question pool sheet, old format
+OLD_MIXED = {"date": "2026-12-13", "topic": "database", "n": 90, "right": 88, "full": True, "elapsed": 4000, "overtime": False,
+             "parts": {"A multiple choice": [42, 42], "B SQL": [20, 20], "C written": [26, 28]}}
+
+
+def test_old_multiple_choice_only_pool_sheets_are_reported_not_hidden(tmp_path, capsys):
+    _write(tmp_path, [OLD_MIXED, OLD_POOL, {**OLD_POOL, "date": "2026-12-16"}])
+    assert lessonplan.mock_percents(tmp_path, "database") == [97.8]  # the old complete paper still counts
+    assert mockcount.legacy_skipped(tmp_path, "database") == 2
+    out = "\n".join(lessonplan.mock_lines(tmp_path, dt.date(2026, 12, 20), []))
+    assert "database" in out and "2 earlier multiple-choice-only sheets not counted" in out
+    brain.forecast(tmp_path, dt.date(2026, 12, 20))
+    assert "(1 so far; 2 earlier multiple-choice-only sheets not counted)" in capsys.readouterr().out
+
+
+def test_no_note_without_old_sheets(tmp_path):
+    _write(tmp_path, [OLD_MIXED, {**FULL, "topic": "database", "date": "2026-12-17", "right": 80, "parts": {"A multiple choice": [80, 90]}}])
+    assert mockcount.legacy_skipped(tmp_path, "database") == 0
+    assert "not counted" not in "\n".join(lessonplan.mock_lines(tmp_path, dt.date(2026, 12, 20), []))

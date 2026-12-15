@@ -53,3 +53,15 @@ def counted(home, topic=None):
 def percent(row):
     return 100 * row["right"] / row["n"]
 
+
+
+def legacy_skipped(home, topic):
+    """How many old-format, multiple-choice-only full sheets of a topic do not count (shown to the user, not hidden)."""
+    return sum(1 for r in read(home) if r.get("topic") == topic and "mode" not in r and r.get("full")
+               and r.get("parts") and not _has_written_part(r))
+
+
+def skipped_note(home, topic):
+    """`; N earlier multiple-choice-only sheets not counted`, or ''."""
+    n = legacy_skipped(home, topic)
+    return f"; {n} earlier multiple-choice-only sheet{'s' if n != 1 else ''} not counted" if n else ""
