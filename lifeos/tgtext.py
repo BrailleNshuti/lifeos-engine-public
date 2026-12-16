@@ -33,16 +33,18 @@ def plan_text(home, now):
     rows = daily.load(home)
     lines += lessonplan.brief_lines(home, now.date(), rows)
     lines += lessonplan.milestone_lines(home, now.date())
+    lines += fullexam.paper_lines(home, now.date())  # Sunday: 3 papers per course in play; exam week: 3 a day
     if now.weekday() == 6:
-        mixed, minis = fullexam.sunday_modes(home, lessonplan.COURSES.values())
-        lines += lessonplan.mock_lines(home, now.date(), exams, minis, mixed=mixed, cover=fullexam.sunday_plan(home, now.date()))
+        _, minis = fullexam.sunday_modes(home, lessonplan.COURSES.values())
+        lines += [x for x in lessonplan.mock_lines(home, now.date(), exams, minis, cover={}) if "mini mock" in x]
     best = yieldplan.best_hour(home, now.date())
     if best:
         lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")
     lines += due_lines(home, now.date())
     lines += lowblock.brief_lines(home, now.date())  # always the last block
     lines.append(EXAM_LAST if lessonplan.exams_on(home, now.date()) else prep_last(home, now.date()) if lessonplan.prep_day(home, now.date()) else
-                 "🎯 Every hour from 07:00 a round of 5 questions: just tap. The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
+                 f"🎯 Every hour from 07:00 a round of {lessonplan.round_size(home, now.date())} questions: just tap. "
+                 "The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
     return "\n".join(lines)
 
 

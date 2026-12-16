@@ -7,7 +7,7 @@ import csv
 import datetime as dt
 from pathlib import Path
 
-from . import choices, lessonplan, minipdf, restart
+from . import choices, lessonplan, minipdf, poolbank, restart
 
 TRACKS = ("class", "career", "german", "elective")
 COLUMNS = ["date", "track", "lesson"]
@@ -102,7 +102,8 @@ def log_served(home, rows):
 
 
 def questions(home):
-    """Quiz items of every lesson already served, as bot questions (qid `l:<track>-<lesson>:<n>`), with the day served."""
+    """Quiz items of every lesson already served, as bot questions (qid `l:<track>-<lesson>:<n>`), with the day served,
+    then the mock-pool lines tagged with a served elective lesson (qid `p:<track>-<lesson>:<hash>`, poolbank)."""
     out, seen = [], set()
     for row in load(home):
         key = f"{row['track']}-{row['lesson']}"
@@ -115,4 +116,21 @@ def questions(home):
             answers = [a.strip().lower() for a in answer.split(";") if a.strip()]
             out.append({"qid": f"l:{key}:{n}", "topic": lessonplan.topic_of(row["track"], row["lesson"]), "question": question[:200], "answers": answers, "shown": [a.strip() for a in answer.split(";") if a.strip()], "wrong": wrong,
                         "why": f"From the lesson: {lesson['title']}", "date": dt.date.fromisoformat(row["date"])})
+    return out + _pool_questions(home)
+
+
+def _pool_questions(home):
+    served = {}  # "db-03" -> (lesson key, first day served)
+    for row in load(home):
+        parts = row["lesson"].split("-")
+        if row["track"] == lessonplan.TRACK and len(parts) > 2:
+            served.setdefault(f"{parts[1]}-{parts[2]}", (f"{row['track']}-{row['lesson']}", dt.date.fromisoformat(row["date"])))
+    out = []
+    for topic in lessonplan.COURSES.values() if served else ():
+        for item in poolbank.read(home, topic):
+            if item["tag"] in served:
+                key, day = served[item["tag"]]
+                out.append({"qid": poolbank.qid(key, item["question"]), "topic": topic, "question": item["question"],
+                            "answers": [item["answer"].lower()], "shown": [item["answer"]], "wrong": item["wrong"],
+                            "why": f"Mock pool, lesson {item['tag']}.", "date": day})
     return out

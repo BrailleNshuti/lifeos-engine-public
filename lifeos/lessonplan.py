@@ -54,13 +54,44 @@ def read_plan(home):
             finish = dt.date(int(m.group(2)), int(m.group(3)), int(m.group(4)))
         except ValueError:
             continue
-        if m.group(1) in ("milestone", "prep", "restart"):
+        if m.group(1) in ("milestone", "prep", "restart", "round"):
             continue
         spec, _, extra = m.group(5).partition("|")
         groups = [[c.strip() for c in g.split("+") if c.strip()] for g in spec.split(",")]
         cap = re.fullmatch(r"\s*(\d{1,2})\s+a\s+day\s*", extra)
         plan[m.group(1)] = {"finish": finish, "groups": [g for g in groups if g], "cap": int(cap.group(1)) if cap and int(cap.group(1)) else None}
     return plan
+
+
+ROUND_DEFAULT = 10  # questions per hourly round and /round when no `- round` line applies (tgstyle.ROUND_SIZE)
+
+
+def _round_line(home, today):
+    """(size, scope) of the latest `- round | date | 10 | electives` line on or before today, or the defaults (10, all)."""
+    path = Path(home) / "life" / "study-plan.md"
+    best = None
+    if path.is_file():
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
+            m = _LINE.match(raw)
+            hit = re.fullmatch(r"(\d{1,2})\s*\|\s*(electives|all)", m.group(5).strip()) if m and m.group(1) == "round" else None
+            if not hit:
+                continue
+            try:
+                day = dt.date(int(m.group(2)), int(m.group(3)), int(m.group(4)))
+            except ValueError:
+                continue
+            if day <= today and int(hit.group(1)) > 0 and (best is None or day >= best[0]):
+                best = (day, int(hit.group(1)), hit.group(2))
+    return (best[1], best[2]) if best else (ROUND_DEFAULT, "all")
+
+
+def round_size(home, today):
+    return _round_line(home, today)[0]
+
+
+def round_scope(home, today):
+    """`electives`: rounds draw only items of elective lessons already taught; `all`: the whole bank."""
+    return _round_line(home, today)[1]
 
 
 def _prep_lines(home):
@@ -314,7 +345,7 @@ def _brief(home, today, rows, track):
         names = "; ".join(f"{NAMES.get(c, c)}: {t}" for c, t in nxt)
         codes = list(dict.fromkeys(c for c, _ in nxt))
         lines.append(f"Today: {names}. Why: {_why(home, track, codes)}; "
-                     "every lesson is followed by five questions and comes back after 1, 3, 7 and 21 days.")
+                     f"every lesson is followed by {round_size(home, today)} questions and comes back after 1, 3, 7 and 21 days.")
     elif st["remaining"] == 0:
         lines.append("All elective lessons are served: today is revision, mistakes first.")
     return lines

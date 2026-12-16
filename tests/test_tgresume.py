@@ -34,10 +34,10 @@ def test_resume_preserves_round_and_button_scope(tmp_path):
     old, keys = bot.sent[-1]
     text, buttons = current(tmp_path, bot)
     assert "\n\n".join(old.split("\n\n")[1:]) == text.split("\n\n", 1)[1]
-    assert "1 of 5" in text and buttons == keys
+    assert "1 of 10" in text and buttons == keys
     telegram.reply(tmp_path, bot, telegram._tap_text(buttons[0][0][1]), NOW, update_id=19)
     text, _ = current(tmp_path, bot)
-    assert "2 of 5" in text
+    assert "2 of 10" in text
 
 
 @pytest.mark.parametrize("kind", ["sql", "write"])
@@ -111,19 +111,19 @@ def test_keep_carries_exact_third_question_through_one_slot(tmp_path):
     telegram.tick(tmp_path, bot, 42, later)
     assert "Continue current round" in bot.sent[-1][0]
     text, keys = current(tmp_path, bot, later)
-    assert "3 of 5" in text and keys[0][0][1] == third
+    assert "3 of 10" in text and keys[0][0][1] == third
     telegram.tick(tmp_path, bot, 42, later)
     assert sum("Continue current round" in m for m, _ in bot.sent) == 1
     telegram.reply(tmp_path, bot, telegram._tap_text(third), later, update_id=77)
     text, keys = current(tmp_path, bot, later)
-    assert "4 of 5" in text
+    assert "4 of 10" in text
     fourth = keys[0][0][1]
     telegram.reply(tmp_path, bot, telegram._tap_text(third), later, update_id=78)
     assert "already closed" in bot.sent[-1][0]
     telegram.reply(tmp_path, bot, "/keep", later)
     assert "already used" in bot.sent[-1][0]
     telegram.tick(tmp_path, bot, 42, later + dt.timedelta(hours=1))
-    assert "1 of 5" in bot.sent[-1][0] and bot.sent[-1][1][0][0][1] != fourth
+    assert "1 of 10" in bot.sent[-1][0] and bot.sent[-1][1][0][0][1] != fourth
 
 
 def test_keep_never_overrides_new_confirmed_written_exam(tmp_path):
