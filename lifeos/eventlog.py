@@ -7,6 +7,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import restart
+
 _CACHE = {}
 TTL = 60
 
@@ -22,8 +24,20 @@ def _live(raw):
     return not (e.get("t") == "answered" and e.get("skipped"))
 
 
+def _counts(hit, raw):
+    """False for an event older than a restart of its scope (life/study-plan.md); it stays in the file."""
+    if not hit:
+        return True
+    try:
+        e = json.loads(raw)
+    except ValueError:
+        return True
+    return restart.keep_event(hit, e)
+
+
 def lines(home):
-    return [raw for raw in _lines(home) if _live(raw)]
+    hit = restart.read(home)
+    return [raw for raw in _lines(home) if _live(raw) and _counts(hit, raw)]
 
 
 def display_lines(home):
@@ -32,7 +46,8 @@ def display_lines(home):
     older = local.read_text(encoding="utf-8").splitlines() if local.is_file() else []
     fetched = _fetched_lines(home)
     raw = fetched if len(fetched) > len(older) and fetched[:len(older)] == older else older
-    return [line for line in raw if _live(line)]
+    hit = restart.read(home)
+    return [line for line in raw if _live(line) and _counts(hit, line)]
 
 
 def _lines(home):
