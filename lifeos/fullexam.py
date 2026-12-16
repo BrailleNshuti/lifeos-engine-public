@@ -187,6 +187,8 @@ def build(home, topic, seed, date_iso, style=None, name=None):
         paper = paperfile.next_unused(home, topic, used["papers"] | used["recent"])
         if paper:
             return build_from_paper(home, paper, date_iso, name)
+    if used is not None:  # questions of practice papers not sat yet are kept for those papers while fresh ones remain
+        used = {**used, "mc": used["mc"] | paperfile.reserved(home, weakest_topics(home, day) if topic == WEAKEST else [topic], used["papers"])}
     if topic == WEAKEST:
         mc, sql, written, mode = _weakest_parts(home, day, slot, used)
     else:

@@ -3,7 +3,7 @@ back as a fix list, lead the rounds and weigh in the weakest-topics paper. Made-
 import datetime as dt
 import json
 
-from lifeos import daily, fullexam, mastery, paperweek
+from lifeos import daily, fullexam, mastery, paperfile, paperweek
 from test_papers import _home, D
 from test_paperfile import KEY, PAPER, RUBRIC
 
@@ -88,3 +88,18 @@ def test_the_weakest_paper_leans_on_mock_misses_too(tmp_path):
     skills = [q["skill"] for q in _key(home, "exam-weakest-2030-01-14-s1")["mc"]]
     assert all(s == "database:db-05" for s in skills[:7])
     assert dt.date(2030, 1, 14).weekday() == 0
+
+
+def test_pool_papers_leave_the_questions_of_unsat_practice_papers_for_them(tmp_path):
+    home = _home(tmp_path, db_served=6, de_served=6, de_day="2030-01-03")
+    papers = home / "learning" / "mocks" / "papers"
+    papers.mkdir(parents=True)
+    pool = (home / "learning" / "mocks" / "data-engineering-pool.md").read_text(encoding="utf-8").splitlines()
+    picked = [line.split("| A:")[0][len("- Q: "):].strip() for line in pool[:20]]
+    body = "".join(f"**{i}.** (3 points) {q}\n- A. right x\n- B. w1\n- C. w2\n- D. w3\n\n" for i, q in enumerate(picked, 1))
+    (papers / "data-engineering-paper-01.md").write_text(body, encoding="utf-8")
+    (papers / "data-engineering-paper-01-key.md").write_text("".join(f"| {i} | A | why (de-01) |\n" for i in range(1, 21)), encoding="utf-8")
+    assert paperfile.read(home, "data-engineering")  # the paper parses but has no written parts; it is never served whole here
+    fullexam.build(home, "weakest", 1, "2030-01-14", name="exam-weakest-2030-01-14-s1")
+    asked = {q["question"] for q in _key(home, "exam-weakest-2030-01-14-s1")["mc"]}
+    assert not asked & set(picked)

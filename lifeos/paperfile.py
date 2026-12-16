@@ -6,7 +6,7 @@ A paper is used only when it parses completely: every multiple-choice question h
 import re
 from pathlib import Path
 
-from . import writing
+from . import paperweek, writing
 
 _Q = re.compile(r"^\*\*(\d{1,2})\.\s*(?:\*\*)?\s*(?:\((\d+) points\))?(?:\*\*)?\s*(.*)$")
 _OPT = re.compile(r"^-\s*([A-D])\.\s+(.+)$")
@@ -100,3 +100,8 @@ def written(home, topic, paper):
 def next_unused(home, topic, used):
     """The first complete paper of a course whose stem is not in `used` (papers already sat since the restart), or None."""
     return next((p for p in read(home, topic) if p["stem"] not in used and written(home, topic, p) is not None), None)
+
+
+def reserved(home, topics, sat):
+    """Question texts (normalised) of the practice papers of these courses not sat yet: pool papers leave them for the paper."""
+    return {paperweek.norm(q["question"]) for t in topics for p in read(home, t) if p["stem"] not in sat for q in p["mc"]}
