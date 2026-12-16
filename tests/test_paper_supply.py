@@ -55,11 +55,13 @@ def test_practice_paper_files_are_sat_once_each_before_pool_papers(tmp_path):
     rubric.write_text(rubric.read_text(encoding="utf-8") + "".join(
         RUBRIC.replace("flute-paper-01", f"data-engineering-paper-0{i}").replace("flute", "data-engineering") for i in (1, 2)),
         encoding="utf-8")
+    assert "practice paper 01 comes first" in "\n".join(fullexam.paper_lines(home, D(2030, 1, 13)))
     sources = []
     for day in ("2030-01-06", "2030-01-13", "2030-01-14"):
         fullexam.build(home, "data-engineering", 1, day, name=f"exam-data-engineering-{day}-s1")
         sources.append(_key(home, f"exam-data-engineering-{day}-s1").get("source"))
     assert sources == ["data-engineering-paper-01", "data-engineering-paper-02", None]
+    assert "practice paper" not in "\n".join(fullexam.paper_lines(home, D(2030, 1, 15)))  # both sat: pool papers now
 
 
 def test_a_mock_miss_gives_a_fix_line_and_leads_the_next_round(tmp_path):

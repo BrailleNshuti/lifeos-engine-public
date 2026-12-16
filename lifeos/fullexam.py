@@ -568,7 +568,10 @@ def _in_play(home, rows, topic, day):
 def _paper(home, topic, day, count):
     cov = coverage(home, topic, day)
     if cov is None:
-        return {"topic": topic, "count": count, "state": "full", "minutes": 45 if topic == "it-architecture" else POOL_MINUTES}
+        used = paperweek.used(home, day)
+        nxt = paperfile.next_unused(home, topic, used["papers"] | used["recent"])
+        return {"topic": topic, "count": count, "state": "full", "minutes": 45 if topic == "it-architecture" else POOL_MINUTES,
+                "paper": nxt["stem"].rsplit("-", 1)[-1] if nxt else None}
     n = partial_size(home, topic, cov)
     taught = len(pool_questions(home, topic, 10 ** 6, 0, cov["tags"])) if pool_file(home, topic).is_file() else 0
     return {"topic": topic, "count": count, "state": "partial" if n >= PARTIAL_MIN else "unavailable", "label": cov["label"],
@@ -598,8 +601,9 @@ def _paper_line(p):
     if p["state"] == "weakest":
         return f"- Weakest topics ({p['label']}): 1 full paper, {p['minutes']} min (choose {WEAKEST} in Cockpit)."
     if p["state"] == "full":
+        first = f"practice paper {p['paper']} comes first, then " if p.get("paper") else ""
         return (f"- {name}: {p['count']} full paper{'s' if p['count'] > 1 else ''}, {p['minutes']} min{' each' if p['count'] > 1 else ''} "
-                f"(choose {p['topic']}; each new sheet this week takes new questions).")
+                f"(choose {p['topic']}; {first}each new sheet takes questions not asked in the last 7 days).")
     if p["state"] == "unavailable":
         return f"- {name}: {p['label']} taught, only {p['questions']} tagged question(s): rounds instead, no paper yet."
     same = "; the same questions: too few taught yet" if p.get("repeats") else ""
