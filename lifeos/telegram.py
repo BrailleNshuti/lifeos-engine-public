@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, lowblock, mastery, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, examday, focus, forge, hourlesson, lessonplan, lowblock, mastery, remindcloud, remindsend, skillproof, sqldrill, study, tgcalc, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
@@ -176,9 +176,9 @@ def _open_drill(events, pending, now=None):
     """The newest unanswered /sql or /write task, if it was asked after the open quiz question (or no question is open)."""
     drill, at = None, -1
     for i, e in enumerate(events):
-        if e["t"] in ("sqlask", "writeask"):
+        if e["t"] in ("sqlask", "writeask", "calcask"):
             drill, at = e, i
-        elif e["t"] in ("sqlmark", "writemark"):
+        elif e["t"] in ("sqlmark", "writemark", "calcmark"):
             drill = None
     if drill and now is not None:
         try:
@@ -219,6 +219,8 @@ def _ask_drill(home, api, kind, now, title=""):
 
 def _mark_drill(home, api, drill, text, now):
     at = now.isoformat(timespec="minutes")
+    if drill["t"] == "calcask":
+        return tgcalc.mark(home, api, drill, text, now, read_events(home))
     if drill["t"] == "sqlask":
         t = sqldrill.task_from(drill["seed"])
         got, why, _ = sqldrill.mark_one(t, text)
@@ -231,14 +233,14 @@ def _mark_drill(home, api, drill, text, now):
         api.send("The rubric changed. Send /write for a fresh task.")
         return
     got, hit, missing = writing.mark(task, text)
-    _add(home, {"t": "writemark", "at": at, "earned": got, "points": task["points"], "missing": missing})
+    _add(home, {"t": "writemark", "at": at, "earned": got, "points": task["points"], "missing": missing, "topic": task["topic"]})
     if missing:
         log = Path(home) / "logs" / "misses.jsonl"
         log.parent.mkdir(parents=True, exist_ok=True)
         rows = [{"date": now.date().isoformat(), "topic": task["topic"], "cause": "concept", "rule": f"missing:{m}"} for m in missing]
         with store_lock(home), log.open("a", encoding="utf-8") as f:  # the Cockpit and the exam marker append here too
             f.writelines(json.dumps(r) + "\n" for r in rows)
-    api.send(f"{got:g}/{task['points']:g}" + (f". Missing: {', '.join(missing)}." if missing else ". All concepts present.") + " (keyword check: compare with your course material.)")
+    api.send(writing.report(task, text))
 
 
 _round = tgkeep.round_state
@@ -510,7 +512,7 @@ def _evening_text(home, now):
     day = day_view(home, iso)
     if day["hours"]:
         lines.append("Logged: " + ", ".join(f"{h['area']} {h['hours']} h" for h in day["hours"]))
-    lines += lessonplan.evening_lines(home, now.date(), daily.load(home)) + mastery.evening_lines(home, now.date())
+    lines += lessonplan.evening_lines(home, now.date(), daily.load(home)) + mastery.evening_lines(home, now.date()) + tgcalc.eod_line(ev, now.date())
     lines += lowblock.evening_lines(home, now.date())
     lines.append("💬 Quote: " + QUOTES[now.toordinal() % len(QUOTES)])
     return "\n".join(lines)
@@ -587,13 +589,8 @@ def _send_reminders(home, send, events, now):
 
 
 def _detail_kind(home, now):
-    """`sql` or `write` for the first and last hour of the day, or None when there is no rubric to mark against."""
-    rubrics = Path(home) / "plan" / "rubrics"
-    if not rubrics.is_dir() or not any(rubrics.glob("*.md")):
-        return None
-    if (rubrics / "database.md").is_file() and now.hour == FIRST_HOUR:
-        return "sql"
-    return "write"
+    """`sql` or `write` for the first and last hour of the day, or None (no rubric, or the day before an exam: light recall)."""
+    return examday.detail_kind(home, now.date(), now.hour == FIRST_HOUR)
 
 
 HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage (what has passed your eyes: seen, right, mastered, weakest, not yet seen; /coverage <topic>: concepts without questions), /weak (what to repeat), "
@@ -601,6 +598,7 @@ HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (
         "/round has 10 questions by default (a `- round` line in life/study-plan.md): half misses and reviews, half new. "
         "/prep (mock prep: what Sunday's mock covers, the week's misses and lessons, then a round from this week's lessons), "
         "/lesson (today's lessons again), /lesson <code> (one lesson, e.g. /lesson db 1), /lesson list [track] (all codes). "
+        "/calc (an exam calculation with fresh numbers: /calc db, /calc de, /calc itp, /calc stats), /papers (today's mock papers). "
         "Voice notes are not read yet: please type.")
 
 
@@ -727,6 +725,8 @@ def _reply_body(home, api, text, now, update_id=None):
         rnd = _round(events) if pending else None
         _send_question(api, question, rnd["asked"] if rnd else None, rnd["size"] if rnd else None,
                        salt=pending.get("ask_id", pending["at"]) if pending else ask)
+    elif word.split(" ")[0] in ("/calc", "/papers"):
+        tgcalc.command(home, api, word, now, read_events(home))
     elif word in ("/sql", "/write"):
         _ask_drill(home, api, word[1:], now)
     elif word in ("/hint", "/skip"):

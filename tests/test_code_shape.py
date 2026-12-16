@@ -51,13 +51,12 @@ LONG_LINES = {
     "seats.py": (210, 1),
     "showcase.py": (316, 2),
     "sqldrill.py": (213, 14),
-    "telegram.py": (545, 7),
+    "telegram.py": (545, 6),
     "tgkeep.py": (162, 1),
     "tgtext.py": (198, 1),
     "today.py": (184, 1),
     "tokens.py": (446, 6),
     "weeklyui.py": (364, 26),
-    "writing.py": (170, 1),
     "yieldplan.py": (194, 1),
 }
 
