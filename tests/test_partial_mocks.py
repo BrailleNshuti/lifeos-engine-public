@@ -45,10 +45,10 @@ def test_partial_mock_uses_only_lessons_served_before_the_day(tmp_path):
     sheet, total = fullexam.build(tmp_path, "database", 3, SUNDAY.isoformat())
     key = _key(sheet)
     lessons = {q["skill"].split(":")[1] for q in key["mc"]}
-    assert lessons <= {f"db-{i:02d}" for i in range(1, 8)} and len(key["mc"]) == 14
+    assert lessons <= {f"db-{i:02d}" for i in range(1, 8)} and len(key["mc"]) == 7  # a third of the 21 taught lines
     assert (key["sql"], key["written"], key["mode"]) == ([], [], "partial")
     assert key["coverage"] == {"label": "lessons 1-7 of 14", "covered": 7, "total": 14}
-    assert key["minutes"] == total == 42
+    assert key["minutes"] == total == 21
     text = sheet.read_text(encoding="utf-8")
     assert "Partial mock" in text and "lessons 1-7 of 14" in text
 
@@ -98,10 +98,10 @@ def test_overtime_partial_does_not_count():
 def test_sunday_plan_and_lines_name_the_coverage_per_course(tmp_path):
     _home(tmp_path, de_served=1)
     plan = fullexam.sunday_plan(tmp_path, SUNDAY)
-    assert plan["database"] == {"state": "partial", "label": "lessons 1-7 of 14", "questions": 14}
+    assert plan["database"] == {"state": "partial", "label": "lessons 1-7 of 14", "questions": 7}
     assert plan["data-engineering"]["questions"] == 3 and plan["it-architecture"]["state"] == "not started"
     text = "\n".join(lessonplan.mock_lines(tmp_path, SUNDAY, [], cover=plan))
-    assert "Database: partial mock, lessons 1-7 of 14 (14 multiple-choice questions from those lessons only" in text
+    assert "Database: partial mock, lessons 1-7 of 14 (7 multiple-choice questions from those lessons only" in text
     assert "Data Engineering: partial mock, lesson 1 of 6 (3 multiple-choice" in text
     assert "IT Architecture: not started, not tested yet" in text
 
@@ -113,7 +113,8 @@ def test_sunday_and_saturday_morning_plans(tmp_path):
     (tmp_path / "life" / "study-plan.md").write_text(
         "- elective | 2030-02-01 | db, de, ita | 2 a day\n- prep | 2030-01-01 | saturday\n", encoding="utf-8")
     sunday = tgtext.plan_text(tmp_path, dt.datetime(2030, 1, 6, 6, 0))
-    assert "Database: partial mock, lessons 1-7 of 14" in sunday and "IT Architecture: not started" in sunday
+    assert "Database: 3 partial papers, lessons 1-7 of 14, 7 questions" in sunday and "IT Architecture" not in sunday
+    assert "Data Engineering: 3 partial papers, lesson 1 of 6, 3 questions" in sunday and "6 papers, about 1 h 30 min" in sunday and "same questions" in sunday
     saturday = tgtext.plan_text(tmp_path, dt.datetime(2030, 1, 5, 6, 0))
     assert "mock prep" in saturday and "Every hour from 07:00" not in saturday
     assert "Rounds 07:00 to 12:00" in saturday and saturday.rstrip().endswith("quiet from 13:00.")

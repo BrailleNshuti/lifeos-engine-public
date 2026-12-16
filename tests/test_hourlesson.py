@@ -56,7 +56,7 @@ def test_the_same_track_does_not_come_three_times_in_a_row(tmp_path):
 def test_the_card_has_title_body_and_what_comes_next(tmp_path):
     make_lessons(tmp_path, "class")
     card = hourlesson.card(tmp_path, "class", "class-001-class-topic-1", "weakest track", at(9))
-    assert "Class lesson 1" in card and "The body of lesson 1." in card and "5 questions" in card and "weakest track" in card
+    assert "Class lesson 1" in card and "The body of lesson 1." in card and "10 questions" in card and "weakest track" in card
 
 
 def test_a_lesson_is_served_once_then_its_questions_come_next_hour(tmp_path):

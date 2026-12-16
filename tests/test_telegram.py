@@ -319,17 +319,17 @@ def _tap(uid, data, chat=42):
     return {"update_id": uid, "callback_query": {"data": data, "message": {"chat": {"id": chat}}}}
 
 
-def test_an_hour_is_a_round_of_five_with_progress_and_a_recap(tmp_path):
+def test_an_hour_is_a_round_of_ten_with_progress_and_a_recap(tmp_path):
     api = Fake()
     telegram.tick(tmp_path, api, 42, at(10))
-    assert "1 of 5" in api.sent[0] and "▱" in api.sent[0]
-    for i in range(5):
+    assert "1 of 10" in api.sent[0] and "▱" in api.sent[0]
+    for i in range(10):
         pend = telegram._pending(telegram.read_events(tmp_path))
         q = telegram.find_question(tmp_path, pend["qid"])
         telegram.reply(tmp_path, api, q["answers"][0], at(10, 6 + i))
-    assert len([e for e in events(tmp_path) if e["t"] == "asked"]) == 5
-    assert "2 of 5" in api.sent[1] and "5 of 5" in api.sent[4]
-    assert "Round done: 5/5" in api.sent[-1] and "Perfect" in api.sent[-1]
+    assert len([e for e in events(tmp_path) if e["t"] == "asked"]) == 10
+    assert "2 of 10" in api.sent[1] and "10 of 10" in api.sent[9]
+    assert "Round done: 10/10" in api.sent[-1] and "Perfect" in api.sent[-1]
     assert any(e["t"] == "roundend" for e in events(tmp_path)) and telegram._round(telegram.read_events(tmp_path)) is None
 
 
@@ -342,7 +342,7 @@ def test_hint_never_names_the_right_option_and_skip_moves_on(tmp_path):
     opts = telegram.choices.options(q, telegram._pending(telegram.read_events(tmp_path))["ask_id"])
     assert not telegram._is_right(q, opts["ABCD".index(letter)])
     telegram.reply(tmp_path, api, "/skip", at(10, 8))
-    assert "Skipped" in api.sent[-1] and "2 of 5" in api.sent[-1]
+    assert "Skipped" in api.sent[-1] and "2 of 10" in api.sent[-1]
 
 
 def test_buttons_hint_and_skip_work_in_polling_mode_too(tmp_path):
@@ -368,7 +368,7 @@ def test_first_and_last_hour_are_detailed_when_a_rubric_exists(tmp_path):
 def test_round_and_streak_commands(tmp_path):
     api = Fake()
     telegram.reply(tmp_path, api, "/round", at(11))
-    assert "New round" in api.sent[0] and "1 of 5" in api.sent[0]
+    assert "New round: 10 questions" in api.sent[0] and "1 of 10" in api.sent[0]
     telegram.reply(tmp_path, api, "/streak", at(11, 5))
     assert "in a row" in api.sent[-1]
 
@@ -386,18 +386,18 @@ def test_skip_resume_and_round_score_only_count_attempts(tmp_path):
     telegram.tick(tmp_path, api, 42, at(10))
     telegram.reply(tmp_path, api, "/skip", at(10, 7))
     telegram.reply(tmp_path, api, "next", at(10, 8))
-    assert "2 of 5" in api.sent[-1]
-    for i in range(4):
+    assert "2 of 10" in api.sent[-1]
+    for i in range(9):
         pending = telegram._pending(telegram.read_events(tmp_path))
         q = telegram.find_question(tmp_path, pending["qid"])
         telegram.reply(tmp_path, api, q["answers"][0], at(10, 9 + i))
     rows = events(tmp_path)
     asked = [e["qid"] for e in rows if e["t"] == "asked"]
-    assert len(set(asked)) == len(asked) == 5
+    assert len(set(asked)) == len(asked) == 10
     done = next(e for e in rows if e["t"] == "roundend")
-    assert done["attempted"] == done["right"] == 4
+    assert done["attempted"] == done["right"] == 9
     assert done["skipped"] == 1
-    assert "4/4 attempted answers correct" in api.sent[-1]
+    assert "9/9 attempted answers correct" in api.sent[-1]
     assert telegram.daily_grade(tmp_path, at(10).date().isoformat())["wrong"] == []
 
 

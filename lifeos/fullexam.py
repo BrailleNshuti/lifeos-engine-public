@@ -12,7 +12,7 @@ import random
 import re
 from pathlib import Path
 
-from . import daily, examstyle, genq, lessonplan, mockcount, sqldrill, writing
+from . import daily, eventlog, examstyle, genq, lessonplan, mockcount, sqldrill, writing
 from .store import atomic_write_bytes, store_lock
 
 SQL_POINTS = (6, 6, 8)
@@ -23,6 +23,7 @@ POOL_N = 20
 POOL_MINUTES = 90
 MINI_N = 5
 PARTIAL_MIN = 3  # fewer questions than this is not a mock
+WEEK_PAPERS = 3  # different papers per course on a Sunday, and per day in the last week before an exam
 ELECTIVE_FORMATS = {
     "database": (14, SQL_POINTS, WRITTEN_POINTS),
     "it-architecture": (7, (), (6, 8, 10)),
@@ -40,7 +41,7 @@ def pool_file(home, topic):
     return Path(home) / "learning" / "mocks" / f"{topic}-pool.md"
 
 
-def pool_questions(home, topic, n, seed, lessons=None):
+def pool_questions(home, topic, n, seed, lessons=None, slot=None):
     """Questions from learning/mocks/<topic>-pool.md, lines `- Q: ... | A: right | W: a; b; c [| L: lesson]`, in a seeded order."""
     path = pool_file(home, topic)
     out, seen = [], set()
@@ -58,13 +59,17 @@ def pool_questions(home, topic, n, seed, lessons=None):
                 seen.add(question)
                 out.append({"question": m.group(1), "answer": right, "wrong": wrong[:3], "explanation": f"Lesson {m.group(4)}." if m.group(4) else "See the lesson.",
                             "skill": f"{topic}:{m.group(4) or 'pool'}", "tags": {}})
+    if slot and out:  # the k-th paper of a week takes the next slice of one weekly order: no repeat until the pool runs out
+        random.Random(f"pool:{topic}:{slot[0]}").shuffle(out)
+        k = slot[1] * n % len(out)
+        return (out[k:] + out[:k])[:n]
     random.Random(f"pool:{topic}:{seed}").shuffle(out)
     return out[:n]
 
 
-def _mc(home, topic, seed, n):
+def _mc(home, topic, seed, n, slot=None):
     if pool_file(home, topic).is_file():
-        return pool_questions(home, topic, n, seed)
+        return pool_questions(home, topic, n, seed, slot=slot)
     facts = Path(home) / "plan" / "facts" / f"{topic}.md"
     qs = genq.facts_questions(topic, facts.read_text(encoding="utf-8-sig"), n, seed) if facts.is_file() else []
     gens = len(genq.GENERATORS.get(topic, ()))
@@ -79,15 +84,17 @@ def _mc(home, topic, seed, n):
     return qs[:n]
 
 
-def _written(home, topic, seed, points=WRITTEN_POINTS, strict=False):
+def _written(home, topic, seed, points=WRITTEN_POINTS, strict=False, slot=None):
     f = Path(home) / "plan" / "rubrics" / f"{topic}.md"
     tasks = [t for t in writing.parse(f.read_text(encoding="utf-8-sig")) if t["topic"] == topic.lower()] if f.is_file() else []
-    rng = random.Random(f"fullwrite:{topic}:{seed}")
+    rng = random.Random(f"fullwrite:{topic}:{slot[0] if slot else seed}")
     out, left = [], list(tasks)
+    if slot:
+        rng.shuffle(left)
     for pts in points:
         fit = [t for t in left if t["points"] == pts] or ([] if strict else left)
         if fit:
-            t = rng.choice(fit)
+            t = fit[slot[1] % len(fit)] if slot else rng.choice(fit)  # with a slot: the next task of that size this week
             left.remove(t)
             out.append(t)
     return out
@@ -112,17 +119,25 @@ def coverage(home, topic, day):
     return cov if cov["total"] and cov["covered"] < cov["total"] else None
 
 
-def _partial_parts(home, topic, mini, seed, cov):
+def partial_size(home, topic, cov):
+    """Questions per partial paper: a third of the taught pool lines, so a Sunday's three papers do not overlap; at most a full
+    paper's count. Below three a third, all taught lines (the papers then repeat: the pool is too small)."""
+    total = len(pool_questions(home, topic, 10 ** 6, 0, cov["tags"])) if pool_file(home, topic).is_file() else 0
+    full = ELECTIVE_FORMATS.get(topic, (14,))[0]
+    return min(full, total // WEEK_PAPERS if total // WEEK_PAPERS >= PARTIAL_MIN else total)
+
+
+def _partial_parts(home, topic, mini, seed, cov, slot=None):
     if not cov["covered"]:
         raise ValueError(f"Nothing of {topic} has been taught yet, so there is no mock until its first lesson.")
-    n = MINI_N if mini else ELECTIVE_FORMATS.get(topic, (14,))[0]
-    mc = pool_questions(home, topic, n, seed, cov["tags"]) if pool_file(home, topic).is_file() else []
+    n = MINI_N if mini else partial_size(home, topic, cov)
+    mc = pool_questions(home, topic, n, seed, cov["tags"], slot) if pool_file(home, topic).is_file() else []
     return mc, [], [], "mini" if mini else "partial"
 
 
-def _parts(home, topic, mini, seed, cov=None):
+def _parts(home, topic, mini, seed, cov=None, slot=None):
     if cov:
-        return _partial_parts(home, topic, mini, seed, cov)
+        return _partial_parts(home, topic, mini, seed, cov, slot)
     pooled = pool_file(home, topic).is_file()
     if mini:
         return _mc(home, topic, seed, MINI_N), [], [], "mini"
@@ -131,11 +146,24 @@ def _parts(home, topic, mini, seed, cov=None):
         written = _written(home, topic, seed)
         return _mc(home, topic, seed, 14), sql, written, "mixed" if sql or written else "practice"
     mc_n, _, weights = ELECTIVE_FORMATS[topic]
-    mc = _mc(home, topic, seed, mc_n)
-    written = _written(home, topic, seed, weights, strict=True)
+    mc = _mc(home, topic, seed, mc_n, slot)
+    written = _written(home, topic, seed, weights, strict=True, slot=slot)
     if _full_sections(topic, mc, sql, written):
         return mc, sql, written, "mixed"
     return (_mc(home, topic, seed, POOL_N) if pooled else mc), [], [], "practice"
+
+
+def week_slot(home, topic, day):
+    """(ISO week, how many sheets of this topic were already built that week): the k-th paper of a week takes slice k."""
+    year, week, _ = day.isocalendar()
+    done = 0
+    for f in (Path(home) / "reviews").glob(f"exam-{topic}-*.key.json"):
+        m = re.match(rf"^exam-{re.escape(topic)}-(\d{{4}}-\d{{2}}-\d{{2}})", f.name)
+        try:
+            done += bool(m) and dt.date.fromisoformat(m.group(1)).isocalendar()[:2] == (year, week)
+        except ValueError:
+            continue
+    return (f"{year}-W{week:02d}", done)
 
 
 def build(home, topic, seed, date_iso, style=None, name=None):
@@ -143,7 +171,11 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     pooled = pool_file(home, topic).is_file()
     rng = random.Random(f"fullmc:{topic}:{seed}")
     cov = coverage(home, topic, dt.date.fromisoformat(date_iso))
-    mc, sql, written, mode = _parts(home, topic, mini, seed, cov)
+    slot = None if mini else week_slot(home, topic, dt.date.fromisoformat(date_iso))
+    if topic == WEAKEST:
+        mc, sql, written, mode = _weakest_parts(home, dt.date.fromisoformat(date_iso), slot)
+    else:
+        mc, sql, written, mode = _parts(home, topic, mini, seed, cov, slot)
     if not (mc or sql or written) or (mini and len(mc) != MINI_N) or (mode == "partial" and len(mc) < PARTIAL_MIN):
         raise ValueError("There are not enough usable questions for this sheet.")
     key = []
@@ -255,6 +287,39 @@ def grade_for(pct):
     return next((g for floor, g in GRADES if pct >= floor), 5.0)
 
 
+WEAKEST = "weakest"  # one 90-point paper across the courses of the next exam day, from the lessons answered wrong most
+
+
+def weakest_topics(home, day):
+    """The elective courses of the nearest booked exam day on or after `day`."""
+    ahead = sorted(d for d, ts in lessonplan.exam_days(home).items() if d >= day and set(ts) & set(lessonplan.COURSES.values()))
+    return [t for t in lessonplan.COURSES.values() if ahead and t in lessonplan.exam_days(home)[ahead[0]]]
+
+
+def _wrong_by_lesson(home):
+    """{"db-03": wrong answers} from the answer log (lesson quiz and pool ids name their lesson); answers before a restart are out."""
+    out = {}
+    for raw in eventlog.lines(home):
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        parts = str(e.get("qid", "")).split(":")[1].split("-") if str(e.get("qid", "")).count(":") >= 2 else []
+        if e.get("t") == "answered" and e.get("ok") is False and len(parts) > 3:
+            out[f"{parts[2]}-{parts[3]}"] = out.get(f"{parts[2]}-{parts[3]}", 0) + 1
+    return out
+
+
+def _weakest_parts(home, day, slot):
+    wrong, mc, written = _wrong_by_lesson(home), [], []
+    courses = weakest_topics(home, day)
+    for topic in courses:
+        pool = pool_questions(home, topic, 10 ** 6, 0, slot=slot)
+        mc += sorted(pool, key=lambda q: -wrong.get(q["skill"].split(":")[-1], 0))[: 14 // max(1, len(courses))]
+        written += _written(home, topic, 0, (6, 8, 10), strict=True, slot=slot)
+    return mc, [], written, "mixed" if len(courses) > 1 and mc and written else "practice"
+
+
 def topics(home):
     """Topics that can make a full sheet: a fact table, a rubric, or generators."""
     found = set(genq.GENERATORS)
@@ -263,7 +328,8 @@ def topics(home):
     mocks = Path(home) / "learning" / "mocks"
     if mocks.is_dir():
         found |= {f.stem[: -len("-pool")] for f in mocks.glob("*-pool.md")}
-    return sorted(found | {f"{t}:mini" for t in found if len(_mc(home, t, 0, MINI_N)) == MINI_N})
+    weakest = {WEAKEST} if len(weakest_topics(home, dt.date.today())) > 1 else set()
+    return sorted(found | weakest | {f"{t}:mini" for t in found if len(_mc(home, t, 0, MINI_N)) == MINI_N})
 
 
 def sunday_modes(home, elective_topics):
@@ -442,3 +508,66 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
     key["result"] = result
     atomic_write_bytes(keyp, json.dumps(key, ensure_ascii=False).encode("utf-8"))
     return result
+
+
+def _in_play(home, rows, topic, day):
+    """A course gets its own Sunday papers when it was taught that week (Monday to Sunday) or is finished and its exam is next."""
+    code = next(c for c, t in lessonplan.COURSES.items() if t == topic)
+    cov = lessonplan.coverage(home, rows, code, day)
+    week = {r["lesson"] for r in rows if r.get("track") == lessonplan.TRACK and lessonplan.code_of(r["lesson"]) == code
+            and 0 <= (day - dt.date.fromisoformat(r["date"])).days <= 6}
+    return cov["covered"] > 0 and (bool(week) or (cov["covered"] == cov["total"] and topic in weakest_topics(home, day)))
+
+
+def _paper(home, topic, day, count):
+    cov = coverage(home, topic, day)
+    if cov is None:
+        return {"topic": topic, "count": count, "state": "full", "minutes": 45 if topic == "it-architecture" else POOL_MINUTES}
+    n = partial_size(home, topic, cov)
+    taught = len(pool_questions(home, topic, 10 ** 6, 0, cov["tags"])) if pool_file(home, topic).is_file() else 0
+    return {"topic": topic, "count": count, "state": "partial" if n >= PARTIAL_MIN else "unavailable", "label": cov["label"],
+            "questions": n, "minutes": 3 * n, "repeats": n * count > taught}
+
+
+def paper_plan(home, day):
+    """Today's mock papers: in the last week before an exam day (Sunday to Thursday) one full paper per course of that day plus
+    one weakest-topics paper; on another Sunday three different papers for every course in play. [] on the exam day and the
+    day before, and on other days."""
+    exams = lessonplan.exam_days(home)
+    if day in exams or day + dt.timedelta(days=1) in exams:
+        return []
+    near = weakest_topics(home, day)
+    exam_day = min((d for d in exams if d >= day and set(exams[d]) & set(near)), default=None)
+    if near and exam_day and 2 <= (exam_day - day).days <= 6:
+        return [_paper(home, t, day, 1) for t in near] + [{"topic": WEAKEST, "count": 1, "state": "weakest", "minutes": POOL_MINUTES,
+                                                            "label": lessonplan.names(near)}]
+    if day.weekday() != 6:
+        return []
+    rows, done = daily.load(home), lessonplan.taken(home, day)
+    return [_paper(home, t, day, WEEK_PAPERS) for t in lessonplan.COURSES.values() if t not in done and _in_play(home, rows, t, day)]
+
+
+def _paper_line(p):
+    name = lessonplan.course_name(p["topic"])
+    if p["state"] == "weakest":
+        return f"- Weakest topics ({p['label']}): 1 full paper, {p['minutes']} min (choose {WEAKEST} in Cockpit)."
+    if p["state"] == "full":
+        return (f"- {name}: {p['count']} full paper{'s' if p['count'] > 1 else ''}, {p['minutes']} min{' each' if p['count'] > 1 else ''} "
+                f"(choose {p['topic']}; each new sheet this week takes new questions).")
+    if p["state"] == "unavailable":
+        return f"- {name}: {p['label']} taught, only {p['questions']} tagged question(s): rounds instead, no paper yet."
+    same = "; the same questions: too few taught yet" if p.get("repeats") else ""
+    return (f"- {name}: {p['count']} partial paper{'s' if p['count'] > 1 else ''}, {p['label']}, {p['questions']} questions and "
+            f"about {p['minutes']} min each (choose {p['topic']}; nothing later is tested{same}).")
+
+
+def paper_lines(home, day):
+    """06:00 plan lines: how many papers today, the total time, one line per course."""
+    plan = [p for p in paper_plan(home, day) if p["state"] != "unavailable" or day.weekday() == 6]
+    if not plan:
+        return []
+    count = sum(p["count"] for p in plan if p["state"] != "unavailable")
+    minutes = sum(p["count"] * p["minutes"] for p in plan if p["state"] != "unavailable")
+    head = "📝 Sunday papers" if day.weekday() == 6 and not any(p["state"] == "weakest" for p in plan) else "📝 Exam-week papers"
+    return [f"{head}: {count} papers, about {minutes // 60} h {minutes % 60:02d} min (Cockpit, Mock exam tab, closed book, timed):"] + [
+        _paper_line(p) for p in plan]

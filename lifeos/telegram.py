@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, lowblock, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, daily, eventlog, focus, forge, hourlesson, lessonplan, lowblock, mastery, remindcloud, remindsend, skillproof, sqldrill, study, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
@@ -268,7 +268,8 @@ def _start_round(home, api, now, lead="", prep=False):
     pending = _pending(events)
     if pending:
         _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
-    _add(home, {"t": "round", "kind": "mc", "size": tgstyle.ROUND_SIZE, "at": now.isoformat(timespec="minutes"), **({"prep": True} if prep else {})})
+    size = lessonplan.round_size(home, now.date())
+    _add(home, {"t": "round", "kind": "mc", "size": size, "at": now.isoformat(timespec="minutes"), **({"prep": True} if prep else {})})
     _ask_in_round(home, api, now, lead)
 
 
@@ -288,7 +289,9 @@ def _ask_in_round(home, api, now, lead=""):
         return _next_question(home, events, t, now.date(), mc=True, exclude=exclude)
     current = pick(topic) if topic and rnd and rnd["asked"] < 2 else None
     drawn = tgprep.next_question(home, events, now.date(), exclude) if rnd and rnd["prep"] else None
-    question = drawn or current or hourlesson.round_question(home, events, now.date()) or pick(topic) or pick(None)
+    strict = lessonplan.round_scope(home, now.date()) == "electives"  # only taught elective items, half reviews (mastery)
+    question = drawn or (mastery.pick(home, events, now.date(), exclude) if strict else
+                         current or hourlesson.round_question(home, events, now.date()) or pick(topic) or pick(None))
     if question is None:
         _finish_round(home, api, now, rnd, lead + "\nNo more distinct questions are available in this bank.")
         return
@@ -507,7 +510,7 @@ def _evening_text(home, now):
     day = day_view(home, iso)
     if day["hours"]:
         lines.append("Logged: " + ", ".join(f"{h['area']} {h['hours']} h" for h in day["hours"]))
-    lines += lessonplan.evening_lines(home, now.date(), daily.load(home))
+    lines += lessonplan.evening_lines(home, now.date(), daily.load(home)) + mastery.evening_lines(home, now.date())
     lines += lowblock.evening_lines(home, now.date())
     lines.append("💬 Quote: " + QUOTES[now.toordinal() % len(QUOTES)])
     return "\n".join(lines)
@@ -567,7 +570,7 @@ def tick(home, api, chat_id, now):
                 _add(home, {"t": "round", "kind": "detail", "size": 1, "at": now.isoformat(timespec="minutes")})
                 _ask_drill(home, api, kind, now, tgstyle.challenge_title(now.hour == FIRST_HOUR))
             else:
-                _start_round(home, api, now, "🚀 New hour, new round: 5 questions. Tap your answers.")
+                _start_round(home, api, now, f"🚀 New hour, new round: {lessonplan.round_size(home, now.date())} questions. Tap your answers.")
             if served:
                 _add(home, served[1])
 
@@ -593,8 +596,9 @@ def _detail_kind(home, now):
     return "write"
 
 
-HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage <topic> (concepts without questions), /weak (what to repeat), "
-        "/notes (saved today), /receipt (latest quiz save), /resume (show open practice), /keep (hold the current quiz next hour), /studycard [topic] (verified typed recall), /plan, /summary, /round (5 new questions now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
+HELP = ("Commands: next (a question now), next <topic> (e.g. next sql), /score (results by topic), /focus (which course needs you most), /exams (days left), /coverage (what has passed your eyes: seen, right, mastered, weakest, not yet seen; /coverage <topic>: concepts without questions), /weak (what to repeat), "
+        "/notes (saved today), /receipt (latest quiz save), /resume (show open practice), /keep (hold the current quiz next hour), /studycard [topic] (verified typed recall), /plan, /summary, /round (a round now), /streak, /hint and /skip (or the buttons), /pause 2h (quiet hours) and /slip /concept /misread /guess (why an answer was wrong), /sql (a SQL task: reply with your SQL and it is run and marked), /write (a written task marked against your rubric). Answer the open question by tapping A to D or in a few words, or type a short note. "
+        "/round has 10 questions by default (a `- round` line in life/study-plan.md): half misses and reviews, half new. "
         "/prep (mock prep: what Sunday's mock covers, the week's misses and lessons, then a round from this week's lessons), "
         "/lesson (today's lessons again), /lesson <code> (one lesson, e.g. /lesson db 1), /lesson list [track] (all codes). "
         "Voice notes are not read yet: please type.")
@@ -697,7 +701,7 @@ def _reply_body(home, api, text, now, update_id=None):
         api.send(_exams_text(home, now.date()))
     elif word.split(" ")[0] == "/coverage":
         topic = word.split(" ", 1)[1].strip() if " " in word else ""
-        api.send(forge.coverage_text(home, topic) if topic else "Which topic? e.g. /coverage " + (sorted({q["topic"] for q in load_bank(home)}) or ["sql"])[0])
+        api.send(forge.coverage_text(home, topic) if topic else mastery.coverage_text(home, now.date()))
     elif word in ("/weak", "/notes"):
         api.send(_weak_text(home) if word == "/weak" else _notes_text(home, now))
     elif word.split(" ", 1)[0] == "/lesson":
@@ -731,7 +735,7 @@ def _reply_body(home, api, text, now, update_id=None):
         api.send(tgprep.pack_text(home, now, read_events(home)))
         _start_round(home, api, now, tgprep.ROUND_LEAD, prep=True)
     elif word == "/round":
-        _start_round(home, api, now, "🚀 New round: 5 questions. Tap your answers.")
+        _start_round(home, api, now, f"🚀 New round: {lessonplan.round_size(home, now.date())} questions. Tap your answers.")
     elif word == "/streak":
         ev = read_events(home)
         api.send(f"🔥 {_streak(ev)} right in a row · 📅 {_day_streak(ev, now.date())} day(s) in a row. Send /round to extend it.")

@@ -7,7 +7,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from . import daily, eventlog, focus, lessonplan, lowblock, tgstyle
+from . import daily, eventlog, focus, lessonplan, lowblock
 
 TIME_WEIGHT = {  # (from hour, to hour) -> weight per track
     (0, 12): {"elective": 5.0, "class": 3.0, "german": 2.0, "career": 1.0},
@@ -52,7 +52,7 @@ def choose_track(home, now, events):
     weights = lowest_weight(home, now.date(), _weights(now.hour))
     rows = daily.load(home)
     off = lowblock.paused(home, now.date())
-    tracks = [t for t in tracks if t not in off and (t != lessonplan.TRACK or lessonplan.allowed(home, now.date(), rows))]
+    tracks = [t for t in tracks if t not in off and (lessonplan.allowed(home, now.date(), rows) if t == lessonplan.TRACK else _unseen(home, t, rows))]
     if not tracks:
         return None, ""
     recent = [e.get("track") for e in events if e.get("t") == "lesson"][-2:]
@@ -68,9 +68,17 @@ def choose_track(home, now, events):
     return best[1], why
 
 
+def _unseen(home, track, rows):
+    """A track other than the electives is served only while it has a lesson not served yet: no copy of an old one."""
+    seen = {r["lesson"] for r in rows if r["track"] == track}
+    return any(f.stem not in seen for f in (Path(home) / "learning" / "lessons" / track).glob("[0-9][0-9][0-9]-*.md"))
+
+
 def next_lesson(home, track):
-    seen = [r["lesson"] for r in daily.load(home) if r["track"] == track]
-    return daily.pick(home, track, seen)
+    rows = daily.load(home)
+    if track != lessonplan.TRACK and not _unseen(home, track, rows):
+        return None
+    return daily.pick(home, track, [r["lesson"] for r in rows if r["track"] == track])
 
 
 REPLAY = "📖 Sent again on request. Your plan and the next hour stay the same."
@@ -82,7 +90,7 @@ def card(home, track, key, why, now, replay=False):
     lesson = daily.parse((Path(home) / "learning" / "lessons" / track / f"{stem}.md").read_text(encoding="utf-8"))
     rule = "━━━━━━━━━━━━━━"
     lines = [f"{ICON.get(track, '📖')} Lesson · {track} · {now:%H:%M}", rule, lesson["title"], "", lesson["body"], rule,
-             REPLAY if replay else f"🧠 {tgstyle.ROUND_SIZE} questions on this come next hour. Read it once, slowly."]
+             REPLAY if replay else f"🧠 {lessonplan.round_size(home, now.date())} questions on this come next hour. Read it once, slowly."]
     if why:
         lines.append(f"Why this one: {why}")
     return "\n".join(lines)
