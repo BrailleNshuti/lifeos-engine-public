@@ -17,7 +17,7 @@ import math
 import re
 from pathlib import Path
 
-from . import mockcount
+from . import mockcount, restart
 
 TRACK = "elective"
 COURSES = {"db": "database", "de": "data-engineering", "ita": "it-architecture", "itp": "it-project-mgmt"}
@@ -54,7 +54,7 @@ def read_plan(home):
             finish = dt.date(int(m.group(2)), int(m.group(3)), int(m.group(4)))
         except ValueError:
             continue
-        if m.group(1) in ("milestone", "prep"):
+        if m.group(1) in ("milestone", "prep", "restart"):
             continue
         spec, _, extra = m.group(5).partition("|")
         groups = [[c.strip() for c in g.split("+") if c.strip()] for g in spec.split(",")]
@@ -284,7 +284,11 @@ def _day(row):
 
 
 def brief_lines(home, today, rows, track=TRACK):
-    """Plain lines for the 06:00 plan: pace, today's lessons with the reason, and what is left."""
+    """Plain lines for the 06:00 plan: the restart's day 1, pace, today's lessons with the reason, and what is left."""
+    return restart.day_one_line(home, today) + _brief(home, today, rows, track)
+
+
+def _brief(home, today, rows, track):
     st = status(home, today, rows, track)
     if not st:
         return []
@@ -338,10 +342,10 @@ def _range_label(nums, total):
 
 
 def evening_lines(home, today, rows, track=TRACK):
-    """Plain lines for the 22:00 summary: today's lessons against quota, tomorrow's quota."""
+    """Plain lines for the 22:00 summary: the restart's day 1, today's lessons against quota, tomorrow's quota."""
     st = status(home, today, rows, track)
     if not st or not st["finish"]:
-        return []
+        return restart.day_one_line(home, today)
     tomorrow = today + dt.timedelta(days=1)
     gap = max(0, st["quota"] - st["served_today"])
     after = status(home, tomorrow, rows, track)
@@ -350,7 +354,7 @@ def evening_lines(home, today, rows, track=TRACK):
     t = "; tomorrow is an exam day, no new lessons" if after and after["exam"] else t
     t = f"; tomorrow: no new lessons, {_exams(after['eve'])} the day after" if after and after["eve"] else t
     behind = f" {gap} lesson(s) short of today's quota, they move to tomorrow." if gap and st["remaining"] else ""
-    return [f"📚 Electives: {st['served_today']}/{st['quota']} lessons today, {st['remaining']} left, "
+    return restart.day_one_line(home, today) + [f"📚 Electives: {st['served_today']}/{st['quota']} lessons today, {st['remaining']} left, "
             f"{st['days_left']} lesson day(s) to {st['finish']}{t}.{behind}"]
 
 

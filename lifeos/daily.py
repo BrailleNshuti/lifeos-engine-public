@@ -7,7 +7,7 @@ import csv
 import datetime as dt
 from pathlib import Path
 
-from . import choices, lessonplan, minipdf
+from . import choices, lessonplan, minipdf, restart
 
 TRACKS = ("class", "career", "german", "elective")
 COLUMNS = ["date", "track", "lesson"]
@@ -23,7 +23,9 @@ def load(home):
     if not path.is_file():
         return []
     with path.open(newline="", encoding="utf-8-sig") as handle:
-        return [row for row in csv.DictReader(handle) if row.get("track") in TRACKS and row.get("lesson")]
+        rows = [row for row in csv.DictReader(handle) if row.get("track") in TRACKS and row.get("lesson")]
+    hit = restart.read(home)  # rows before a restart stay in the file but are not served any more
+    return [row for row in rows if restart.keep_row(hit, row)]
 
 
 def parse(text):

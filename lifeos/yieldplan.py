@@ -6,18 +6,21 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from . import focus
+from . import focus, restart
 
 
 def _rows(home, name):
-    path = Path(home) / "logs" / name
+    """Rows of a log; rows of a restarted scope older than the restart are skipped (they stay in the file)."""
+    path, hit = Path(home) / "logs" / name, restart.read(home)
     out = []
     if path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
             try:
-                out.append(json.loads(line))
+                row = json.loads(line)
             except ValueError:
                 continue
+            if isinstance(row, dict) and restart.keep_mock(hit, row):
+                out.append(row)
     return out
 
 

@@ -8,7 +8,7 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from . import choices, daily, fullexam, lessonplan
+from . import choices, daily, fullexam, lessonplan, restart
 
 LAST_HOUR = 12  # the last hourly prep round; nothing is sent after it on a prep day
 WEEK = 7
@@ -107,7 +107,7 @@ def _missed_lines(home, today, events):
 
 def _concept_gaps(home, today):
     path = Path(home) / "logs" / "misses.jsonl"
-    courses, out = set(lessonplan.COURSES.values()), []
+    courses, out, hit = set(lessonplan.COURSES.values()), [], restart.read(home)
     if path.is_file():
         for raw in path.read_text(encoding="utf-8").splitlines():
             try:
@@ -116,7 +116,7 @@ def _concept_gaps(home, today):
             except (ValueError, AttributeError):
                 continue
             rule = str(row.get("rule", ""))
-            if row.get("topic") in courses and 0 <= age < WEEK and rule.startswith("missing:") and rule[8:] not in out:
+            if row.get("topic") in courses and restart.keep_mock(hit, row) and 0 <= age < WEEK and rule.startswith("missing:") and rule[8:] not in out:
                 out.append(rule[8:])
     return out[:8]
 

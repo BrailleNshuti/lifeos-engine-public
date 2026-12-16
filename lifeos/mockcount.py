@@ -10,6 +10,8 @@ readiness or the whole-course forecast; it counts apart (`counts_partial`) and i
 import json
 from pathlib import Path
 
+from . import restart
+
 SECTIONS = ("B SQL", "C written")
 
 
@@ -25,7 +27,8 @@ def read(home):
                 continue
             if isinstance(row, dict):
                 rows.append(row)
-    return rows
+    hit = restart.read(home)  # mocks before a restart stay in the file but no longer count
+    return [row for row in rows if restart.keep_mock(hit, row)]
 
 
 def _has_written_part(row):
