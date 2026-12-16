@@ -57,7 +57,10 @@ def pick(home, events, today, seen):
         return None
     review = [q for q in left if (q["qid"] in st and not mastered(st[q["qid"]])) or (q["qid"] in st and _due(q, st[q["qid"]], today))]
     review.sort(key=lambda q: (st[q["qid"]]["last"] is not False, not _due(q, st[q["qid"]], today), q["date"], q["qid"]))
-    new = sorted((q for q in left if q["qid"] not in st), key=lambda q: (-q["date"].toordinal(), q["qid"][0] != "l", q["qid"]))
+    new = [q for q in left if q["qid"] not in st]
+    new.sort(key=lambda q: q["qid"])  # stable sorts: newest day, then latest lesson of that day, lesson quiz before pool lines
+    new.sort(key=lambda q: q["qid"][0] != "l")
+    new.sort(key=lambda q: (q["date"], q["qid"].split(":")[1]), reverse=True)
     order = review + new if len(seen) % 2 == 0 else new + review
     if order:
         return _plain(order[0])

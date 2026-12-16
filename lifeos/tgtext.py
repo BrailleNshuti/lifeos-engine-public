@@ -34,7 +34,7 @@ def plan_text(home, now):
     lines += lessonplan.brief_lines(home, now.date(), rows)
     lines += lessonplan.milestone_lines(home, now.date())
     lines += fullexam.paper_lines(home, now.date())  # Sunday: 3 papers per course in play; exam week: 3 a day
-    if now.weekday() == 6:
+    if now.weekday() == 6 and lessonplan.round_scope(home, now.date()) != "electives":  # electives only: no mini mocks of others
         _, minis = fullexam.sunday_modes(home, lessonplan.COURSES.values())
         lines += [x for x in lessonplan.mock_lines(home, now.date(), exams, minis, cover={}) if "mini mock" in x]
     best = yieldplan.best_hour(home, now.date())

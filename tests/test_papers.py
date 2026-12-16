@@ -80,3 +80,17 @@ def test_the_weakest_paper_mixes_both_courses_and_leans_on_wrong_answers(tmp_pat
     skills = [q["skill"] for q in key["mc"]]
     assert total == 90 and len(key["mc"]) == 14 and len(key["written"]) == 6
     assert sum(s.startswith("database:") for s in skills) == 7 and all(s == "database:db-04" for s in skills[:7])
+
+
+def test_electives_only_rounds_leave_out_the_mini_mocks_of_other_exams(tmp_path):
+    from lifeos import tgtext
+    home = _home(tmp_path, db_served=3)
+    (home / "life" / "exams.md").write_text((home / "life" / "exams.md").read_text(encoding="utf-8")
+                                            + "- 2030-03-01 | flute | exam | 1\n", encoding="utf-8")
+    (home / "life" / "hourly.md").write_text("".join(f"- flute | Note {i}? | c{i} | It is. | a{i}; b{i}; d{i}\n" for i in range(6)),
+                                             encoding="utf-8")
+    (home / "life" / "study-plan.md").write_text("- elective | 2030-02-01 | db, de | 3 a day\n- round | 2030-01-01 | 10 | electives\n",
+                                                 encoding="utf-8")
+    sunday = tgtext.plan_text(home, dt.datetime(2030, 1, 6, 6, 0))
+    assert "Database: 3 partial papers" in sunday and "flute" not in sunday
+    assert "1 full paper, 90 min (" in "\n".join(fullexam.paper_lines(_home(tmp_path / "c", 6, 6, "2030-01-03"), D(2030, 1, 14)))

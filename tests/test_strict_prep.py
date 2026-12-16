@@ -149,3 +149,8 @@ def test_pool_lines_need_a_lesson_tag_and_three_distinct_wrong_options(tmp_path)
         POOL + "- Q: No tag? | A: x | W: a; b; c\n- Q: Same options? | A: a | W: a; b; c | L: db-01\n", encoding="utf-8")
     assert [i["tag"] for i in poolbank.read(home, "database")] == ["db-01", "db-01", "db-02"]
     assert poolbank.qid("elective-101-db-01-a", "Pool one?").startswith("p:elective-101-db-01-a:")
+
+
+def test_new_items_start_with_the_latest_lesson_of_the_day(tmp_path):
+    home = _home(tmp_path, served="2030-01-07,elective,101-db-01-a\n2030-01-07,elective,102-db-02-b\n")
+    assert mastery.pick(home, [], D(2030, 1, 8), [])["qid"] == "l:elective-102-db-02-b:1"

@@ -552,7 +552,7 @@ def _paper_line(p):
     if p["state"] == "weakest":
         return f"- Weakest topics ({p['label']}): 1 full paper, {p['minutes']} min (choose {WEAKEST} in Cockpit)."
     if p["state"] == "full":
-        return (f"- {name}: {p['count']} full paper{'s' if p['count'] > 1 else ''}, {p['minutes']} min each "
+        return (f"- {name}: {p['count']} full paper{'s' if p['count'] > 1 else ''}, {p['minutes']} min{' each' if p['count'] > 1 else ''} "
                 f"(choose {p['topic']}; each new sheet this week takes new questions).")
     if p["state"] == "unavailable":
         return f"- {name}: {p['label']} taught, only {p['questions']} tagged question(s): rounds instead, no paper yet."
