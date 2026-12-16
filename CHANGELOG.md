@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- The 06:00 plan leaves out the best-next-hour line on the day before an exam and on the exam day (light recall only).
 - Paper supply: no mock paper repeats a multiple-choice question or a written task within seven days (`paperweek.py`; all sheets of the last seven days are read, fresh questions first); practice-paper files `learning/mocks/papers/<topic>-paper-NN.md` with a key are served whole as full papers, each once since the restart, before pool papers (`paperfile.py`). The Sunday of the last week before an exam keeps the last-week rule (3 papers), the Sunday rule is not added on top.
 - Mock review: every multiple-choice miss gives a fix line (right answer, lesson to reread), is logged in `logs/mockmisses.jsonl`, leads the next strict rounds until answered right, and weighs in the `weakest` paper with the round misses.
 - Written marking: rubric lines take `concept=2:` weights and `| L: lesson | model: ... | src: paper#n`; a weighted concept's name is only a label and a concept with a number needs the number; `13,500` equals `13500`; a key term counts only inside a sentence of three or more words that is not a keyword list; repeated or filler sentences cost marks; one feedback line per point and the model answer when points were lost (`writing.py`).

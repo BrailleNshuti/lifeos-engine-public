@@ -37,7 +37,7 @@ def plan_text(home, now):
     if now.weekday() == 6 and lessonplan.round_scope(home, now.date()) != "electives":  # electives only: no mini mocks of others
         _, minis = fullexam.sunday_modes(home, lessonplan.COURSES.values())
         lines += [x for x in lessonplan.mock_lines(home, now.date(), exams, minis, cover={}) if "mini mock" in x]
-    best = yieldplan.best_hour(home, now.date())
+    best = None if lessonplan.rest_day(home, now.date()) else yieldplan.best_hour(home, now.date())  # eve and exam day: no new study
     if best:
         lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")
     lines += due_lines(home, now.date())
