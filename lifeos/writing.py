@@ -2,19 +2,20 @@
 
 Rubric lines (in your own words): `topic | points | task | concept: keyword, keyword; concept=2: keyword`, optionally followed by
 `| L: db-07` (the lesson it traces to), `| model: a model answer` and `| src: paper-01#15` (a practice-paper part).
-A concept counts when its name or one of its keywords appears, not negated, inside a sentence of at least four words that is
-not just a list of keywords. `=2` gives a concept its share of the points (default: equal shares). Repeated sentences and long
-filler cost a little, and every point gets one feedback line. What this cannot judge: whether the sentence around a keyword
+A concept counts when its name or one of its keywords appears (only a keyword when it has a weight or a number to compute),
+not negated, inside a sentence of at least three words that is not just a list of keywords (a worked calculation may be).
+`=2` gives a concept its share of the points (default: equal shares). Repeated sentences and long filler cost a little, and
+every point gets one feedback line. What this cannot judge: whether the sentence around a keyword
 is true or well argued. Compare with the model answer.
 """
 import re
 from pathlib import Path
 
 META = ("l", "model", "src")
-CONTEXT_WORDS = 4  # a key term counts only inside a sentence of at least this many words
+CONTEXT_WORDS = 3  # a key term counts only inside a sentence of at least this many words
 LIST_SHARE = 0.85  # a sentence made almost only of keywords is a list, not an explanation
 FILLER_SENTENCES = 4  # this many sentences without any point, and more than half of all, is padding
-_SPLIT = r"(?<=[.!?])\s+|\n+"
+_SPLIT = r"(?<!e\.g\.)(?<!i\.e\.)(?<=[.!?])\s+|\n+"  # "e.g." does not end a sentence
 
 
 def _concepts(text):
@@ -25,8 +26,11 @@ def _concepts(text):
         name = name.strip()
         if name:
             w = float(weight) if re.fullmatch(r"\d+(\.\d+)?", weight.strip()) else 1
-            out.append({"label": name, "weight": int(w) if w == int(w) else w,
-                        "keys": [name.lower()] + [k.strip().lower() for k in keys.split(",") if k.strip()]})
+            given = [k.strip().lower() for k in keys.split(",") if k.strip()]
+            numeric = any(re.search(r"\d", k) for k in given)  # a result to compute: the number counts, not the concept's name
+            named = not numeric and not (weight.strip() and given)  # in a weighted scheme the name is only a label
+            out.append({"label": name, "weight": int(w) if w == int(w) else w, "keys": ([name.lower()] if named else []) + given,
+                        "numeric": numeric})
     return out
 
 
@@ -83,9 +87,10 @@ def _keywords(task):
     return {w for c in task["concepts"] for k in c["keys"] for w in re.findall(r"[\w']+", k.lower())}
 
 
-def _in_context(sentence, keys):
+def _in_context(sentence, keys, numeric=False):
+    """Long enough, and not a bare keyword list (a worked calculation is dense by nature, so a number to compute skips that)."""
     words = re.findall(r"[\w']+", sentence)
-    return len(words) >= CONTEXT_WORDS and sum(w in keys for w in words) / len(words) <= LIST_SHARE
+    return len(words) >= CONTEXT_WORDS and (numeric or sum(w in keys for w in words) / len(words) <= LIST_SHARE)
 
 
 def _shares(task):
@@ -97,7 +102,7 @@ def _found(task, sentences, keys):
     hit, bare = [], []
     for c in task["concepts"]:
         named = [s for s in sentences if any(_has(s, k) for k in c["keys"])]
-        if any(_in_context(s, keys) for s in named):
+        if any(_in_context(s, keys, c.get("numeric")) for s in named):
             hit.append(c["label"])
         elif named:
             bare.append(c["label"])
@@ -122,13 +127,13 @@ def _lines(task, share, hit, bare):
         elif c["label"] in bare:
             out.append(f"✗ {c['label']} 0/{pts:g}: named but not in a full sentence; explain it.")
         else:
-            out.append(f"✗ {c['label']} 0/{pts:g}: expected, e.g. {', '.join(c['keys'][1:3] or c['keys'][:1])}.")
+            out.append(f"✗ {c['label']} 0/{pts:g}: expected, e.g. {', '.join([k for k in c['keys'] if k != c['label'].lower()][:2] or c['keys'][:1])}.")
     return out
 
 
 def mark_detail(task, answer):
     """{earned, points, hit, missing, lines}: one feedback line per point of the scheme, then caps and padding."""
-    low = str(answer).lower()
+    low = re.sub(r"(?<=\d)[,'](?=\d{3}(?!\d))", "", str(answer).lower())  # 13,500 and 13500 are the same number
     sentences, repeated = _sentences(low)
     keys = _keywords(task)
     share = _shares(task)

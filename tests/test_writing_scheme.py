@@ -51,3 +51,16 @@ def test_old_rubric_lines_keep_equal_shares():
     t = writing.parse("db | 6 | Explain WHERE. | rows: single rows; groups: group by")[0]
     assert [c["weight"] for c in t["concepts"]] == [1, 1] and t["lesson"] is None and t["model"] == ""
     assert writing.mark(t, "WHERE filters single rows before any grouping happens.")[0] == 3
+
+
+def test_numbers_with_thousands_commas_match_plain_keywords():
+    t = writing.parse("flute | 2 | Compute the reserve. | amount: 13500")[0]
+    assert writing.mark(t, "The contingency reserve is 13,500 EUR in total.")[0] == 2
+    assert writing.mark(t, "The contingency reserve is 13500 EUR in total.")[0] == 2
+    assert writing.mark(t, "The contingency reserve is 1,350 EUR in total.")[0] == 0
+
+
+def test_a_numeric_point_needs_the_number_not_the_word():
+    t = writing.parse("flute | 2 | Compute the MTBF. | mtbf: 16.5")[0]
+    assert writing.mark(t, "The MTBF is the operational time divided by failures, about 18 h.")[0] == 0
+    assert writing.mark(t, "The MTBF is 66 divided by 4, which is 16.5 h.")[0] == 2
