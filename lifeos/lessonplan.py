@@ -85,13 +85,24 @@ def _round_line(home, today):
     return (best[1], best[2]) if best else (ROUND_DEFAULT, "all")
 
 
+EVE_ROUND = 5  # the day before an exam: light recall, misses and due reviews only
+
+
+def eve(home, day):
+    """The day before a booked exam (and not an exam day itself)."""
+    exams = exam_days(home)
+    return day + dt.timedelta(days=1) in exams and day not in exams
+
+
 def round_size(home, today):
-    return _round_line(home, today)[0]
+    size = _round_line(home, today)[0]
+    return min(size, EVE_ROUND) if eve(home, today) else size
 
 
 def round_scope(home, today):
-    """`electives`: rounds draw only items of elective lessons already taught; `all`: the whole bank."""
-    return _round_line(home, today)[1]
+    """`electives`: rounds draw only items of elective lessons already taught (always so the day before an exam, when only
+    misses and due reviews are asked); `all`: the whole bank."""
+    return "electives" if eve(home, today) else _round_line(home, today)[1]
 
 
 def _prep_lines(home):

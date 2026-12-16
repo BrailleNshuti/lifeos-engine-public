@@ -7,7 +7,7 @@ life/study-plan.md) draw only these items: every other slot a review (a miss, an
 (eventlog). No model, no network."""
 import json
 
-from . import daily, eventlog, lessonplan, poolbank
+from . import daily, eventlog, lessonplan, paperweek, poolbank
 
 SHOW = 3
 
@@ -57,14 +57,29 @@ def pick(home, events, today, seen):
         return None
     review = [q for q in left if (q["qid"] in st and not mastered(st[q["qid"]])) or (q["qid"] in st and _due(q, st[q["qid"]], today))]
     review.sort(key=lambda q: (st[q["qid"]]["last"] is not False, not _due(q, st[q["qid"]], today), q["date"], q["qid"]))
-    new = [q for q in left if q["qid"] not in st]
+    new = [] if lessonplan.eve(home, today) else [q for q in left if q["qid"] not in st]  # the day before an exam: nothing new
     new.sort(key=lambda q: q["qid"])  # stable sorts: newest day, then latest lesson of that day, lesson quiz before pool lines
     new.sort(key=lambda q: q["qid"][0] != "l")
     new.sort(key=lambda q: (q["date"], q["qid"].split(":")[1]), reverse=True)
     order = review + new if len(seen) % 2 == 0 else new + review
+    order = _mock_missed(home, left, st) + order  # a question missed in a mock comes back first, until answered right
     if order:
         return _plain(order[0])
+    if lessonplan.eve(home, today):
+        return None
     return _plain(min(left, key=lambda q: (st.get(q["qid"], {}).get("n", 0), q["date"], q["qid"])))
+
+
+def _mock_missed(home, left, st):
+    missed = {}
+    for m in paperweek.misses(home):
+        missed[paperweek.norm(m["question"])] = max(missed.get(paperweek.norm(m["question"]), ""), m["date"])
+    out = []
+    for q in left:
+        day, s = missed.get(paperweek.norm(q["question"])), st.get(q["qid"])
+        if day and not (s and s["last"] is True and max(s["right_days"], default="") >= day):
+            out.append(q)
+    return out
 
 
 def _all_items(home, topic):

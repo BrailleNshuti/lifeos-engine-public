@@ -1,5 +1,5 @@
 """Telegram morning plan and top-3 text, built from the day view, exams, yield plan and application deadlines."""
-from . import applications, daily, focus, fullexam, lessonplan, lowblock, yieldplan
+from . import applications, daily, examday, focus, fullexam, lessonplan, lowblock, yieldplan
 from .dayview import day_view
 
 
@@ -41,10 +41,10 @@ def plan_text(home, now):
     if best:
         lines.append(f"🎯 Best next hour: {best['topic']}, part {best['part']} (about {best['gain']} points to win" + (f"; missing: {', '.join(best['concepts'])}" if best["concepts"] else "") + ").")
     lines += due_lines(home, now.date())
+    lines += examday.plan_lines(home, now.date())  # a week before an exam: the checklist; the day before: light recall, bed by 22:00
     lines += lowblock.brief_lines(home, now.date())  # always the last block
     lines.append(EXAM_LAST if lessonplan.exams_on(home, now.date()) else prep_last(home, now.date()) if lessonplan.prep_day(home, now.date()) else
-                 f"🎯 Every hour from 07:00 a round of {lessonplan.round_size(home, now.date())} questions: just tap. "
-                 "The 07:00 and 21:00 rounds are one detailed task. Hard thing first.")
+                 examday.last_line(home, now.date()))
     return "\n".join(lines)
 
 

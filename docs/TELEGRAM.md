@@ -105,6 +105,23 @@ A round uses up to five distinct questions and starts with the current focus top
 
 For exam-eve mode, use an explicit written-sitting entry in the private calendar: `- YYYY-MM-DD | topic | written-exam | 2 | booked`. `confirmed` also works; use `scheduled-on-demand` only for an eligible written sitting you chose and verified. An unconfirmed target or date-only entry remains visible but cannot take over the quiz, and the exam topic must have eligible questions.
 
+## Calculations, papers and the days around an exam
+
+- `/calc` sends one exam calculation with fresh numbers (never the same twice), only from lessons already taught and never for a course
+  whose exam is behind: `/calc db`, `/calc de`, `/calc itp` pick a course, `/calc stats` lists each calculation's state. Reply with the
+  number; units, `120,000` and `0,83` are read; within one unit of the last decimal asked for (or 0.5 %) is right. The worked solution
+  follows either way. Not-yet-mastered calculations come first (mastered = right on two different days, last answer right).
+- `/papers` lists today's mock papers, as in the 06:00 plan. A full paper of a course with practice-paper files
+  (`learning/mocks/papers/<course>-paper-NN.md` with `-key.md`, open parts marked by rubric lines with `src: <course>-paper-NN#<n>`) is
+  served whole, each file once since the restart; then pool papers. No paper repeats a question or written task within seven days.
+- After a mock every multiple-choice miss comes back as a fix line (right answer and lesson), leads the next rounds until answered right,
+  and weighs in the weakest-topics paper together with round misses.
+- The 07:00 detailed task is one SQL task until three days before a booked Database exam, then a written task.
+- The day before an exam: rounds of 5 from your misses and due reviews only, no new material, no mock and no detailed task; the 06:00 plan
+  says bed by 22:00. On the Sunday that starts the last week before an exam the last-week rule applies (three papers), not the Sunday rule.
+- `- exam-check | 7 | check the exam time and allowed aids; ID card ready` in `life/study-plan.md` adds that line to the 06:00 plan seven
+  days before each booked exam (any number of days, several lines allowed). Keep numbers such as IDs out of it.
+
 ## Optional reviewed Study notes
 
 Only notes you have permission to share with Telegram should opt in. Put

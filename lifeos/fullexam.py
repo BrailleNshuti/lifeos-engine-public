@@ -12,7 +12,7 @@ import random
 import re
 from pathlib import Path
 
-from . import daily, eventlog, examstyle, genq, lessonplan, mockcount, sqldrill, writing
+from . import daily, eventlog, examstyle, genq, lessonplan, mockcount, paperfile, paperweek, sqldrill, writing
 from .store import atomic_write_bytes, store_lock
 
 SQL_POINTS = (6, 6, 8)
@@ -41,8 +41,9 @@ def pool_file(home, topic):
     return Path(home) / "learning" / "mocks" / f"{topic}-pool.md"
 
 
-def pool_questions(home, topic, n, seed, lessons=None, slot=None):
-    """Questions from learning/mocks/<topic>-pool.md, lines `- Q: ... | A: right | W: a; b; c [| L: lesson]`, in a seeded order."""
+def pool_questions(home, topic, n, seed, lessons=None, slot=None, exclude=None):
+    """Questions from learning/mocks/<topic>-pool.md, lines `- Q: ... | A: right | W: a; b; c [| L: lesson]`, in a seeded order.
+    With `exclude` (normalised texts asked in the last seven days) fresh questions come first; asked ones only fill a gap."""
     path = pool_file(home, topic)
     out, seen = [], set()
     if path.is_file():
@@ -59,6 +60,10 @@ def pool_questions(home, topic, n, seed, lessons=None, slot=None):
                 seen.add(question)
                 out.append({"question": m.group(1), "answer": right, "wrong": wrong[:3], "explanation": f"Lesson {m.group(4)}." if m.group(4) else "See the lesson.",
                             "skill": f"{topic}:{m.group(4) or 'pool'}", "tags": {}})
+    if exclude is not None:
+        random.Random(f"pool:{topic}:{slot[0] if slot else seed}").shuffle(out)
+        fresh = [q for q in out if paperweek.norm(q["question"]) not in exclude]
+        return (fresh + [q for q in out if q not in fresh])[:n]
     if slot and out:  # the k-th paper of a week takes the next slice of one weekly order: no repeat until the pool runs out
         random.Random(f"pool:{topic}:{slot[0]}").shuffle(out)
         k = slot[1] * n % len(out)
@@ -67,9 +72,9 @@ def pool_questions(home, topic, n, seed, lessons=None, slot=None):
     return out[:n]
 
 
-def _mc(home, topic, seed, n, slot=None):
+def _mc(home, topic, seed, n, slot=None, exclude=None):
     if pool_file(home, topic).is_file():
-        return pool_questions(home, topic, n, seed, slot=slot)
+        return pool_questions(home, topic, n, seed, slot=slot, exclude=exclude)
     facts = Path(home) / "plan" / "facts" / f"{topic}.md"
     qs = genq.facts_questions(topic, facts.read_text(encoding="utf-8-sig"), n, seed) if facts.is_file() else []
     gens = len(genq.GENERATORS.get(topic, ()))
@@ -84,17 +89,21 @@ def _mc(home, topic, seed, n, slot=None):
     return qs[:n]
 
 
-def _written(home, topic, seed, points=WRITTEN_POINTS, strict=False, slot=None):
+def _written(home, topic, seed, points=WRITTEN_POINTS, strict=False, slot=None, exclude=None, weight=None):
+    """Written tasks of the given sizes. With `exclude` (task texts of the last seven days) an unused variant of each size comes
+    first, the lessons in `weight` (wrong answers per lesson) before others; a used one only when no variant is left."""
     f = Path(home) / "plan" / "rubrics" / f"{topic}.md"
     tasks = [t for t in writing.parse(f.read_text(encoding="utf-8-sig")) if t["topic"] == topic.lower()] if f.is_file() else []
     rng = random.Random(f"fullwrite:{topic}:{slot[0] if slot else seed}")
     out, left = [], list(tasks)
-    if slot:
+    if slot or exclude is not None:
         rng.shuffle(left)
+    if exclude is not None:
+        left.sort(key=lambda t: (paperweek.norm(t["task"]) in exclude, -(weight or {}).get(t.get("lesson"), 0)))
     for pts in points:
         fit = [t for t in left if t["points"] == pts] or ([] if strict else left)
         if fit:
-            t = fit[slot[1] % len(fit)] if slot else rng.choice(fit)  # with a slot: the next task of that size this week
+            t = fit[0] if exclude is not None else fit[slot[1] % len(fit)] if slot else rng.choice(fit)  # the next unused task
             left.remove(t)
             out.append(t)
     return out
@@ -127,17 +136,17 @@ def partial_size(home, topic, cov):
     return min(full, total // WEEK_PAPERS if total // WEEK_PAPERS >= PARTIAL_MIN else total)
 
 
-def _partial_parts(home, topic, mini, seed, cov, slot=None):
+def _partial_parts(home, topic, mini, seed, cov, slot=None, used=None):
     if not cov["covered"]:
         raise ValueError(f"Nothing of {topic} has been taught yet, so there is no mock until its first lesson.")
     n = MINI_N if mini else partial_size(home, topic, cov)
-    mc = pool_questions(home, topic, n, seed, cov["tags"], slot) if pool_file(home, topic).is_file() else []
+    mc = pool_questions(home, topic, n, seed, cov["tags"], slot, (used or {}).get("mc")) if pool_file(home, topic).is_file() else []
     return mc, [], [], "mini" if mini else "partial"
 
 
-def _parts(home, topic, mini, seed, cov=None, slot=None):
+def _parts(home, topic, mini, seed, cov=None, slot=None, used=None):
     if cov:
-        return _partial_parts(home, topic, mini, seed, cov, slot)
+        return _partial_parts(home, topic, mini, seed, cov, slot, used)
     pooled = pool_file(home, topic).is_file()
     if mini:
         return _mc(home, topic, seed, MINI_N), [], [], "mini"
@@ -146,8 +155,8 @@ def _parts(home, topic, mini, seed, cov=None, slot=None):
         written = _written(home, topic, seed)
         return _mc(home, topic, seed, 14), sql, written, "mixed" if sql or written else "practice"
     mc_n, _, weights = ELECTIVE_FORMATS[topic]
-    mc = _mc(home, topic, seed, mc_n, slot)
-    written = _written(home, topic, seed, weights, strict=True, slot=slot)
+    mc = _mc(home, topic, seed, mc_n, slot, (used or {}).get("mc"))
+    written = _written(home, topic, seed, weights, strict=True, slot=slot, exclude=(used or {}).get("written"))
     if _full_sections(topic, mc, sql, written):
         return mc, sql, written, "mixed"
     return (_mc(home, topic, seed, POOL_N) if pooled else mc), [], [], "practice"
@@ -167,38 +176,67 @@ def week_slot(home, topic, day):
 
 
 def build(home, topic, seed, date_iso, style=None, name=None):
+    """Write one sheet and its key to reviews/. A full paper of a course with practice-paper files takes the next file not sat
+    since the restart; every other sheet takes questions and written tasks not asked in the last seven days first."""
     topic, mini = split_topic(topic)
-    pooled = pool_file(home, topic).is_file()
-    rng = random.Random(f"fullmc:{topic}:{seed}")
-    cov = coverage(home, topic, dt.date.fromisoformat(date_iso))
-    slot = None if mini else week_slot(home, topic, dt.date.fromisoformat(date_iso))
+    day = dt.date.fromisoformat(date_iso)
+    cov = coverage(home, topic, day)
+    slot = None if mini else week_slot(home, topic, day)
+    used = None if mini else paperweek.used(home, day)
+    if used is not None and not cov and topic != WEAKEST:
+        paper = paperfile.next_unused(home, topic, used["papers"] | used["recent"])
+        if paper:
+            return build_from_paper(home, paper, date_iso, name)
+    if used is not None:  # questions of practice papers not sat yet are kept for those papers while fresh ones remain
+        used = {**used, "mc": used["mc"] | paperfile.reserved(home, weakest_topics(home, day) if topic == WEAKEST else [topic], used["papers"])}
     if topic == WEAKEST:
-        mc, sql, written, mode = _weakest_parts(home, dt.date.fromisoformat(date_iso), slot)
+        mc, sql, written, mode = _weakest_parts(home, day, slot, used)
     else:
-        mc, sql, written, mode = _parts(home, topic, mini, seed, cov, slot)
+        mc, sql, written, mode = _parts(home, topic, mini, seed, cov, slot, used)
     if not (mc or sql or written) or (mini and len(mc) != MINI_N) or (mode == "partial" and len(mc) < PARTIAL_MIN):
         raise ValueError("There are not enough usable questions for this sheet.")
+    key = _keyed(mc, topic, random.Random(f"fullmc:{topic}:{seed}"))
+    total = sum(k["points"] for k in key) + sum(t["points"] for t in sql) + sum(t["points"] for t in written)
+    mpp = (style or {}).get("minutes_per_point") or 1.0
+    minutes = 15 if mini else (45 if topic == "it-architecture" else POOL_MINUTES) if pool_file(home, topic).is_file() else round(total * mpp)
+    minutes = round(total * mpp) if mode == "partial" else minutes
+    label = {"mixed": "Mixed mock", "mini": "Mini quiz", "practice": "Multiple-choice practice", "partial": "Partial mock"}[mode]
+    meta = {"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": minutes, "mini": mini, "mode": mode,
+            "assumed": pool_file(home, topic).is_file() or mini or mode in ("practice", "partial")}
+    if cov:
+        meta["coverage"] = {"label": cov["label"], "covered": cov["covered"], "total": cov["total"]}
+    scope = f"Covers {cov['label']} only: nothing taught later is tested." if cov else ""
+    return _write(home, name or f"exam-{topic}{'-mini' if mini else ''}-{date_iso}", f"{label}: {topic} · {date_iso}", meta, scope)
+
+
+def _keyed(mc, topic, rng):
     key = []
     for q in mc:
         letters = [q["answer"]] + list(q["wrong"])
         rng.shuffle(letters)
         key.append({"question": q["question"], "options": {"ABCD"[i]: t for i, t in enumerate(letters)}, "answer": "ABCD"[letters.index(q["answer"])],
                     "why": q["explanation"], "skill": q.get("skill", f"{topic}:facts"), "tags": q.get("tags", {}), "points": 3})
-    total = sum(k["points"] for k in key) + sum(t["points"] for t in sql) + sum(t["points"] for t in written)
-    mpp = (style or {}).get("minutes_per_point") or 1.0
-    minutes = 15 if mini else (45 if topic == "it-architecture" else POOL_MINUTES) if pooled else round(total * mpp)
-    minutes = round(total * mpp) if mode == "partial" else minutes
-    assumed = pooled or mini or mode in ("practice", "partial")
-    n = len(key)
-    label = {"mixed": "Mixed mock", "mini": "Mini quiz", "practice": "Multiple-choice practice", "partial": "Partial mock"}[mode]
-    scope = f"Covers {cov['label']} only: nothing taught later is tested." if cov else ""
-    answer_types = ["1: B"] if mc else []
-    if sql:
-        answer_types.append(f"{n + 1}: <SQL>")
-    if written:
-        answer_types.append(f"{n + len(sql) + 1}: <text>")
-    body = [f"# {label}: {topic} · {date_iso}", f"Maximum: {total:g} points. Time: {minutes} minutes. No notes, no AI, no feedback until you finish.",
-            "Practice format and timing are indicative." if assumed else "", scope,
+    return key
+
+
+def build_from_paper(home, paper, date_iso, name=None):
+    """A sheet that is one practice-paper file: its questions in its order, its key, its open parts with their mark schemes."""
+    topic = paper["stem"].rsplit("-paper-", 1)[0]
+    key = [{"question": q["question"], "options": q["options"], "answer": q["letter"], "why": q["why"],
+            "skill": f"{topic}:{q['lesson'] or 'paper'}", "tags": {}, "points": 3} for q in paper["mc"]]
+    written = paperfile.written(home, topic, paper) or []
+    total = 3 * len(key) + sum(t["points"] for t in written)
+    meta = {"topic": topic, "mc": key, "sql": [], "written": written, "total": total, "minutes": 45 if topic == "it-architecture" else POOL_MINUTES,
+            "mini": False, "mode": "paper", "assumed": True, "source": paper["stem"]}
+    number = paper["stem"].rsplit("-", 1)[-1]
+    return _write(home, name or f"exam-{topic}-{date_iso}", f"Practice paper {number}: {topic} · {date_iso}", meta, "")
+
+
+def _write(home, name, title, meta, scope):
+    key, sql, written, n = meta["mc"], meta["sql"], meta["written"], len(meta["mc"])
+    answer_types = (["1: B"] if key else []) + ([f"{n + 1}: <SQL>"] if sql else []) + ([f"{n + len(sql) + 1}: <text>"] if written else [])
+    body = [f"# {title}", f"Maximum: {meta['total']:g} points. Time: {meta['minutes']} minutes. No notes, no AI, no feedback until you finish.",
+            "Practice format and timing are indicative." if meta["assumed"] else "", scope,
             "Missing answers earn zero. Answer file examples: " + ", ".join(f"`{a}`" for a in answer_types)
             + ". Mark with: lifeos forge exam <sheet> <answers>\n",
             "## Part A: multiple choice (3 points each)"]
@@ -208,14 +246,11 @@ def build(home, topic, seed, date_iso, style=None, name=None):
         body.append(f"\n## {j}. SQL ({t['points']} points)\n{t['text']}\n  {sqldrill.show(t)}")
     for j, t in enumerate(written, n + len(sql) + 1):
         body.append(f"\n## {j}. Written ({t['points']:g} points)\n{t['task']}")
-    base = Path(home) / "reviews" / (name or f"exam-{topic}{'-mini' if mini else ''}-{date_iso}")
+    base = Path(home) / "reviews" / name
     base.parent.mkdir(parents=True, exist_ok=True)
     base.with_suffix(".md").write_text("\n".join(body) + "\n", encoding="utf-8")
-    meta = {"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": minutes, "mini": mini, "mode": mode, "assumed": assumed}
-    if cov:
-        meta["coverage"] = {"label": cov["label"], "covered": cov["covered"], "total": cov["total"]}
     atomic_write_bytes(base.with_suffix(".key.json"), json.dumps(meta, ensure_ascii=False).encode("utf-8"))
-    return base.with_suffix(".md"), total
+    return base.with_suffix(".md"), meta["total"]
 
 
 def _answers(text, expected):
@@ -258,7 +293,7 @@ def mark_given(key, given):
                 if rule != "near-miss":
                     picks.append((rule, opt == said))
         if not ok:
-            lines.append(f"{i}. wrong or missing (right: {k['answer']}) {k['why']}")
+            lines.append(f"{i}. wrong or missing (right: {k['answer']}, {k['options'][k['answer']]}) {k['why']}")
     parts["A multiple choice"] = (a, 3 * n_mc)
     b = 0.0
     for j, t in enumerate(key["sql"], n_mc + 1):
@@ -270,10 +305,13 @@ def mark_given(key, given):
         parts["B SQL"] = (b, sum(t["points"] for t in key["sql"]))
     c = 0.0
     for j, t in enumerate(key["written"], n_mc + n_sql + 1):
-        got, hit, missing = writing.mark(t, given.get(j, ""))
+        d = writing.mark_detail(t, given.get(j, ""))
+        got, missing = d["earned"], d["missing"]
         c += got
         gaps += [(t["topic"], m) for m in missing]
-        lines.append(f"{j}. Written: {got:g}/{t['points']:g}" + (f" · missing: {', '.join(missing)}" if missing else ""))
+        model = f" · model answer: {t['model']}" if t.get("model") and got < t["points"] else ""
+        lines.append(f"{j}. Written: {got:g}/{t['points']:g}" + (f" · missing: {', '.join(missing)}" if missing else "")
+                     + " · " + "; ".join(d["lines"]) + model)
     if key["written"]:
         parts["C written"] = (c, sum(t["points"] for t in key["written"]))
     return lines, parts, picks, runs, gaps, key["topic"]
@@ -310,13 +348,20 @@ def _wrong_by_lesson(home):
     return out
 
 
-def _weakest_parts(home, day, slot):
+def _weakest_parts(home, day, slot, used=None):
+    """14 questions across the courses of the next exam day, lessons answered wrong most first (rounds and mocks), questions
+    and written tasks of the last seven days last."""
     wrong, mc, written = _wrong_by_lesson(home), [], []
+    for lesson, n in paperweek.by_lesson(home).items():
+        wrong[lesson] = wrong.get(lesson, 0) + n
+    exclude = (used or {}).get("mc")
     courses = weakest_topics(home, day)
     for topic in courses:
-        pool = pool_questions(home, topic, 10 ** 6, 0, slot=slot)
-        mc += sorted(pool, key=lambda q: -wrong.get(q["skill"].split(":")[-1], 0))[: 14 // max(1, len(courses))]
-        written += _written(home, topic, 0, (6, 8, 10), strict=True, slot=slot)
+        pool = pool_questions(home, topic, 10 ** 6, 0, slot=slot, exclude=exclude)
+        fresh = [q for q in pool if exclude is None or paperweek.norm(q["question"]) not in exclude]
+        ranked = sorted(fresh, key=lambda q: -wrong.get(q["skill"].split(":")[-1], 0)) + [q for q in pool if q not in fresh]
+        mc += ranked[: 14 // max(1, len(courses))]
+        written += _written(home, topic, 0, (6, 8, 10), strict=True, slot=slot, exclude=(used or {}).get("written"), weight=wrong)
     return mc, [], written, "mixed" if len(courses) > 1 and mc and written else "practice"
 
 
@@ -499,12 +544,13 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
                                   "parts": {k: [v[0], v[1]] for k, v in parts.items()}, **_coverage_field(key)})
     wrong = [i for i, k in enumerate(key["mc"], 1) if _letter(given.get(i)) != k["answer"]]
     back = to_recall(home, key, wrong) if recall else 0
+    paperweek.log_misses(home, key, wrong, today)  # they lead the next rounds and weigh in the weakest-topics paper
     result = {"topic": topic, "lines": lines, "parts": {k: [v[0], v[1]] for k, v in parts.items()}, "points": got, "max": top,
               "percent": int(pct), "grade": None if key.get("assumed") or not mixed else grade_for(pct),
               "indicative_grade": grade_for(pct) if key.get("assumed") and mixed else None, "to_recall": back,
               "mode": key.get("mode") or ("mixed" if mixed else "mini" if key.get("mini") else "practice"),
               "overtime": overtime, "calibration": cal, "time_review": time_review,
-              "sql_repairs": _repairs(key, runs, today)}
+              "sql_repairs": _repairs(key, runs, today), "fix": paperweek.fix_list(key, lambda i: _letter(given.get(i)))}
     key["result"] = result
     atomic_write_bytes(keyp, json.dumps(key, ensure_ascii=False).encode("utf-8"))
     return result
@@ -522,7 +568,10 @@ def _in_play(home, rows, topic, day):
 def _paper(home, topic, day, count):
     cov = coverage(home, topic, day)
     if cov is None:
-        return {"topic": topic, "count": count, "state": "full", "minutes": 45 if topic == "it-architecture" else POOL_MINUTES}
+        used = paperweek.used(home, day)
+        nxt = paperfile.next_unused(home, topic, used["papers"] | used["recent"])
+        return {"topic": topic, "count": count, "state": "full", "minutes": 45 if topic == "it-architecture" else POOL_MINUTES,
+                "paper": nxt["stem"].rsplit("-", 1)[-1] if nxt else None}
     n = partial_size(home, topic, cov)
     taught = len(pool_questions(home, topic, 10 ** 6, 0, cov["tags"])) if pool_file(home, topic).is_file() else 0
     return {"topic": topic, "count": count, "state": "partial" if n >= PARTIAL_MIN else "unavailable", "label": cov["label"],
@@ -552,8 +601,9 @@ def _paper_line(p):
     if p["state"] == "weakest":
         return f"- Weakest topics ({p['label']}): 1 full paper, {p['minutes']} min (choose {WEAKEST} in Cockpit)."
     if p["state"] == "full":
+        first = f"practice paper {p['paper']} comes first, then " if p.get("paper") else ""
         return (f"- {name}: {p['count']} full paper{'s' if p['count'] > 1 else ''}, {p['minutes']} min{' each' if p['count'] > 1 else ''} "
-                f"(choose {p['topic']}; each new sheet this week takes new questions).")
+                f"(choose {p['topic']}; {first}each new sheet takes questions not asked in the last 7 days).")
     if p["state"] == "unavailable":
         return f"- {name}: {p['label']} taught, only {p['questions']} tagged question(s): rounds instead, no paper yet."
     same = "; the same questions: too few taught yet" if p.get("repeats") else ""
