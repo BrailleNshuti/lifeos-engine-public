@@ -1,7 +1,7 @@
 import datetime as dt
 import json
 
-from lifeos import coveredrecall, telegram
+from lifeos import coveredrecall, telegram, tgcovered
 
 
 def setup(home):
@@ -82,3 +82,13 @@ def test_sync_only_fetches_the_tracking_ref(tmp_path, monkeypatch):
     coveredrecall.sync(tmp_path)
     assert len(calls) == 1
     assert calls[0][-2:] == ["origin", "refs/heads/telegram-logs:refs/remotes/origin/telegram-logs"]
+
+def test_unknown_unit_command_does_not_append_completion(tmp_path):
+    day = setup(tmp_path)
+    api, records = FakeBot(), []
+    now = dt.datetime.combine(day, dt.time(8, 7))
+    noop = lambda *args: None
+    handled = tgcovered.handle(tmp_path, api, now, "/covered db 9", read_events=lambda h: [],
+                               pending_question=noop, open_drill=noop, start_round=noop, hint=noop,
+                               resume=noop, append=lambda h, row: records.append(row))
+    assert handled and not records and "not mapped" in api.sent[-1]
