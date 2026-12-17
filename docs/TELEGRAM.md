@@ -87,6 +87,10 @@ Limits: GitHub keeps one waiting run per workflow, so a burst of three or more m
 
 Custom questions from the hourly bank are labelled **Course evidence unverified**. The local Study audit checks the separate source-backed question banks.
 
+With covered-unit recall enabled, report completion only after you finish: `db 1`, `db2`, `de 2` and `/covered db 1`
+use the same course/unit history. Codes ignore case; known official module IDs work with a space before the unit. Use `/codes`
+to check what is mapped. `ITM 1` logs a slide session, but cannot unlock mixed-session questions. Cockpit displays synced
+completion and can copy a code for Telegram without writing its own separate record.
 
 ## Cockpit reminders while the browser is closed
 

@@ -10,6 +10,35 @@ from pathlib import Path
 
 from . import daily, eventlog, lessonplan
 
+_CODE = re.compile(r"[a-z][a-z0-9-]{1,39}")
+
+
+def _aliases(units, meta):
+    names = {code: code for code in (*units, *meta)}
+    candidates = {}
+    for code, row in meta.items():
+        extra = row.get("aliases", [])
+        for alias in [row.get("module"), *(extra if isinstance(extra, list) else [])]:
+            if isinstance(alias, str) and _CODE.fullmatch(key := alias.lower()):
+                candidates.setdefault(key, set()).add(code)
+    return {**{a: next(iter(codes)) for a, codes in candidates.items() if len(codes) == 1}, **names}
+
+
+def parse(home, command):
+    _, _, units, meta = _config(home)
+    word = " ".join(str(command or "").lower().split())
+    explicit = word.startswith("/covered ")
+    if explicit:
+        word = word[len("/covered "):]
+    hit = re.fullmatch(r"([a-z][a-z-]+) *([0-9]{1,2})", word)
+    if not hit:
+        hit = re.fullmatch(r"([a-z][a-z0-9-]+) ([0-9]{1,2})", word)
+    if not hit:
+        return None
+    raw, unit = hit.groups()
+    course = _aliases(units, meta).get(raw, raw if explicit else None)
+    return (course, str(int(unit))) if course else None
+
 
 def _path(home):
     return Path(home) / "life" / "covered-recall.json"
@@ -24,9 +53,12 @@ def _config(home):
         config = json.loads(_path(home).read_text(encoding="utf-8-sig"))
         starts = dt.date.fromisoformat(config["starts"])
         records = dt.date.fromisoformat(config.get("record_from", config["starts"]))
-        return starts, min(starts, records), config["units"] if isinstance(config["units"], dict) else {}
+        units, meta = config.get("units"), config.get("catalog")
+        units = {c: v for c, v in units.items() if _CODE.fullmatch(c)} if isinstance(units, dict) else {}
+        meta = {c: v for c, v in meta.items() if _CODE.fullmatch(c) and isinstance(v, dict)} if isinstance(meta, dict) else {}
+        return starts, min(starts, records), units, meta
     except (OSError, ValueError, TypeError, KeyError):
-        return dt.date.max, dt.date.max, {}
+        return dt.date.max, dt.date.max, {}, {}
 
 
 def _recorded(events, starts, day):
@@ -40,37 +72,89 @@ def _recorded(events, starts, day):
 
 
 def completion(home, day, events, command):
-    starts, records, units = _config(home)
+    starts, records, units, meta = _config(home)
     if day < records:
         return None, status(home, day)
-    hit = re.fullmatch(r"/covered\s+([a-z]+)\s+(\d{1,2})", command)
-    if not hit:
-        return None, "After finishing a unit, send /covered db 1 (replace db and 1 as needed)."
-    course, unit = hit.groups()
-    if not isinstance(units.get(course), dict) or not units[course].get(unit):
+    parsed = parse(home, command)
+    if not parsed:
+        return None, "After finishing a unit, send db 1. Send /codes for the list."
+    course, unit = parsed
+    row = meta.get(course, {})
+    sessions = _sessions(row)
+    if unit not in _course_units(units, course, sessions):
         return None, "This course/unit is not mapped yet. No questions were unlocked."
-    label = f"{lessonplan.NAMES.get(course, course)} Unit {unit}"
+    label = f"{_course_name(course, row)} {'Session' if sessions else 'Unit'} {unit}"
+    action = (
+        "There are no recall questions mapped to this slide session yet."
+        if sessions else f"Reviews start {starts:%d %b}." if day < starts else "Send /round to review."
+    )
     if (course, unit) in _recorded(events, records, day):
-        return None, f"{label} is already covered. Send /round to review."
-    action = f"Reviews start {starts:%d %b}." if day < starts else "Send /round to review."
+        return None, f"{label} is already covered. {action}"
     return {"t": "covered_unit", "at": day.isoformat(), "course": course, "unit": unit}, f"{label} marked covered. {action}"
 
 
+def _course_name(code, row):
+    return str(row.get("name") or lessonplan.NAMES.get(code, code))
+
+
+def _sessions(row):
+    n = row.get("slide_sessions")
+    return tuple(str(i) for i in range(1, n + 1)) if type(n) is int and 1 <= n <= 99 else ()
+
+
+def _course_units(units, code, sessions):
+    if sessions:
+        return sessions
+    rows = units.get(code, {})
+    if not isinstance(rows, dict):
+        return ()
+    return tuple(sorted((u for u, tags in rows.items() if re.fullmatch(r"[1-9][0-9]?", u) and isinstance(tags, list) and tags),
+                        key=int))
+
+
+def catalog(home, day, events):
+    _, records, units, meta = _config(home)
+    done = _recorded(events, records, day)
+    courses = []
+    for code in dict.fromkeys((*units, *meta)):
+        row = meta.get(code, {})
+        sessions = _sessions(row)
+        eligible = _course_units(units, code, sessions) if records != dt.date.max else ()
+        courses.append({"code": code, "name": _course_name(code, row), "official": str(row.get("module") or ""),
+                        "kind": "Session" if sessions else "Unit",
+                        "status": "slides only; questions not mapped" if sessions else
+                        "recall eligible" if eligible else "questions not mapped",
+                        "units": [{"command": f"{code} {u}",
+                                   "number": u, "covered": (code, u) in done} for u in eligible]})
+    return courses
+
+
+def codes(home, day):
+    rows = catalog(home, day, ())
+    ready = ["{} — {}{} ({})".format(r["code"].upper(), r["name"], f" · {r['official']}" if r["official"] else "", r["status"])
+             for r in rows if r["units"]]
+    waiting = [r["code"].upper() for r in rows if not r["units"]]
+    tail = ["Not mapped yet: " + ", ".join(waiting)] if waiting else []
+    return "\n".join(["Send a course code and unit after you finish, e.g. db 1 or db2.", *ready, *tail])
+
+
 def status(home, day):
-    starts, _, _ = _config(home)
+    starts, _, _, _ = _config(home)
     if starts == dt.date.max:
         return "Covered-unit recall is not configured. No questions unlocked."
     if day < starts:
         return f"Covered-unit recall starts {starts:%d %b}. No questions until a unit is confirmed."
-    return "Only confirmed textbook units enter this queue. When you finish Database Unit 1, send /covered db 1 in Telegram."
+    return "Only confirmed textbook units enter this queue. Send db 1 after finishing Database Unit 1, or /codes to see the list."
 
 
 def _lessons(home, day, events):
-    starts, records, units = _config(home)
+    starts, records, units, meta = _config(home)
     if day < starts:
         return
     paths = lessonplan.files(home, lessonplan.TRACK)
     for (course, unit), at in _recorded(events, records, day).items():
+        if _sessions(meta.get(course, {})):
+            continue  # Slide sessions cannot unlock whole mixed lessons.
         by_course = units.get(course, {})
         tags = by_course.get(unit, []) if isinstance(by_course, dict) else []
         if not isinstance(tags, list):
@@ -138,7 +222,7 @@ def display(home, day):
         return None
     events = list(_display_events(home))
     items = questions(home, day, events)
-    return {"status": status(home, day), "total": len(items),
+    return {"status": status(home, day), "total": len(items), "courses": catalog(home, day, events),
             "items": [{"id": q["qid"], "prompt": q["question"], "answer": " / ".join(q["shown"]),
                        "topic": q["topic"], "source": q["why"]} for q in items[:50]]}
 

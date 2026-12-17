@@ -144,12 +144,42 @@ function openStudyCapture(){
   const panel=document.getElementById('study-capture');
   if(panel){ panel.open=true; document.getElementById('note-title')?.focus(); }
 }
+function coverageCodes(courses){
+  if(!courses.length) return '';
+  const options=courses.flatMap(c=>(c.units || []).filter(u=>!u.covered).map(u=>
+    `<option value="${esc(u.command)}">${esc(c.code.toUpperCase())} · ${esc(c.kind)} ${esc(u.number)}${c.kind==='Session'?' (slides)':''}</option>`)).join('');
+  const rows=courses.map(c=>{
+    const done=c.units.filter(u=>u.covered).map(u=>u.number);
+    return `<li><b>${esc(c.code.toUpperCase())}</b> · ${esc(c.name)}${c.official?' · '+esc(c.official):''}
+      <br><small>${esc(c.status)}${done.length?' · Covered: '+esc(done.join(', ')):''}</small></li>`;
+  }).join('');
+  return `<section class="week-sheet"><h3>Finished a unit?</h3>
+    <p>Copy the code and send it to your bot in Telegram. Cockpit shows it as covered after syncing Telegram's record.</p>
+    ${options?`<form onsubmit="event.preventDefault();copyCoverageCode(this)">
+      <label for="coverage-code">Course and unit</label>
+      <select class="input" id="coverage-code" name="command">${options}</select>
+      <button class="btn" type="submit">Copy Telegram code</button>
+      <output name="result" aria-live="polite"></output>
+    </form>`:''}
+    <details class="quiet-details"><summary>Course codes and covered units</summary><ul>${rows}</ul></details></section>`;
+}
+async function copyCoverageCode(form){
+  const command=form.elements.command.value, result=form.elements.result;
+  if(!command) return;
+  try{
+    await navigator.clipboard.writeText(command);
+    result.textContent='Copied '+command+'. Send it in Telegram to record the unit.';
+  }catch(_err){
+    result.textContent='Type this in Telegram: '+command;
+  }
+}
 function coveredRecallDesk(queue){
   const cards=(queue.items || []).map(q=>`<section class="week-sheet"><p class="field-context">${esc(q.topic)}</p>
     <h3>${esc(q.prompt)}</h3><details class="quiet-details"><summary>Check after answering</summary>
     <p>${esc(q.answer)}</p><p><b>Source:</b> ${esc(q.source)}</p></details></section>`).join('');
   return `<section class="field-work"><p class="field-context">Covered units only</p><h2>Recall</h2><p>${esc(queue.status)}</p>
-    <p>${queue.total} source-backed questions. Answer before opening the reference. This view does not grade.</p>${cards}</section>`;
+    ${coverageCodes(queue.courses || [])}<p>${queue.total} source-backed questions. Answer before opening the reference.
+    This view does not grade.</p>${cards}</section>`;
 }
 function recallDesk(study, learn=false){
   if(DATA.covered_recall) return coveredRecallDesk(DATA.covered_recall);
