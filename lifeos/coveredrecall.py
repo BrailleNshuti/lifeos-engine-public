@@ -112,6 +112,14 @@ def _course_units(units, code, sessions):
                         key=int))
 
 
+def _progress(code, eligible, done):
+    total = len(eligible)
+    if not total:
+        return None
+    count = sum((code, unit) in done for unit in eligible)
+    return {"done": count, "total": total, "percent": (100 * count + total // 2) // total}
+
+
 def catalog(home, day, events):
     _, records, units, meta = _config(home)
     done = _recorded(events, records, day)
@@ -122,11 +130,25 @@ def catalog(home, day, events):
         eligible = _course_units(units, code, sessions) if records != dt.date.max else ()
         courses.append({"code": code, "name": _course_name(code, row), "official": str(row.get("module") or ""),
                         "kind": "Session" if sessions else "Unit",
+                        "progress": _progress(code, eligible, done),
                         "status": "slides only; questions not mapped" if sessions else
                         "recall eligible" if eligible else "questions not mapped",
                         "units": [{"command": f"{code} {u}",
                                    "number": u, "covered": (code, u) in done} for u in eligible]})
     return courses
+
+
+def coverage_text(home, day, events):
+    count = len(questions(home, day, events))
+    lines = [f"Covered-unit queue: {count} questions.", "Course coverage, not exam readiness:"]
+    for row in catalog(home, day, events):
+        progress = row["progress"]
+        if progress is None:
+            lines.append(f'{row["code"].upper()}: coverage unavailable')
+            continue
+        scope = "slide sessions" if row["kind"] == "Session" else "mapped textbook units"
+        lines.append(f'{row["code"].upper()}: {progress["done"]}/{progress["total"]} {scope} ({progress["percent"]}%)')
+    return "\n".join([*lines, status(home, day)])
 
 
 def codes(home, day):

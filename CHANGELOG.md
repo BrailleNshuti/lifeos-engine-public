@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Covered recall: show verified course coverage as confirmed mapped units or slide sessions in Telegram and Cockpit, without estimating exam readiness.
 - Covered recall: use short case-insensitive course codes in Telegram and inspect or copy them from Cockpit; separate slide-session completion from question eligibility.
 - Opt-in covered-unit recall: Telegram and Cockpit review only explicitly confirmed textbook units; no deletion or inferred completion.
 - Paper supply: no mock paper repeats a multiple-choice question or a written task within seven days (`paperweek.py`; all sheets of the last seven days are read, fresh questions first); practice-paper files `learning/mocks/papers/<topic>-paper-NN.md` with a key are served whole as full papers, each once since the restart, before pool papers (`paperfile.py`). The Sunday of the last week before an exam keeps the last-week rule (3 papers), the Sunday rule is not added on top.

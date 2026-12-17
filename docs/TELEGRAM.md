@@ -91,6 +91,8 @@ With covered-unit recall enabled, report completion only after you finish: `db 1
 use the same course/unit history. Codes ignore case; known official module IDs work with a space before the unit. Use `/codes`
 to check what is mapped. `ITM 1` logs a slide session, but cannot unlock mixed-session questions. Cockpit displays synced
 completion and can copy a code for Telegram without writing its own separate record.
+Use `/coverage` for confirmed mapped units or slide sessions per course. A course without a verified denominator has no
+percentage. Coverage is not exam readiness.
 
 ## Cockpit reminders while the browser is closed
 

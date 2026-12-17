@@ -135,3 +135,29 @@ def test_codes_help_and_unconfigured_course_do_not_unlock_questions(tmp_path):
     telegram.reply(tmp_path, api, "cv 1", now)
     assert "not mapped" in api.sent[-1]
     assert not any(e["t"] == "covered_unit" for e in telegram.read_events(tmp_path))
+
+
+def test_coverage_counts_unique_mapped_units_and_separates_slides(tmp_path):
+    day = setup(tmp_path)
+    api = FakeBot()
+    now = dt.datetime.combine(day, dt.time(8, 7))
+    for msg in ("db 1", "db1", "itm 1", "/coverage"):
+        telegram.reply(tmp_path, api, msg, now)
+    text = api.sent[-1]
+    assert "DB: 1/2 mapped textbook units (50%)" in text
+    assert "ITM: 1/6 slide sessions (17%)" in text
+    assert "CV: coverage unavailable" in text
+    assert "not exam readiness" in text
+    rows = {r["code"]: r for r in coveredrecall.display(tmp_path, day)["courses"]}
+    assert rows["db"]["progress"] == {"done": 1, "total": 2, "percent": 50}
+    assert rows["itm"]["progress"] == {"done": 1, "total": 6, "percent": 17}
+    assert rows["cv"]["progress"] is None
+
+
+def test_coverage_ignores_outside_records_and_preserves_known_zero(tmp_path):
+    day = setup(tmp_path)
+    event = {"t": "covered_unit", "at": day.isoformat(), "course": "db", "unit": "1"}
+    events = [{**event, "at": (day + dt.timedelta(days=1)).isoformat()}, {**event, "unit": "9"},
+              {**event, "at": (day - dt.timedelta(days=1)).isoformat()}]
+    courses = coveredrecall.catalog(tmp_path, day, events)
+    assert courses[0]["progress"] == {"done": 0, "total": 2, "percent": 0}

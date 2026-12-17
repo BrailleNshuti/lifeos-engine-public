@@ -144,6 +144,12 @@ function openStudyCapture(){
   const panel=document.getElementById('study-capture');
   if(panel){ panel.open=true; document.getElementById('note-title')?.focus(); }
 }
+function coverageProgress(course){
+  const p=course.progress, code=course.code.toUpperCase();
+  const scope=course.kind==='Session'?'slide sessions':'mapped textbook units';
+  return `<li><b>${esc(code)}</b> · ${esc(p.done)}/${esc(p.total)} ${scope} · ${esc(p.percent)}%
+    <progress aria-label="${esc(course.name)} coverage" value="${esc(p.done)}" max="${esc(p.total)}"></progress></li>`;
+}
 function coverageCodes(courses){
   if(!courses.length) return '';
   const options=courses.flatMap(c=>(c.units || []).filter(u=>!u.covered).map(u=>
@@ -151,10 +157,12 @@ function coverageCodes(courses){
   const rows=courses.map(c=>{
     const done=c.units.filter(u=>u.covered).map(u=>u.number);
     return `<li><b>${esc(c.code.toUpperCase())}</b> · ${esc(c.name)}${c.official?' · '+esc(c.official):''}
-      <br><small>${esc(c.status)}${done.length?' · Covered: '+esc(done.join(', ')):''}</small></li>`;
+      <br><small>${esc(c.status)}${c.progress?'':' · Coverage unavailable'}${done.length?' · Covered: '+esc(done.join(', ')):''}</small></li>`;
   }).join('');
+  const progress=courses.filter(c=>c.progress).map(coverageProgress).join('');
   return `<section class="week-sheet"><h3>Finished a unit?</h3>
     <p>Copy the code and send it to your bot in Telegram. Cockpit shows it as covered after syncing Telegram's record.</p>
+    ${progress?`<p><b>Course coverage</b> · not exam readiness</p><ul>${progress}</ul>`:''}
     ${options?`<form onsubmit="event.preventDefault();copyCoverageCode(this)">
       <label for="coverage-code">Course and unit</label>
       <select class="input" id="coverage-code" name="command">${options}</select>
