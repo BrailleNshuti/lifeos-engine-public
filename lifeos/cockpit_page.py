@@ -179,7 +179,7 @@ document.addEventListener('keydown', event => {
 document.getElementById('nav-tasks-count').textContent = DATA.tasks.length;
 document.getElementById('nav-runs-count').textContent = DATA.runs.total_matching;
 document.getElementById('nav-source-count').textContent = DATA.study_engine.source_count;
-document.getElementById('nav-recall-count').textContent = DATA.study_engine.due_count;
+document.getElementById('nav-recall-count').textContent = reviewCount();
 document.getElementById('nav-exam-count').textContent = DATA.study_engine.exams.length;
 document.getElementById('nav-mastery').textContent = DATA.learning.mastery_pct + '%';
 document.getElementById('nav-project-count').textContent = (DATA.project_chamber.projects || []).length;
@@ -257,9 +257,12 @@ function renderLearning(){
   `;
 }
 
+function reviewCount(){ return DATA.covered_recall?.total ?? DATA.study_engine?.due_count ?? 0; }
+
 function renderPractice(){
   const s = DATA.study_engine;
-  const pv = practiceView(s, state.practiceMode || (state.revealedAnswer ? 'recall' : ''));
+  const pv = practiceView(s, state.practiceMode || (DATA.covered_recall || state.revealedAnswer ? 'recall' : ''));
+  if(DATA.covered_recall) pv.due = DATA.covered_recall.total;
   if(pv.mode === 'verify') return practiceSwitch(pv) + verifyDesk(s, pv);
   return `<header class="page-heading"><div><p class="mono">Recall first, then check the source</p><h1>Recall</h1></div></header>${practiceSwitch(pv)}${recallDesk(s)}`;
 }
@@ -298,7 +301,7 @@ function directionExtras(){
   return `${(pf.owner || pf.focus) ? `<details class="card quiet-details"><summary>Personal focus</summary><p>${pf.owner ? esc(pf.owner) + ' · ' : ''}${esc(pf.focus || 'No focus set.')}</p></details>` : ''}${`<details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>`}`;
 }
 function scoreLine(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); return `<p class="mono">Today ${c.done}/${c.total}${todo && c.tier !== 'strong' ? ' · next: ' + esc(todo.label) : ' · all done'}</p>`; }
-function rescueCard(hour = new Date().getHours()){ const due = (DATA.study_engine || {}).due_count || 0; const evening = !due && hour >= 18 && (DATA.scorecard || {}).tier === 'none'; const go = due ? "setTab('practice')" : evening ? "document.getElementById('h-sleep').focus()" : "setTab('learning')"; return `<h2>${due ? 'Answer the next due question without notes' : evening ? 'Evening check-in' : 'Start a focused study block'}</h2><div><button class="btn primary" onclick="${go}">${due ? 'Start recall' : evening ? 'Open check-in' : 'Open study desk'}</button></div>`; }
+function rescueCard(hour = new Date().getHours()){ const due = DATA.covered_recall?.total ?? (DATA.study_engine || {}).due_count ?? 0; const evening = !due && hour >= 18 && (DATA.scorecard || {}).tier === 'none'; const go = due ? "setTab('practice')" : evening ? "document.getElementById('h-sleep').focus()" : "setTab('learning')"; return `<h2>${due ? 'Answer the next due question without notes' : evening ? 'Evening check-in' : 'Start a focused study block'}</h2><div><button class="btn primary" onclick="${go}">${due ? 'Start recall' : evening ? 'Open check-in' : 'Open study desk'}</button></div>`; }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
 function setCk(key, val){ state.ck = Object.assign({gym:null, energy:null}, state.ck||{}, {[key]:val}); document.querySelectorAll('[data-ck="' + key + '"]').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
 async function submitPulse(){
@@ -352,10 +355,10 @@ function renderToday(){
     !projectFirst && !(priority && next) && fitting ? 'This weekly commitment has a step that fits your available time.' :
     !projectFirst && !(priority && next) && weeklyBudget()===15 ? 'Your 15-minute budget puts one small step first.' : '';
   const explain = whyDesk ? `<details class="quiet-details"><summary>Why this first?</summary><p>${whyDesk}</p></details>` :
-    explainToday(pick,shape.gentle,commitment,sprint,projectFirst,!!DATA.study_engine.due_count);
+    explainToday(pick,shape.gentle,commitment,sprint,projectFirst,!!reviewCount());
   const botAlert = (DATA.bot || {}).state === 'stale';
   const recommendations = [];
-  if(DATA.study_engine.due_count) recommendations.push({title:`Retrieve ${DATA.study_engine.due_count} due question${DATA.study_engine.due_count===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
+  if(reviewCount()) recommendations.push({title:`Retrieve ${reviewCount()} due question${reviewCount()===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
   if((DATA.now.top3 || []).length) recommendations.push({title:'Move the first weekly priority', detail:String(DATA.now.top3[0]).split(' (tasks/')[0], tab:'projects'});
   else if(active.length) recommendations.push({title:'Advance the next open outcome', detail:active[0].goal, tab:'projects'});
   if(h.sleep_avg && h.sleep_avg < 7) recommendations.push({title:'Protect tonight’s recovery', detail:`Sleep is averaging ${h.sleep_avg} h. Choose a finish time before adding more work.`, tab:'life'});
@@ -540,7 +543,7 @@ function recoveryMode(){
   state.plannedMin = 10;
   state.timerSec = 10 * 60;
   state.timerRunning = false; state.timerEnds=null; clearInterval(window._timerInt); studioSave();
-  setTab(DATA.study_engine.due_count ? 'practice' : 'learning');
+  setTab(reviewCount() ? 'practice' : 'learning');
   toast('Recovery mode · one small proof, no backlog debt');
 }
 

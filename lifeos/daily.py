@@ -101,11 +101,12 @@ def log_served(home, rows):
     _append(home, rows)
 
 
-def questions(home):
+def questions(home, rows=None):
     """Quiz items of every lesson already served, as bot questions (qid `l:<track>-<lesson>:<n>`), with the day served,
     then the mock-pool lines tagged with a served elective lesson (qid `p:<track>-<lesson>:<hash>`, poolbank)."""
     out, seen = [], set()
-    for row in load(home):
+    rows = load(home) if rows is None else rows
+    for row in rows:
         key = f"{row['track']}-{row['lesson']}"
         path = Path(home) / "learning" / "lessons" / row["track"] / f"{row['lesson']}.md"
         if key in seen or not path.is_file():
@@ -116,12 +117,12 @@ def questions(home):
             answers = [a.strip().lower() for a in answer.split(";") if a.strip()]
             out.append({"qid": f"l:{key}:{n}", "topic": lessonplan.topic_of(row["track"], row["lesson"]), "question": question[:200], "answers": answers, "shown": [a.strip() for a in answer.split(";") if a.strip()], "wrong": wrong,
                         "why": f"From the lesson: {lesson['title']}", "date": dt.date.fromisoformat(row["date"])})
-    return out + _pool_questions(home)
+    return out + _pool_questions(home, rows)
 
 
-def _pool_questions(home):
+def _pool_questions(home, rows):
     served = {}  # "db-03" -> (lesson key, first day served)
-    for row in load(home):
+    for row in rows:
         parts = row["lesson"].split("-")
         if row["track"] == lessonplan.TRACK and len(parts) > 2:
             served.setdefault(f"{parts[1]}-{parts[2]}", (f"{row['track']}-{row['lesson']}", dt.date.fromisoformat(row["date"])))

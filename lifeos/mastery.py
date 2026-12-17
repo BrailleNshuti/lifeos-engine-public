@@ -50,9 +50,10 @@ def _plain(q):
     return {k: v for k, v in q.items() if k != "date"}
 
 
-def pick(home, events, today, seen):
+def pick(home, events, today, seen, pool=None):
     """The next strict-round item, or None when every taught item was asked in this round. `seen` = qids of this round."""
-    st, left = _status(events), [q for q in items(home, today) if q["qid"] not in set(seen)]
+    pool = items(home, today) if pool is None else pool
+    st, left = _status(events), [q for q in pool if q["qid"] not in set(seen)]
     if not left:
         return None
     review = [q for q in left if (q["qid"] in st and not mastered(st[q["qid"]])) or (q["qid"] in st and _due(q, st[q["qid"]], today))]
