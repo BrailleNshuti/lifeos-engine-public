@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, coveredrecall, daily, eventlog, examday, focus, forge, hourlesson, lessonplan, lowblock, mastery, remindcloud, remindsend, skillproof, sqldrill, study, tgcalc, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, coveredrecall, daily, eventlog, examday, focus, forge, hourlesson, lessonplan, lowblock, mastery, remindcloud, remindsend, skillproof, sqldrill, study, tgcalc, tgcovered, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, tgtext, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
@@ -634,33 +634,6 @@ def _exams_text(home, today):
         f"- {r['topic']}: {(r['date'] - today).days} days ({r['date']}{', about' if r['approx'] else ''}, {r['kind']})" for r in rows)
 
 
-def _score_text(home):
-    answered = _answers(home)
-    if not answered:
-        return "No answers yet. Send next to start."
-    by_topic = {}
-    for e in answered:
-        right, total = by_topic.get(e["topic"], (0, 0))
-        by_topic[e["topic"]] = (right + e["ok"], total + 1)
-    right = sum(e["ok"] for e in answered)
-    lines = [f"All time: {right}/{len(answered)} right ({round(100 * right / len(answered))}%)."]
-    for topic, (r, n) in sorted(by_topic.items(), key=lambda kv: kv[1][0] / kv[1][1]):
-        lines.append(f"{topic}: {r}/{n} ({round(100 * r / n)}%)")
-    lines.append("Weakest first. /weak lists what to repeat.")
-    return "\n".join(lines)
-
-
-def _weak_text(home):
-    last = {}
-    for e in _answers(home):
-        last[e["qid"]] = e["ok"]
-    wrong = [find_question(home, qid) for qid, ok in last.items() if not ok]
-    wrong = [q for q in wrong if q][:5]
-    if not wrong:
-        return "Nothing weak yet: no open mistakes."
-    return "Repeat these:\n" + "\n".join(f"- ({q['topic']}) {q['question']} -> {q['answers'][0]}" for q in wrong)
-
-
 def _notes_text(home, now):
     iso = now.date().isoformat()
     notes = [e["text"] for e in read_events(home) if e["t"] == "note" and e["at"].startswith(iso)]
@@ -712,7 +685,7 @@ def _reply_body(home, api, text, now, update_id=None):
     elif word == "/receipt":
         api.send(tgreceipt.status(read_events(home)))
     elif word == "/score":
-        api.send(_score_text(home))
+        api.send(tgtext.score_text(_answers(home)))
     elif word == "/focus":
         api.send(focus.text(home, now.date(), sorted({q["topic"] for q in load_bank(home)})))
     elif word == "/exams":
@@ -721,7 +694,8 @@ def _reply_body(home, api, text, now, update_id=None):
         topic = word.split(" ", 1)[1].strip() if " " in word else ""
         api.send(forge.coverage_text(home, topic) if topic else mastery.coverage_text(home, now.date()))
     elif word in ("/weak", "/notes"):
-        api.send(_weak_text(home) if word == "/weak" else _notes_text(home, now))
+        api.send(tgtext.weak_text(_answers(home), lambda qid: _lookup_question(home, qid, now.date()))
+                 if word == "/weak" else _notes_text(home, now))
     elif word.split(" ", 1)[0] == "/lesson":
         tglesson.reply(home, api, word, now)
     elif word.split(" ")[0] in ("next", "/next"):
@@ -772,44 +746,15 @@ def _reply_body(home, api, text, now, update_id=None):
 def _dispatch_reply(home, api, text, now, update_id=None):
     if coveredrecall.enabled(home):
         word = " ".join(str(text or "").lower().split())
-        if _covered_reply(home, api, now, word):
+        if tgcovered.handle(home, api, now, word, read_events=read_events, pending_question=_pending, open_drill=_open_drill,
+                            start_round=_start_round, hint=_hint, resume=_resume_covered, append=_add):
             return
     _reply_body(home, api, text, now, update_id)
 
 
-def _covered_reply(home, api, now, word):
-    command = word.split(" ", 1)[0]
-    events = read_events(home)
-    pending = _pending(events)
-    eligible = coveredrecall.permits(home, now.date(), events, pending)
-    if command == "/covered":
-        event, message = coveredrecall.completion(home, now.date(), events, word)
-        if event:
-            _add(home, event)
-        api.send(message)
-    elif command in ("/sql", "/write", "/calc", "/keep"):
-        api.send("Covered-unit mode uses /round for practice. Full paper and drill banks are not part of this queue.")
-    elif command == "/coverage":
-        count = len(coveredrecall.questions(home, now.date(), events))
-        api.send(f"Covered-unit queue: {count} questions. " + coveredrecall.status(home, now.date()))
-    elif command in ("next", "/next", "/studycard", "/prep") and (not eligible or command in ("/studycard", "/prep")):
-        _start_round(home, api, now, "Covered-unit review.")
-    elif command in ("next", "/next", "/resume", "/hint"):
-        if not eligible:
-            api.send(coveredrecall.status(home, now.date()))
-        elif command == "/hint":
-            _hint(home, api, now.date())
-        else:
-            lookup = lambda h, qid: _lookup_question(h, qid, now.date(), events)
-            tgresume.resend(home, api, pending, None, _round(events), lookup, _send_question)
-    elif (pending or _open_drill(events, pending, now)) and not eligible and (command == "/pick" or not command.startswith("/")):
-        api.send("That old prompt is outside your covered-unit queue. Nothing scored. Send /round to start fresh.")
-    elif command == "/skip" and pending and not eligible:
-        _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
-        api.send("Old prompt closed. Send /round to start fresh.")
-    else:
-        return False
-    return True
+def _resume_covered(home, api, now, events, pending):
+    lookup = lambda h, qid: _lookup_question(h, qid, now.date(), events)
+    tgresume.resend(home, api, pending, None, _round(events), lookup, _send_question)
 
 
 class TelegramApi:  # pragma: no cover - needs the network and a real bot

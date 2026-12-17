@@ -63,3 +63,22 @@ def test_bot_and_cockpit_share_the_same_explicit_unit_gate(tmp_path):
     assert [q["prompt"] for q in coveredrecall.display(tmp_path, day)["items"]] == ["Question 1?", "Question 2?"]
     telegram.reply(tmp_path, api, "/covered db 2", now)
     assert coveredrecall.display(tmp_path, day)["total"] == 3
+
+def test_sync_only_fetches_the_tracking_ref(tmp_path, monkeypatch):
+    setup(tmp_path)
+    (tmp_path / ".git").mkdir()
+    calls = []
+
+    class InlineThread:
+        def __init__(self, target, args, daemon):
+            self.run = lambda: target(*args)
+
+        def start(self):
+            self.run()
+
+    monkeypatch.setattr(coveredrecall.threading, "Thread", InlineThread)
+    monkeypatch.setattr(coveredrecall.subprocess, "run", lambda args, **kw: calls.append(args))
+    coveredrecall.sync(tmp_path)
+    coveredrecall.sync(tmp_path)
+    assert len(calls) == 1
+    assert calls[0][-2:] == ["origin", "refs/heads/telegram-logs:refs/remotes/origin/telegram-logs"]

@@ -70,3 +70,29 @@ def top3_text(home, now):
             ["Study block on your hardest subject", "Gym", "Second study block, mistakes first"])
     items += fill[: 3 - len(items)]
     return "⭐ Top 3 for today:\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(items, 1))
+
+
+def score_text(answered):
+    if not answered:
+        return "No answers yet. Send next to start."
+    by_topic = {}
+    for e in answered:
+        right, total = by_topic.get(e["topic"], (0, 0))
+        by_topic[e["topic"]] = (right + e["ok"], total + 1)
+    right = sum(e["ok"] for e in answered)
+    lines = [f"All time: {right}/{len(answered)} right ({round(100 * right / len(answered))}%)."]
+    for topic, (r, n) in sorted(by_topic.items(), key=lambda kv: kv[1][0] / kv[1][1]):
+        lines.append(f"{topic}: {r}/{n} ({round(100 * r / n)}%)")
+    lines.append("Weakest first. /weak lists what to repeat.")
+    return "\n".join(lines)
+
+
+def weak_text(answered, find):
+    last = {}
+    for e in answered:
+        last[e["qid"]] = e["ok"]
+    wrong = [find(qid) for qid, ok in last.items() if not ok]
+    wrong = [q for q in wrong if q][:5]
+    if not wrong:
+        return "Nothing weak yet: no open mistakes."
+    return "Repeat these:\n" + "\n".join(f"- ({q['topic']}) {q['question']} -> {q['answers'][0]}" for q in wrong)

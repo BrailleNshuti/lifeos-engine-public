@@ -1,7 +1,11 @@
 """Opt-in recall of explicitly completed textbook units; no inferred completions."""
 import datetime as dt
 import json
+import os
 import re
+import subprocess
+import threading
+import time
 from pathlib import Path
 
 from . import daily, eventlog, lessonplan
@@ -89,6 +93,34 @@ def permits(home, day, events, pending):
     if not pending or str(pending.get("at", ""))[:10] < _config(home)[0].isoformat():
         return False
     return any(q["qid"] == pending.get("qid") for q in questions(home, day, events))
+
+
+_FETCHED_AT = {}
+_FETCH_LOCK = threading.Lock()
+_REF = "refs/heads/telegram-logs:refs/remotes/origin/telegram-logs"
+
+
+def sync(home):
+    """Refresh only the Telegram tracking ref. Never merge or touch the working tree."""
+    home = Path(home)
+    if not enabled(home) or not (home / ".git").exists():
+        return
+    with _FETCH_LOCK:
+        now = time.monotonic()
+        if now - _FETCHED_AT.get(home, float("-inf")) < 120:
+            return
+        _FETCHED_AT[home] = now
+    threading.Thread(target=_fetch, args=(home,), daemon=True).start()
+
+
+def _fetch(home):
+    try:
+        subprocess.run(["git", "-C", str(home), "fetch", "--no-tags", "--no-recurse-submodules", "origin", _REF],
+                       env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never"),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12, check=False,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def _display_events(home):

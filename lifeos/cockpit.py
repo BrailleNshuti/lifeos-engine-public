@@ -332,6 +332,11 @@ PROXY_HEADERS = ("Tailscale-User-Login", "Tailscale-User-Name", "Tailscale-Heade
                  "X-Forwarded-Proto", "Forwarded", "X-Real-Ip")
 
 
+def _synced_versions(home):
+    coveredrecall.sync(home)
+    return versions(home)
+
+
 def make_cockpit_handler(home, allow_hosts=(), owner=""):
     """Create a localhost HTTP handler serving the cockpit UI and JSON write endpoints.
 
@@ -435,7 +440,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 self._send_json(403, {"error": "Open the cockpit page first, then retry."})
                 return
             if parsed.path == "/api/version":
-                self._send_json(200, versions(home))
+                self._send_json(200, _synced_versions(home))
                 return
             if parsed.path == "/api/state":
                 stamp = versions(home)
