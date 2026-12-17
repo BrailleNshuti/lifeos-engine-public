@@ -14,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import answercheck, applications, choices, daily, eventlog, examday, focus, forge, hourlesson, lessonplan, lowblock, mastery, remindcloud, remindsend, skillproof, sqldrill, study, tgcalc, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, writing, yieldplan
+from . import answercheck, applications, choices, coveredrecall, daily, eventlog, examday, focus, forge, hourlesson, lessonplan, lowblock, mastery, remindcloud, remindsend, skillproof, sqldrill, study, tgcalc, tgkeep, tglesson, tgprep, tgreceipt, tgresume, tgstyle, writing, yieldplan
 from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank lives in quizbank; telegram keeps the names)
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
@@ -49,7 +49,10 @@ def read_events(home):
 _add = tgreceipt.append
 
 
-def _lookup_question(home, qid):
+def _lookup_question(home, qid, today=None, events=None):
+    if coveredrecall.enabled(home) and str(qid).startswith(("l:", "p:")):
+        pool = coveredrecall.questions(home, today or dt.date.today(), read_events(home) if events is None else events)
+        return next(({k: v for k, v in q.items() if k != "date"} for q in pool if q["qid"] == qid), None)
     if str(qid).startswith("study:"):
         return next((q for q in study.telegram_cards(home) if q["qid"] == qid), None)
     return find_question(home, qid)
@@ -267,6 +270,9 @@ def _day_streak(events, today):
 
 def _start_round(home, api, now, lead="", prep=False):
     events = read_events(home)
+    if coveredrecall.enabled(home) and not coveredrecall.questions(home, now.date(), events):
+        api.send(coveredrecall.status(home, now.date()))
+        return
     pending = _pending(events)
     if pending:
         _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
@@ -285,20 +291,30 @@ def _record_question(home, question, now):
 def _ask_in_round(home, api, now, lead=""):
     events = read_events(home)
     rnd = _round(events)
-    topic = _focus_topic(home, now.date())
     exclude = rnd["seen"] if rnd else ()
-    def pick(t):
-        return _next_question(home, events, t, now.date(), mc=True, exclude=exclude)
-    current = pick(topic) if topic and rnd and rnd["asked"] < 2 else None
-    drawn = tgprep.next_question(home, events, now.date(), exclude) if rnd and rnd["prep"] else None
-    strict = lessonplan.round_scope(home, now.date()) == "electives"  # only taught elective items, half reviews (mastery)
-    question = drawn or (mastery.pick(home, events, now.date(), exclude) if strict else
-                         current or hourlesson.round_question(home, events, now.date()) or pick(topic) or pick(None))
+    if coveredrecall.enabled(home):
+        pool = coveredrecall.questions(home, now.date(), events)
+        question = mastery.pick(home, coveredrecall.fresh_events(home, events), now.date(), exclude, pool=pool)
+    else:
+        question = _round_pick(home, events, now.date(), rnd, exclude)
     if question is None:
         _finish_round(home, api, now, rnd, lead + "\nNo more distinct questions are available in this bank.")
         return
     ask = _record_question(home, question, now)
     _send_question(api, question, rnd["asked"] + 1 if rnd else None, rnd["size"] if rnd else None, lead, ask)
+
+
+def _round_pick(home, events, day, rnd, exclude):
+    topic = _focus_topic(home, day)
+
+    def pick(t):
+        return _next_question(home, events, t, day, mc=True, exclude=exclude)
+
+    current = pick(topic) if topic and rnd and rnd["asked"] < 2 else None
+    drawn = tgprep.next_question(home, events, day, exclude) if rnd and rnd["prep"] else None
+    if lessonplan.round_scope(home, day) == "electives":
+        return drawn or mastery.pick(home, events, day, exclude)
+    return drawn or current or hourlesson.round_question(home, events, day) or pick(topic) or pick(None)
 
 
 def _advance(home, api, now, feedback):
@@ -368,9 +384,10 @@ def _pause(home, api, text, now):
         api.send("Send /pause 2h (1 to 24 hours) or /pause off.")
 
 
-def _hint(home, api):
-    pending = _pending(read_events(home))
-    question = _lookup_question(home, pending["qid"]) if pending else None
+def _hint(home, api, today=None):
+    events = read_events(home)
+    pending = _pending(events)
+    question = _lookup_question(home, pending["qid"], today, events) if pending else None
     opts = choices.options(question, pending.get("ask_id", pending["at"])) if question else []
     wrong = [l for l, o in zip(choices.LETTERS, opts) if not _is_right(question, o)]
     api.send(f"💡 Hint: it is not {wrong[0]}." if wrong else "No hint: nothing with options is open. Send next or /round.")
@@ -383,7 +400,7 @@ def _skip(home, api, now):
         api.send("Nothing is open. Send next or /round.")
         return
     _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
-    q = _lookup_question(home, pending["qid"])
+    q = _lookup_question(home, pending["qid"], now.date(), events)
     _advance(home, api, now, "⏭ Skipped" + (f". It was: {_shown(q)}." if q else "."))
 
 
@@ -437,7 +454,7 @@ def _handle_reply(home, api, text, now, update_id=None):
     if pick and (not pending or (pick.group(1) not in refs and (pick.group(1) or "ask_id" in pending))):
         api.send("That question is already closed. Send next for a new one.")
         return
-    question = _lookup_question(home, pending["qid"]) if pending else None
+    question = _lookup_question(home, pending["qid"], now.date(), events) if pending else None
     if question and pending.get("fingerprint") not in (None, tgresume.fingerprint(question)):
         api.send("The question changed. Nothing was scored. Send /skip to close it.")
         return
@@ -553,7 +570,10 @@ def tick(home, api, chat_id, now):
         _once(home, events, now, "evening", _evening_text, api)
     if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now) and not tgprep.quiet(home, now):
         hour_key = f"{iso}T{now.hour:02d}"
-        if tgprep.active(home, now.date()) and not tgkeep.slot_handled(events, hour_key):
+        if coveredrecall.enabled(home):
+            if not tgkeep.slot_handled(events, hour_key) and coveredrecall.questions(home, now.date(), events):
+                _start_round(home, api, now, "Covered-unit review. Tap an answer or write your own.")
+        elif tgprep.active(home, now.date()) and not tgkeep.slot_handled(events, hour_key):
             _once(home, events, now, "prep", lambda h, n: tgprep.pack_text(h, n, read_events(h)), api)
             _start_round(home, api, now, tgprep.ROUND_LEAD, prep=True)
         elif not tgkeep.slot_handled(events, hour_key):
@@ -650,7 +670,7 @@ def _notes_text(home, now):
 def reply(home, api, text, now, update_id=None):
     """Handle one message right now (live mode): a command, or an answer to the open question. No polling.
     With an update id, a delivery Telegram or the Worker repeats is handled once."""
-    return tgreceipt.reply(home, api, text, now, update_id, read_events, _reply_body)
+    return tgreceipt.reply(home, api, text, now, update_id, read_events, _dispatch_reply)
 
 
 def _studycard(home, api, word, now):
@@ -747,6 +767,49 @@ def _reply_body(home, api, text, now, update_id=None):
         api.send(_evening_text(home, now))
     else:
         _handle_reply(home, api, text, now, update_id)
+
+
+def _dispatch_reply(home, api, text, now, update_id=None):
+    if coveredrecall.enabled(home):
+        word = " ".join(str(text or "").lower().split())
+        if _covered_reply(home, api, now, word):
+            return
+    _reply_body(home, api, text, now, update_id)
+
+
+def _covered_reply(home, api, now, word):
+    command = word.split(" ", 1)[0]
+    events = read_events(home)
+    pending = _pending(events)
+    eligible = coveredrecall.permits(home, now.date(), events, pending)
+    if command == "/covered":
+        event, message = coveredrecall.completion(home, now.date(), events, word)
+        if event:
+            _add(home, event)
+        api.send(message)
+    elif command in ("/sql", "/write", "/calc", "/keep"):
+        api.send("Covered-unit mode uses /round for practice. Full paper and drill banks are not part of this queue.")
+    elif command == "/coverage":
+        count = len(coveredrecall.questions(home, now.date(), events))
+        api.send(f"Covered-unit queue: {count} questions. " + coveredrecall.status(home, now.date()))
+    elif command in ("next", "/next", "/studycard", "/prep") and (not eligible or command in ("/studycard", "/prep")):
+        _start_round(home, api, now, "Covered-unit review.")
+    elif command in ("next", "/next", "/resume", "/hint"):
+        if not eligible:
+            api.send(coveredrecall.status(home, now.date()))
+        elif command == "/hint":
+            _hint(home, api, now.date())
+        else:
+            lookup = lambda h, qid: _lookup_question(h, qid, now.date(), events)
+            tgresume.resend(home, api, pending, None, _round(events), lookup, _send_question)
+    elif (pending or _open_drill(events, pending, now)) and not eligible and (command == "/pick" or not command.startswith("/")):
+        api.send("That old prompt is outside your covered-unit queue. Nothing scored. Send /round to start fresh.")
+    elif command == "/skip" and pending and not eligible:
+        _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
+        api.send("Old prompt closed. Send /round to start fresh.")
+    else:
+        return False
+    return True
 
 
 class TelegramApi:  # pragma: no cover - needs the network and a real bot

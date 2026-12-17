@@ -144,7 +144,15 @@ function openStudyCapture(){
   const panel=document.getElementById('study-capture');
   if(panel){ panel.open=true; document.getElementById('note-title')?.focus(); }
 }
+function coveredRecallDesk(queue){
+  const cards=(queue.items || []).map(q=>`<section class="week-sheet"><p class="field-context">${esc(q.topic)}</p>
+    <h3>${esc(q.prompt)}</h3><details class="quiet-details"><summary>Check after answering</summary>
+    <p>${esc(q.answer)}</p><p><b>Source:</b> ${esc(q.source)}</p></details></section>`).join('');
+  return `<section class="field-work"><p class="field-context">Covered units only</p><h2>Recall</h2><p>${esc(queue.status)}</p>
+    <p>${queue.total} source-backed questions. Answer before opening the reference. This view does not grade.</p>${cards}</section>`;
+}
 function recallDesk(study, learn=false){
+  if(DATA.covered_recall) return coveredRecallDesk(DATA.covered_recall);
   const question=recallQuestion(study), result=state.revealedAnswer;
   if(question && !result && state.recallId!==question.id){
     state.recallId=question.id;

@@ -153,3 +153,12 @@ A changed fetched Telegram log revision is included in Cockpit’s live data sta
 Send `/resume` to see the same open quiz item, SQL fixture, or written task without opening anything new or revealing an answer. Choice buttons keep their original binding and order. If the task expired, changed, or is no longer allowed, the bot won’t silently replace it. Older items without a saved version check may need to be skipped or completed from the original message before starting something new.
 
 Use `/keep` during an open quiz to retain that round across its next normal hourly slot, once per round. The lesson cadence can still run; nothing is queued. Use `/resume` to continue or `/round` to switch now. A pause, booked written-exam focus or a scheduled opening/closing drill takes priority.
+
+
+### Covered textbook units
+Set an opt-in private `life/covered-recall.json` with `starts` (ISO date), optional `record_from` (earliest date to confirm a unit),
+and `units` (course code → unit string → verified source lesson tags). For example:
+`{"starts":"2030-01-05","record_from":"2030-01-04","units":{"db":{"1":["db-01","db-02"]}}}`.
+Send `/covered db 1` after finishing the whole unit, then `/round` to review. A delivered lesson does not count as completion.
+Cockpit Recall reads the same explicit confirmations from the fetched Telegram log and offers source-backed self-checks.
+Automatic rounds and old pending prompts are gated by this queue. Existing logs and non-recall tools are retained.
