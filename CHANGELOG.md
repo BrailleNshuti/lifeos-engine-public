@@ -3,6 +3,7 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+- Covered recall: a private verified textbook-unit count can track coverage without enabling any question until sources are mapped.
 - Covered recall: show verified course coverage as confirmed mapped units or slide sessions in Telegram and Cockpit, without estimating exam readiness.
 - Covered recall: use short case-insensitive course codes in Telegram and inspect or copy them from Cockpit; separate slide-session completion from question eligibility.
 - Opt-in covered-unit recall: Telegram and Cockpit review only explicitly confirmed textbook units; no deletion or inferred completion.

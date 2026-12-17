@@ -146,8 +146,8 @@ function openStudyCapture(){
 }
 function coverageProgress(course){
   const p=course.progress, code=course.code.toUpperCase();
-  const scope=course.kind==='Session'?'slide sessions':'mapped textbook units';
-  return `<li><b>${esc(code)}</b> · ${esc(p.done)}/${esc(p.total)} ${scope} · ${esc(p.percent)}%
+  const scope=course.scope || (course.kind==='Session'?'slide sessions':'mapped textbook units');
+  return `<li><b>${esc(code)}</b> · ${esc(p.done)}/${esc(p.total)} ${esc(scope)} · ${esc(p.percent)}%
     <progress aria-label="${esc(course.name)} coverage" value="${esc(p.done)}" max="${esc(p.total)}"></progress></li>`;
 }
 function coverageCodes(courses){
