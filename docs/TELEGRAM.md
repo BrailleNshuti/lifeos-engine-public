@@ -93,6 +93,8 @@ to check what is mapped. `ITM 1` logs a slide session, but cannot unlock mixed-s
 completion and can copy a code for Telegram without writing its own separate record.
 Use `/coverage` for confirmed mapped units or slide sessions per course. A course without a verified denominator has no
 percentage. Coverage is not exam readiness.
+An optional verified `textbook_units` count in a course's private catalogue row enables recording and coverage only.
+It cannot unlock recall questions; those require a separate question source mapping.
 
 ## Cockpit reminders while the browser is closed
 

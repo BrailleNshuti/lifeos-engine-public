@@ -81,12 +81,14 @@ def completion(home, day, events, command):
     course, unit = parsed
     row = meta.get(course, {})
     sessions = _sessions(row)
-    if unit not in _course_units(units, course, sessions):
+    registration_only = sessions or _textbook_units(row)
+    if unit not in _course_units(units, course, registration_only):
         return None, "This course/unit is not mapped yet. No questions were unlocked."
-    label = f"{_course_name(course, row)} {'Session' if sessions else 'Unit'} {unit}"
+    kind = "Session" if sessions else "Unit"
+    label = f"{_course_name(course, row)} {kind} {unit}"
     action = (
-        "There are no recall questions mapped to this slide session yet."
-        if sessions else f"Reviews start {starts:%d %b}." if day < starts else "Send /round to review."
+        f"There are no recall questions mapped to this {kind.lower()} yet."
+        if registration_only else f"Reviews start {starts:%d %b}." if day < starts else "Send /round to review."
     )
     if (course, unit) in _recorded(events, records, day):
         return None, f"{label} is already covered. {action}"
@@ -97,14 +99,21 @@ def _course_name(code, row):
     return str(row.get("name") or lessonplan.NAMES.get(code, code))
 
 
-def _sessions(row):
-    n = row.get("slide_sessions")
+def _numbered(n):
     return tuple(str(i) for i in range(1, n + 1)) if type(n) is int and 1 <= n <= 99 else ()
 
 
-def _course_units(units, code, sessions):
-    if sessions:
-        return sessions
+def _sessions(row):
+    return _numbered(row.get("slide_sessions"))
+
+
+def _textbook_units(row):
+    return _numbered(row.get("textbook_units"))
+
+
+def _course_units(units, code, registration_only):
+    if registration_only:
+        return registration_only
     rows = units.get(code, {})
     if not isinstance(rows, dict):
         return ()
@@ -127,11 +136,14 @@ def catalog(home, day, events):
     for code in dict.fromkeys((*units, *meta)):
         row = meta.get(code, {})
         sessions = _sessions(row)
-        eligible = _course_units(units, code, sessions) if records != dt.date.max else ()
+        verified_book = _textbook_units(row)
+        eligible = _course_units(units, code, sessions or verified_book) if records != dt.date.max else ()
         courses.append({"code": code, "name": _course_name(code, row), "official": str(row.get("module") or ""),
                         "kind": "Session" if sessions else "Unit",
+                        "scope": "slide sessions" if sessions else "verified textbook units" if verified_book else "mapped textbook units",
                         "progress": _progress(code, eligible, done),
                         "status": "slides only; questions not mapped" if sessions else
+                        "textbook progress only; questions not mapped" if verified_book else
                         "recall eligible" if eligible else "questions not mapped",
                         "units": [{"command": f"{code} {u}",
                                    "number": u, "covered": (code, u) in done} for u in eligible]})
@@ -146,7 +158,7 @@ def coverage_text(home, day, events):
         if progress is None:
             lines.append(f'{row["code"].upper()}: coverage unavailable')
             continue
-        scope = "slide sessions" if row["kind"] == "Session" else "mapped textbook units"
+        scope = row["scope"]
         lines.append(f'{row["code"].upper()}: {progress["done"]}/{progress["total"]} {scope} ({progress["percent"]}%)')
     return "\n".join([*lines, status(home, day)])
 
@@ -175,8 +187,9 @@ def _lessons(home, day, events):
         return
     paths = lessonplan.files(home, lessonplan.TRACK)
     for (course, unit), at in _recorded(events, records, day).items():
-        if _sessions(meta.get(course, {})):
-            continue  # Slide sessions cannot unlock whole mixed lessons.
+        row = meta.get(course, {})
+        if _sessions(row) or _textbook_units(row):
+            continue  # Registration-only entries cannot unlock mapped lessons.
         by_course = units.get(course, {})
         tags = by_course.get(unit, []) if isinstance(by_course, dict) else []
         if not isinstance(tags, list):

@@ -161,3 +161,25 @@ def test_coverage_ignores_outside_records_and_preserves_known_zero(tmp_path):
               {**event, "at": (day - dt.timedelta(days=1)).isoformat()}]
     courses = coveredrecall.catalog(tmp_path, day, events)
     assert courses[0]["progress"] == {"done": 0, "total": 2, "percent": 0}
+
+
+def test_verified_registration_only_book_tracks_exact_count_without_questions(tmp_path):
+    day = setup(tmp_path)
+    cfg = tmp_path / "life" / "covered-recall.json"
+    data = json.loads(cfg.read_text())
+    data["catalog"]["sw"] = {"name": "Software Systems", "textbook_units": 5, "module": "MOD505"}
+    # Even an old or overlapping mapping must not accidentally unlock questions for the progress-only course.
+    data["units"]["sw"] = {"1": ["db-01"]}
+    cfg.write_text(json.dumps(data))
+    api = FakeBot()
+    now = dt.datetime.combine(day, dt.time(8, 7))
+    telegram.reply(tmp_path, api, "MOD505 1", now)
+    assert "Unit 1 marked covered" in api.sent[-1] and "no recall questions" in api.sent[-1]
+    telegram.reply(tmp_path, api, "sw6", now)
+    assert "not mapped" in api.sent[-1]
+    telegram.reply(tmp_path, api, "/coverage", now)
+    assert "SW: 1/5 verified textbook units (20%)" in api.sent[-1]
+    rows = {r["code"]: r for r in coveredrecall.display(tmp_path, day)["courses"]}
+    assert rows["sw"]["status"] == "textbook progress only; questions not mapped"
+    assert rows["sw"]["progress"] == {"done": 1, "total": 5, "percent": 20}
+    assert coveredrecall.questions(tmp_path, day, telegram.read_events(tmp_path)) == []
