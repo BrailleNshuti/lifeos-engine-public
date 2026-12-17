@@ -7,7 +7,9 @@ def handle(home, api, now, word, *, read_events, pending_question, open_drill, s
     events = read_events(home)
     pending = pending_question(events)
     eligible = coveredrecall.permits(home, now.date(), events, pending)
-    if command == "/covered":
+    if word in ("/codes", "/covered"):
+        api.send(coveredrecall.codes(home, now.date()))
+    elif command == "/covered" or coveredrecall.parse(home, word):
         event, message = coveredrecall.completion(home, now.date(), events, word)
         if event:
             append(home, event)

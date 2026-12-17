@@ -7,7 +7,10 @@ from lifeos import coveredrecall, telegram, tgcovered
 def setup(home):
     path = home / "life" / "covered-recall.json"
     path.parent.mkdir()
-    path.write_text(json.dumps({"starts": "2030-01-05", "units": {"db": {"1": ["db-01", "db-02"], "2": ["db-03"]}}}))
+    path.write_text(json.dumps({"starts": "2030-01-05", "units": {"db": {"1": ["db-01", "db-02"], "2": ["db-03"]}},
+                                "catalog": {"db": {"module": "MOD101"},
+                                            "itm": {"name": "IT Project Management", "slide_sessions": 6, "aliases": ["itp"]},
+                                            "cv": {"name": "Computer Vision"}}}))
     lesson = home / "learning" / "lessons" / "elective"
     lesson.mkdir(parents=True)
     for n in range(1, 4):
@@ -92,3 +95,43 @@ def test_unknown_unit_command_does_not_append_completion(tmp_path):
                                pending_question=noop, open_drill=noop, start_round=noop, hint=noop,
                                resume=noop, append=lambda h, row: records.append(row))
     assert handled and not records and "not mapped" in api.sent[-1]
+
+
+def test_shorthand_and_module_id_share_one_completion(tmp_path):
+    day = setup(tmp_path)
+    api = FakeBot()
+    now = dt.datetime.combine(day, dt.time(8, 7))
+    telegram.reply(tmp_path, api, "  dB2  ", now, update_id=1)
+    telegram.reply(tmp_path, api, "MOD101 2", now, update_id=2)
+    telegram.reply(tmp_path, api, "/covered db 02", now, update_id=3)
+    records = [e for e in telegram.read_events(tmp_path) if e["t"] == "covered_unit"]
+    assert [(e["course"], e["unit"]) for e in records] == [("db", "2")]
+    assert "already covered" in api.sent[-1]
+    result = coveredrecall.display(tmp_path, day)
+    assert [(u["command"], u["covered"]) for u in result["courses"][0]["units"]] == [
+        ("db 1", False), ("db 2", True),
+    ]
+
+
+def test_itm_records_a_slide_session_without_unlocking_a_mixed_lesson(tmp_path):
+    day = setup(tmp_path)
+    api = FakeBot()
+    now = dt.datetime.combine(day, dt.time(8, 7))
+    telegram.reply(tmp_path, api, "ITM 1", now)
+    telegram.reply(tmp_path, api, "/covered itp 01", now)
+    records = [e for e in telegram.read_events(tmp_path) if e["t"] == "covered_unit"]
+    assert [(e["course"], e["unit"]) for e in records] == [("itm", "1")]
+    assert "Session 1" in api.sent[0] and "no recall questions" in api.sent[0]
+    assert "already covered" in api.sent[-1]
+    assert coveredrecall.questions(tmp_path, day, records) == []
+
+
+def test_codes_help_and_unconfigured_course_do_not_unlock_questions(tmp_path):
+    day = setup(tmp_path)
+    api = FakeBot()
+    now = dt.datetime.combine(day, dt.time(8, 7))
+    telegram.reply(tmp_path, api, "/codes", now)
+    assert "MOD101" in api.sent[-1] and "IT Project Management" in api.sent[-1]
+    telegram.reply(tmp_path, api, "cv 1", now)
+    assert "not mapped" in api.sent[-1]
+    assert not any(e["t"] == "covered_unit" for e in telegram.read_events(tmp_path))

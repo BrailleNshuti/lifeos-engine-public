@@ -41,6 +41,26 @@ def sample_data():
     }
 
 
+def test_covered_code_handoff_reads_shared_progress_without_a_write():
+    courses = [{"code": "itm", "name": "IT Project Management", "kind": "Session", "official": "MOD404",
+                "status": "slides only; questions not mapped", "units": [
+                    {"number": "1", "covered": True, "command": "itm 1"},
+                    {"number": "2", "covered": False, "command": "itm 2"},
+                ]}]
+    result = json.loads(run(f"""
+const esc=String; const courses={json.dumps(courses)};
+const view={{elements:{{command:{{value:'itm 2'}},result:{{}}}}}};
+const copied=[]; const navigator={{clipboard:{{writeText:async cmd=>{{copied.push(cmd);}}}}}};
+{learnui.LEARN_JS}
+copyCoverageCode(view).then(()=>console.log(JSON.stringify({{html:coverageCodes(courses),copied,result:view.elements.result.textContent}})));
+"""))
+    assert 'Covered: 1' in result["html"]
+    assert 'value="itm 1"' not in result["html"]
+    assert 'ITM · Session 2 (slides)' in result["html"]
+    assert result["copied"] == ["itm 2"]
+    assert result["result"] == "Copied itm 2. Send it in Telegram to record the unit."
+
+
 def render_learning(data=None, state=None):
     functions = page_functions("function renderLearning(", "function renderPractice()")
     state = state or {"timerSec": 1500, "plannedMin": 25, "timerRunning": False, "checkin": "",
