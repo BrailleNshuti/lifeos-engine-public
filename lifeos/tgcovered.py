@@ -17,8 +17,7 @@ def handle(home, api, now, word, *, read_events, pending_question, open_drill, s
     elif command in ("/sql", "/write", "/calc", "/keep"):
         api.send("Covered-unit mode uses /round for practice. Full paper and drill banks are not part of this queue.")
     elif command == "/coverage":
-        count = len(coveredrecall.questions(home, now.date(), events))
-        api.send(f"Covered-unit queue: {count} questions. " + coveredrecall.status(home, now.date()))
+        api.send(coveredrecall.coverage_text(home, now.date(), events))
     elif command in ("next", "/next", "/studycard", "/prep") and (not eligible or command in ("/studycard", "/prep")):
         start_round(home, api, now, "Covered-unit review.")
     elif command in ("next", "/next", "/resume", "/hint"):

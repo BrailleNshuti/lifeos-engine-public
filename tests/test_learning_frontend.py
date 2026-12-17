@@ -61,6 +61,23 @@ copyCoverageCode(view).then(()=>console.log(JSON.stringify({{html:coverageCodes(
     assert result["result"] == "Copied itm 2. Send it in Telegram to record the unit."
 
 
+def test_coverage_distinguishes_known_zero_from_unavailable():
+    courses = [
+        {"code": "db", "name": "Database", "kind": "Unit", "status": "recall eligible",
+         "units": [], "progress": {"done": 0, "total": 7, "percent": 0}},
+        {"code": "itm", "name": "Project Management", "kind": "Session", "status": "slides only",
+         "units": [], "progress": {"done": 1, "total": 6, "percent": 17}},
+        {"code": "cv", "name": "Computer Vision", "kind": "Unit", "status": "questions not mapped",
+         "units": [], "progress": None},
+    ]
+    html = run(f"const esc=String; {learnui.LEARN_JS}\nconsole.log(coverageCodes({json.dumps(courses)}));")
+    assert "0/7 mapped textbook units · 0%" in html
+    assert "1/6 slide sessions · 17%" in html
+    assert "Coverage unavailable" in html
+    assert html.count("<progress ") == 2
+    assert "not exam readiness" in html
+
+
 def render_learning(data=None, state=None):
     functions = page_functions("function renderLearning(", "function renderPractice()")
     state = state or {"timerSec": 1500, "plannedMin": 25, "timerRunning": False, "checkin": "",
