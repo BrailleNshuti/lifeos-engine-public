@@ -50,6 +50,13 @@ def _plain(q):
     return {k: v for k, v in q.items() if k != "date"}
 
 
+def due_only(pool, events, today):
+    states = _status(events)
+    day = today.isoformat()
+    return [q for q in pool if _due(q, s := states.get(q["qid"]), today)
+            or (s and s["last"] is False and s["days"] and max(s["days"]) < day)]
+
+
 def pick(home, events, today, seen, pool=None):
     """The next strict-round item, or None when every taught item was asked in this round. `seen` = qids of this round."""
     pool = items(home, today) if pool is None else pool

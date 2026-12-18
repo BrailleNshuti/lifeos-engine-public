@@ -267,8 +267,7 @@ def _day_streak(events, today):
         n, d = n + 1, d - dt.timedelta(days=1)
     return n
 
-
-def _start_round(home, api, now, lead="", prep=False):
+def _start_round(home, api, now, lead="", prep=False, hourly=False):
     events = read_events(home)
     if coveredrecall.enabled(home) and not coveredrecall.questions(home, now.date(), events):
         api.send(coveredrecall.status(home, now.date()))
@@ -277,9 +276,9 @@ def _start_round(home, api, now, lead="", prep=False):
     if pending:
         _add(home, {"t": "skipped", "at": now.isoformat(timespec="minutes"), "qid": pending["qid"]})
     size = lessonplan.round_size(home, now.date())
-    _add(home, {"t": "round", "kind": "mc", "size": size, "at": now.isoformat(timespec="minutes"), **({"prep": True} if prep else {})})
+    _add(home, {"t": "round", "kind": "mc", "size": size, "at": now.isoformat(timespec="minutes"), **({"prep": True} if prep else {}),
+                **({"hourly": True} if hourly else {})})
     _ask_in_round(home, api, now, lead)
-
 
 def _record_question(home, question, now):
     ask = uuid.uuid4().hex
@@ -293,7 +292,8 @@ def _ask_in_round(home, api, now, lead=""):
     rnd = _round(events)
     exclude = rnd["seen"] if rnd else ()
     if coveredrecall.enabled(home):
-        pool = coveredrecall.questions(home, now.date(), events)
+        bank = tgcovered.hourly_questions if rnd and rnd.get("hourly") else coveredrecall.questions
+        pool = bank(home, now.date(), events)
         question = mastery.pick(home, coveredrecall.fresh_events(home, events), now.date(), exclude, pool=pool)
     else:
         question = _round_pick(home, events, now.date(), rnd, exclude)
@@ -571,8 +571,8 @@ def tick(home, api, chat_id, now):
     if FIRST_HOUR <= now.hour <= LAST_HOUR and not _paused(events, now) and not tgprep.quiet(home, now):
         hour_key = f"{iso}T{now.hour:02d}"
         if coveredrecall.enabled(home):
-            if not tgkeep.slot_handled(events, hour_key) and coveredrecall.questions(home, now.date(), events):
-                _start_round(home, api, now, "Covered-unit review. Tap an answer or write your own.")
+            if not tgkeep.slot_handled(events, hour_key):
+                tgcovered.hourly_tick(home, api, now, events, _start_round, _add)
         elif tgprep.active(home, now.date()) and not tgkeep.slot_handled(events, hour_key):
             _once(home, events, now, "prep", lambda h, n: tgprep.pack_text(h, n, read_events(h)), api)
             _start_round(home, api, now, tgprep.ROUND_LEAD, prep=True)

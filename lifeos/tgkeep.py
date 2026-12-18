@@ -9,7 +9,8 @@ def round_state(events):
         return None
     after = events[idx + 1:]
     r = events[idx]
-    return {"kind": r["kind"], "size": r["size"], "prep": bool(r.get("prep")), "asked": sum(1 for e in after if e["t"] == "asked"),
+    return {"kind": r["kind"], "size": r["size"], "prep": bool(r.get("prep")), "hourly": bool(r.get("hourly")),
+            "asked": sum(1 for e in after if e["t"] == "asked"),
             "right": sum(1 for e in after if e["t"] == "answered" and e["ok"]),
             "attempted": sum(1 for e in after if e["t"] == "answered"),
             "skipped": sum(1 for e in after if e["t"] == "skipped"),
