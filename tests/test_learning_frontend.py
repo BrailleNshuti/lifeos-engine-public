@@ -78,6 +78,14 @@ def test_coverage_distinguishes_known_zero_from_unavailable():
     assert "not exam readiness" in html
 
 
+def test_checkpoint_panel_separates_studied_from_quiz_eligible():
+    data = {"state": "repair then retry", "best": 80, "threshold": 90, "unit2_covered": True, "unit2_eligible": False}
+    html = run(f"const esc=String; {learnui.LEARN_JS}\nconsole.log(coverageCheckpoint({json.dumps(data)}));")
+    assert "Best 80/100" in html and "90/100 required" in html
+    assert "Unit 2: studied. Recall is locked." in html
+    assert "/checkpoint" in html
+
+
 def render_learning(data=None, state=None):
     functions = page_functions("function renderLearning(", "function renderPractice()")
     state = state or {"timerSec": 1500, "plannedMin": 25, "timerRunning": False, "checkin": "",

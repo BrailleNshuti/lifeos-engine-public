@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import daily, eventlog, lessonplan
+from . import daily, dbcheckpoint, eventlog, lessonplan
 
 _CODE = re.compile(r"[a-z][a-z0-9-]{1,39}")
 
@@ -25,7 +25,7 @@ def _aliases(units, meta):
 
 
 def parse(home, command):
-    _, _, units, meta = _config(home)
+    _, _, units, meta, _ = _config(home)
     word = " ".join(str(command or "").lower().split())
     explicit = word.startswith("/covered ")
     if explicit:
@@ -56,9 +56,9 @@ def _config(home):
         units, meta = config.get("units"), config.get("catalog")
         units = {c: v for c, v in units.items() if _CODE.fullmatch(c)} if isinstance(units, dict) else {}
         meta = {c: v for c, v in meta.items() if _CODE.fullmatch(c) and isinstance(v, dict)} if isinstance(meta, dict) else {}
-        return starts, min(starts, records), units, meta
+        return starts, min(starts, records), units, meta, config.get("checkpoint_db_unit1") is True
     except (OSError, ValueError, TypeError, KeyError):
-        return dt.date.max, dt.date.max, {}, {}
+        return dt.date.max, dt.date.max, {}, {}, False
 
 
 def _recorded(events, starts, day):
@@ -72,7 +72,7 @@ def _recorded(events, starts, day):
 
 
 def completion(home, day, events, command):
-    starts, records, units, meta = _config(home)
+    starts, records, units, meta, pilot = _config(home)
     if day < records:
         return None, status(home, day)
     parsed = parse(home, command)
@@ -90,9 +90,51 @@ def completion(home, day, events, command):
         f"There are no recall questions mapped to this {kind.lower()} yet."
         if registration_only else f"Reviews start {starts:%d %b}." if day < starts else "Send /round to review."
     )
+    if pilot and (course, unit) == ("db", "2") and _db_locked(starts, day, events):
+        action = "Unit 2 recall stays locked until a Unit 1 checkpoint reaches 90/100. Send /checkpoint after studying Unit 1."
     if (course, unit) in _recorded(events, records, day):
         return None, f"{label} is already covered. {action}"
     return {"t": "covered_unit", "at": day.isoformat(), "course": course, "unit": unit}, f"{label} marked covered. {action}"
+
+
+def _db_locked(starts, day, events):
+    return not dbcheckpoint.passed(dbcheckpoint.evidence(events, starts, day)[1])
+
+
+def _db_tags(units, *numbers):
+    book = units.get("db", {})
+    if not isinstance(book, dict):
+        return set()
+    return {tag for u in numbers if isinstance(book.get(u), list) for tag in book[u] if isinstance(tag, str)}
+
+
+def pilot_tags(home):
+    _, _, units, _, pilot = _config(home)
+    return _db_tags(units, "1", "2") if pilot else set()
+
+
+def checkpoint(home, day, events):
+    starts, records, _, _, pilot = _config(home)
+    if not pilot:
+        return None
+    done = _recorded(events, records, day)
+    issued, scored = dbcheckpoint.evidence(events, starts, day)
+    view = dbcheckpoint.view(issued, scored, ("db", "1") in done)
+    if day < starts:
+        view["state"] = "scheduled"
+    view["unit2_covered"] = ("db", "2") in done
+    view["unit2_eligible"] = view["unit2_covered"] and view["state"] == "passed" and day >= starts
+    return view
+
+
+def checkpoint_command(home, now, events, word):
+    starts, records, _, _, pilot = _config(home)
+    if not pilot:
+        return None, "No Database Unit 1 checkpoint pilot is enabled."
+    day = now.date()
+    done = _recorded(events, records, day)
+    issued, scored = dbcheckpoint.evidence(events, starts, day)
+    return dbcheckpoint.command(word, now, issued, scored, ("db", "1") in done, day >= starts)
 
 
 def _course_name(code, row):
@@ -130,8 +172,9 @@ def _progress(code, eligible, done):
 
 
 def catalog(home, day, events):
-    _, records, units, meta = _config(home)
+    starts, records, units, meta, pilot = _config(home)
     done = _recorded(events, records, day)
+    db_locked = pilot and _db_locked(starts, day, events)
     courses = []
     for code in dict.fromkeys((*units, *meta)):
         row = meta.get(code, {})
@@ -145,14 +188,19 @@ def catalog(home, day, events):
                         "status": "slides only; questions not mapped" if sessions else
                         "textbook progress only; questions not mapped" if verified_book else
                         "recall eligible" if eligible else "questions not mapped",
-                        "units": [{"command": f"{code} {u}",
-                                   "number": u, "covered": (code, u) in done} for u in eligible]})
+                        "units": [{"command": f"{code} {u}", "number": u, "covered": (code, u) in done,
+                                   "recall_eligible": day >= starts and (code, u) in done and not (sessions or verified_book)
+                                   and not (db_locked and (code, u) == ("db", "2"))} for u in eligible]})
     return courses
 
 
 def coverage_text(home, day, events):
     count = len(questions(home, day, events))
     lines = [f"Covered-unit queue: {count} questions.", "Course coverage, not exam readiness:"]
+    if view := checkpoint(home, day, events):
+        best = "" if view["best"] is None else f' · best {view["best"]}/100'
+        unit2 = "eligible" if view["unit2_eligible"] else "not yet eligible"
+        lines.append(f'DB Unit 1 checkpoint: {view["state"]}{best} · Unit 2 recall: {unit2}. /checkpoint')
     for row in catalog(home, day, events):
         progress = row["progress"]
         if progress is None:
@@ -173,7 +221,7 @@ def codes(home, day):
 
 
 def status(home, day):
-    starts, _, _, _ = _config(home)
+    starts, _, _, _, _ = _config(home)
     if starts == dt.date.max:
         return "Covered-unit recall is not configured. No questions unlocked."
     if day < starts:
@@ -182,11 +230,15 @@ def status(home, day):
 
 
 def _lessons(home, day, events):
-    starts, records, units, meta = _config(home)
+    starts, records, units, meta, pilot = _config(home)
     if day < starts:
         return
     paths = lessonplan.files(home, lessonplan.TRACK)
+    db_locked = pilot and _db_locked(starts, day, events)
+    restricted = _db_tags(units, "2") if db_locked else set()
     for (course, unit), at in _recorded(events, records, day).items():
+        if db_locked and (course, unit) == ("db", "2"):
+            continue
         row = meta.get(course, {})
         if _sessions(row) or _textbook_units(row):
             continue  # Registration-only entries cannot unlock mapped lessons.
@@ -195,7 +247,8 @@ def _lessons(home, day, events):
         if not isinstance(tags, list):
             continue
         for path in paths:
-            if "-".join(path.stem.split("-")[1:3]) in tags:
+            tag = "-".join(path.stem.split("-")[1:3])
+            if tag in tags and tag not in restricted:
                 yield {"date": at, "track": lessonplan.TRACK, "lesson": path.stem}
 
 
@@ -257,7 +310,7 @@ def display(home, day):
         return None
     events = list(_display_events(home))
     items = questions(home, day, events)
-    return {"status": status(home, day), "total": len(items), "courses": catalog(home, day, events),
+    return {"status": status(home, day), "total": len(items), "courses": catalog(home, day, events), "checkpoint": checkpoint(home, day, events),
             "items": [{"id": q["qid"], "prompt": q["question"], "answer": " / ".join(q["shown"]),
                        "topic": q["topic"], "source": q["why"]} for q in items[:50]]}
 

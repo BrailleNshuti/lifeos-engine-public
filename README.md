@@ -138,6 +138,8 @@ The open Cockpit checks for changes every ten seconds and updates automatically 
 
 With covered-unit recall enabled, send `db 1`, `de2`, or `ITM 1` after finishing that unit or slide session; `/codes` lists the options. Cockpit copies a code for Telegram and reads the resulting coverage, rather than saving a second record. Unmapped material cannot add questions.
 
+The optional Database Unit 1 pilot exposes `/checkpoint` and `/checkpoint-submit` for graded, on-demand practice. A saved 90/100 is separate from coverage and is required before recalling covered Unit 2.
+
 **Direction:** Optional `masters_intakes` entries in your private `cockpit.json` take `intake` (YYYY-MM), `goal`, and `next`. Use `application_item` to match the exact item label in the application register. Optional `math_gap` / `math_source`, `proof_deadline` / `proof_source`, and `ur` / `wit` are owner-supplied notes, not admission decisions. Dates absent from the source remain unknown; a target month is not an application deadline.
 
 On Windows, double-click `scripts/open-learning-cockpit.cmd` to start the live Study Atelier and open `http://127.0.0.1:8765/#learning`. Keep its terminal window open; `Ctrl+C` stops the server.

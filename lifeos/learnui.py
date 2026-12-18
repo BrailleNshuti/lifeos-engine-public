@@ -181,12 +181,22 @@ async function copyCoverageCode(form){
     result.textContent='Type this in Telegram: '+command;
   }
 }
+function coverageCheckpoint(item){
+  if(!item) return '';
+  const score=item.best===null?'No scored checkpoint':`Best ${esc(item.best)}/100`;
+  const covered=item.unit2_covered?'studied':'not marked studied';
+  return `<section class="week-sheet"><h3>Database Unit 1 checkpoint</h3>
+    <p>${esc(item.state)} · ${score} · ${esc(item.threshold)}/100 required.</p>
+    <p>Unit 2: ${covered}. Recall is ${item.unit2_eligible?'eligible':'locked'}.</p>
+    <p>Use <code>/checkpoint</code> in Telegram for a paper or your current repair status. Your course coverage is separate.</p></section>`;
+}
 function coveredRecallDesk(queue){
   const cards=(queue.items || []).map(q=>`<section class="week-sheet"><p class="field-context">${esc(q.topic)}</p>
     <h3>${esc(q.prompt)}</h3><details class="quiet-details"><summary>Check after answering</summary>
     <p>${esc(q.answer)}</p><p><b>Source:</b> ${esc(q.source)}</p></details></section>`).join('');
   return `<section class="field-work"><p class="field-context">Covered units only</p><h2>Recall</h2><p>${esc(queue.status)}</p>
-    ${coverageCodes(queue.courses || [])}<p>${queue.total} source-backed questions. Answer before opening the reference.
+    ${coverageCodes(queue.courses || [])}${coverageCheckpoint(queue.checkpoint)}
+    <p>${queue.total} source-backed questions. Answer before opening the reference.
     This view does not grade.</p>${cards}</section>`;
 }
 function recallDesk(study, learn=false){

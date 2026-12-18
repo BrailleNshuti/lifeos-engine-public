@@ -96,6 +96,17 @@ percentage. Coverage is not exam readiness.
 An optional verified `textbook_units` count in a course's private catalogue row enables recording and coverage only.
 It cannot unlock recall questions; those require a separate question source mapping.
 
+The optional `checkpoint_db_unit1: true` pilot separates studying Database Unit 2 from unlocking its recall.
+Mark Database Unit 1 studied, then request `/checkpoint`. Allow about 25 minutes for its 100-point, closed-book practice paper.
+Submit once using `/checkpoint-submit PAPER-ID` followed by all 12 A–D answers. A score of at least 90 unlocks Unit 2
+recall after Unit 2 is marked studied. An unsuccessful attempt records a repair list; the next requested paper is a fresh form.
+If the reviewed forms run out, Unit 2 stays locked and the bot reports that a fresh form is needed. It never cycles the old papers
+or issues papers hourly. The ordinary quiz history is preserved. While Unit 2 is marked studied but its gate is pending, the
+Database pilot sends eligible due reviews only, without repeating the same item that day. A quiet checkpoint notice can appear
+at most once a day when no review can be sent. Normal covered recall applies before that Unit 2 mark and after a pass.
+This is a practice checkpoint, not an official exam mark. Existing forms and their fingerprints are immutable; add reviewed forms
+with independent keys to the bank instead of editing ones already issued.
+
 ## Cockpit reminders while the browser is closed
 
 The hourly job sends due and overdue reminders from the private queue between 06:00 and 22:00 in the configured time zone, up to four per day. The next successful tick catches up after a missed run. A synced reminder can reach you while the laptop is asleep. New reminders and edits saved offline reach the queue after the laptop reconnects and syncs.

@@ -9,7 +9,7 @@ PKG = Path(__file__).resolve().parent.parent / "lifeos"
 LAYER = {
     "weeklyhub": 1, "weeklyui": 0, "projectfocusui": 0, "priorityui": 0, "jobcontract": 3, "layoutui": 0, "learnui": 0,
     "skillproof": 2,
-    "diag": -2, "restart": -2, "poolbank": 0, "paperweek": 0, "paperfile": 1, "mastery": 2, "coveredrecall": 2, "store": -1, "mockcount": -1,
+    "diag": -2, "restart": -2, "poolbank": 0, "paperweek": 0, "paperfile": 1, "mastery": 2, "coveredrecall": 2, "dbcheckpoint": 0, "store": -1, "mockcount": -1,
     "home": 0, "hooks": 0, "verify": 0, "guard": 0, "check": 0, "tasks": 0, "week": 0, "labcard": 0, "labscore": 0, "policy": 0,
     "context": 1, "history": 1, "calibrate": 1, "savings": 1, "vocab": 1, "radar": 1, "daily": 1, "scorecard": 1, "radarui": 0, "lifeui": 0, "polishui": 0, "tokens": -1, "goals": 0, "captures": 1, "captureui": 0, "privatewrite": 2, "goalsui": 0, "laws": -1, "buildui": 0, "navui": 0, "clock": -1, "eventlog": -1, "liveui": 0, "livever": 0, "minipdf": 0, "choices": 0, "pulse": 1, "life": 0, "dayview": 1, "appicon": 0, "lab": 1, "log": 1, "runs": 1, "kaizen": 1, "bakeoff": 1, "seats": 1,
     "ask": 2, "learn": 2, "experiment": 3, "mistakes": 3, "exam": 2, "showcase": 2, "studyevidence": 0, "study": 2,
