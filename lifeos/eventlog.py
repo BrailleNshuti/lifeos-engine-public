@@ -89,3 +89,49 @@ def _fetched_lines(home):
             pass
     _CACHE[key] = (current, time.monotonic(), out)
     return out
+
+
+JOB_LEDGER = "logs/job-applications.jsonl"
+
+
+def job_ledger(home, display=False):
+    """Return the canonical job ledger without fetching or merging Git data."""
+    path = Path(home) / JOB_LEDGER
+    try:
+        local = path.read_text(encoding="utf-8").splitlines() if path.is_file() else None
+    except (OSError, UnicodeDecodeError):
+        return {"status": "unavailable", "source": "local", "lines": [], "revision": ""}
+    result = {"status": "ready" if local is not None else "missing", "source": "local",
+              "lines": local or [], "revision": ""}
+    if not display:
+        return result
+    revision = fetched_revision(home)
+    if not revision:
+        if (Path(home) / ".git").exists() and local is None:
+            result["status"] = "unavailable"
+        return result
+    try:
+        cmd = ["git", "-C", str(home), "show", f"{revision}:{JOB_LEDGER}"]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=5, encoding="utf-8")
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return {"status": "unavailable", "source": "fetched", "lines": [], "revision": revision}
+    if r.returncode != 0:
+        if local is None and ("does not exist in" in r.stderr or "exists on disk, but not in" in r.stderr):
+            return {"status": "missing", "source": "fetched", "lines": [], "revision": revision}
+        return {"status": "unavailable", "source": "fetched", "lines": [], "revision": revision}
+    fetched = r.stdout.splitlines()
+    if local is not None and fetched[:len(local)] != local and local[:len(fetched)] != fetched:
+        return {"status": "divergent", "source": "none", "lines": [], "revision": revision}
+    if local is not None and len(local) > len(fetched):
+        return result  # exact local continuation, not a joined stream
+    return {"status": "ready", "source": "fetched", "lines": fetched, "revision": revision}
+
+
+def require_job_branch(home):
+    """Writers in a Git home must use the private telegram-logs checkout, not main or detached HEAD."""
+    if not (Path(home) / ".git").exists():
+        return  # standalone home / synthetic tests
+    result = subprocess.run(["git", "-C", str(home), "branch", "--show-current"], capture_output=True,
+                            text=True, timeout=5, encoding="utf-8")
+    if result.returncode or result.stdout.strip() != "telegram-logs":
+        raise ValueError("Job ledger writes require the private telegram-logs checkout")

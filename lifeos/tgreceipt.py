@@ -28,6 +28,15 @@ def append(home, event):
         _append(path, event)
 
 
+def once(home, events, now, kind, make, api):
+    iso = now.date().isoformat()
+    if any(e["t"] == "brief" and e["day"] == iso and e["kind"] == kind for e in events):
+        return
+    api.send(make(home, now))
+    append(home, {"t": "brief", "day": iso, "kind": kind})
+
+
+
 def persist(home, pending, row, update_id):
     """Persist the grade and exact attempt identity together before sending feedback."""
     path = _path(home)

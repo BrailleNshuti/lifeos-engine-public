@@ -42,6 +42,30 @@ function renderRadar(){
   return `<section class="hero"><span class="eyebrow">Radars</span><h1>Radars</h1><p>${staleAll ? staleAll + ' row(s) are stale: check them on Sunday.' : 'Nothing is stale.'} Tap a row for the detail.</p></section>
     <section class="card"><div class="rd-head"><div class="rd-tabs">${tabs}</div><input class="input rd-find" placeholder="Search this radar" value="${esc(state.radarQuery || '')}" oninput="radarFind(this.value)"></div><div id="rd-body">${radarBody()}</div></section>`;
 }
+function jobEvidence(value,kind){
+  if(!value) return '';
+  if(kind === 'submitted' && /^gmail(?:-sent)?:/i.test(value)) return 'Sent email record (not employer acknowledgment): ' + esc(value);
+  return /^https:\/\//.test(value) ? `<a href="${esc(value)}" target="_blank" rel="noopener noreferrer">Evidence</a>` : esc(value);
+}
+function renderJobApplications(){
+  const j = DATA.job_applications || {}, rows = j.rows || [];
+  const label = value => String(value || '').replaceAll('_',' ');
+  const header = `<h2>Job applications</h2><p>Verified submissions: ${Number(j.confirmed)||0} · Unverified: ${Number(j.pending)||0}</p>
+    <p>Evidence of sending or receipt; employer responses appear separately.</p>`;
+  const source = `<p class="mono">Source: ${esc(j.source || 'none')} ${esc((j.revision || '').slice(0,12))}</p>`;
+  if(j.status !== 'ready') return `<section class="card"><h2>Job applications</h2>${source}
+    <p>Ledger unavailable: ${esc(j.status || 'missing')}. No verified totals.</p></section>`;
+  const warning = j.invalid ? `<p role="status">${Number(j.invalid)} invalid/conflicting event(s) excluded; review ledger.</p>` : '';
+  const list = rows.map(r => `<details class="rd-row"><summary><span class="t">${esc(r.company)} · ${esc(r.role)}</span>
+      <span class="m">${esc(label(r.status))} · ${r.confirmed?'verified submission':'unverified'}</span></summary>
+      <p>Submission: ${esc(r.submitted_at || 'not verified')} ${jobEvidence(r.submission_evidence,'submitted')}</p>
+      ${r.interview_at ? `<p>Interview: ${esc(r.interview_at)} ${jobEvidence(r.interview_evidence,'interview')}</p>` : ''}
+      ${r.followup_at ? `<p>Follow-up: ${esc(r.followup_at)}</p>` : ''}
+      <ul class="list">${r.events.map(e => `<li><div>${esc(label(e.kind))} · ${esc(e.at)}
+      ${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.when ? `<p>Scheduled: ${esc(e.when)}</p>` : ''}
+      ${jobEvidence(e.evidence,e.kind)}</div></li>`).join('')}</ul></details>`).join('');
+  return `<section class="card">${header}${source}${warning}${list || '<p>No job application events recorded yet.</p>'}</section>`;
+}
 function renderApplications(){
   radarStyle();
   const rows = ((DATA.applications || {}).rows || []).slice().sort((a,b) => a.date.localeCompare(b.date));
@@ -50,7 +74,7 @@ function renderApplications(){
   const renderRow = (r, active) => `<li><div><h3>${esc(r.item)}</h3><span class="mono">${esc(r.kind)} · ${esc(r.status)} · <time datetime="${esc(r.date)}">${esc(r.date)}</time></span>
     ${active && r.next ? '<p>' + esc(r.next) + '</p>' : ''}</div>
     ${active && Number.isFinite(r.days_left) ? '<b class="application-date">' + esc(deadlineLabel(r.days_left)) + '</b>' : ''}</li>`;
-  return `<header class="page-heading"><h1>Applications</h1></header>
+  return `<header class="page-heading"><h1>Applications</h1></header>${renderJobApplications()}
     <section class="card"><h2>Open deadlines</h2>
     ${open.length ? '<ul class="list application-list">' + open.map(r => renderRow(r, true)).join('') + '</ul>' :
       `<p>No application deadlines are recorded.</p><button class="btn" onclick="setTab('radar')">Browse research and opportunities</button>`}</section>
