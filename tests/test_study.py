@@ -262,3 +262,39 @@ def test_evidence_rejects_an_edited_rubric(home):
     question["key_points"] = ["invented criterion"]
     with pytest.raises(ValueError, match="rubric"):
         studyevidence.assert_question(home, question)
+
+
+def test_missing_course_source_stays_visible(home):
+    root = home / "learning" / "curricula"
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "alpha.json").write_text(json.dumps({
+        "schema_version": 1, "id": "alpha",
+        "steps": [{"title": "Missing lesson", "source_path": "learning/sources/missing.md",
+                   "concepts": ["functions"]}],
+    }), encoding="utf-8")
+    snapshot = study.study_snapshot(home)
+    assert snapshot["curricula"][0]["steps"][0]["status"] == "blocked"
+    assert snapshot["evidence_audit"]["curricula"][0]["missing_concepts"] == ["functions"]
+    assert study.refresh_question_banks(home, "alpha")["missing_sources"] == 1
+
+
+def test_mixed_curriculum_counts_missing_steps_without_blocking_available_banks(home):
+    source = seed_source(home)
+    root = home / "learning" / "curricula"
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "mixed.json").write_text(json.dumps({
+        "schema_version": 1, "id": "mixed", "steps": [
+            {"title": "Unavailable", "source_path": "learning/sources/missing.md", "concepts": ["loops"]},
+            {"title": "Available", "source_path": source.relative_to(home).as_posix()},
+        ],
+    }), encoding="utf-8")
+    result = study.refresh_question_banks(home, "mixed")
+    assert result["sources"] == result["created"] == result["missing_sources"] == 1
+    snapshot = study.study_snapshot(home)
+    assert [step["status"] for step in snapshot["curricula"][0]["steps"]] == ["blocked", "current"]
+    assert "loops" in snapshot["evidence_audit"]["curricula"][0]["missing_concepts"]
+    bank = json.loads((home / result["paths"][0]).read_text(encoding="utf-8"))
+    question = next(q for q in bank["questions"] if q.get("key_points"))
+    study.set_question_trust(home, result["paths"][0], question["id"], "verified")
+    study.record_attempt(home, question["id"], "good")
+    assert study.study_snapshot(home)["curricula"][0]["progress_pct"] == 50
