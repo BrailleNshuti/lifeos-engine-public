@@ -49,7 +49,9 @@ A private standalone home is supported for tests. Do not use the public engine c
 The existing hourly Telegram run sends a separate job brief at 06:00 and 22:00 Berlin time, even on quiet study days,
 when the private ledger is present. Fixed half-open windows: previous 22:00 through (excluding) 06:00 and 06:00 through
 (excluding) 22:00. Delayed runs in the target hour keep the same cutoff. Counts distinguish confirmation from other records;
-changes and scheduled actions are summarized, with complete history in Cockpit. Long digests are capped with an explicit
-pointer to Cockpit. Empty ledger reports zero, unavailable ledger never claims zero verified results. Same-hour repeats are
+the first verified submission per application is counted in its window and all fitting company/role rows are listed first.
+Later submission evidence is an update, not a second application. Other events and scheduled actions follow. The digest
+keeps complete rows within a conservative Telegram length limit and states precisely how many new submissions, other
+events and next actions are omitted, with a pointer to the full Cockpit history. Empty ledger reports zero, unavailable ledger never claims zero verified results. Same-hour repeats are
 suppressed using the bot's durable brief event; an ambiguous network failure before recording its receipt can still repeat
 an alert. There is no separate job submission or employer communication command.

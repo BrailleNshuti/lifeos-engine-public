@@ -4,7 +4,7 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
-- Show verified job application submissions, interview/follow-up history and twice-daily digests from one private ledger.
+- Show verified job application submissions, interview/follow-up history and twice-daily digests from one private ledger. Digests list first verified submissions once per window before other events and report precise overflow counts.
 - Keep unavailable curriculum steps visible and blocked; retain them in coverage, skip their banks during refresh, and report missing sources.
 - The 06:00 plan leaves out the best-next-hour line on the day before an exam and on the exam day (light recall only).
 - Optional Database Unit 1 checkpoint: deterministic, source-aligned 100-point forms; a verified 90 unlocks covered Unit 2 recall without changing other course gates.

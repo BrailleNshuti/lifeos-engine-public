@@ -178,3 +178,46 @@ def test_sent_email_evidence_proves_dispatch_not_employer_response(tmp_path):
     assert snapshot['confirmed'] == 1 and snapshot['rows'][0]['status'] == 'submitted'
     text = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
     assert '1 verified submissions' in text and 'employer acknowledgment not established' in text
+
+
+
+def test_digest_lists_every_new_application_before_other_events_without_double_counting(tmp_path):
+    submissions = [row(f'sent-{i}', 'submitted', '2027-01-04T08:00:00+01:00', f'job-{i}',
+                       company=f'Synthetic Studio {i:02}', role='Data intern', evidence=f'receipt:fixture-{i}')
+                   for i in range(8)]
+    old = row('old', 'submitted', '2027-01-04T05:59:59+01:00', 'old-job',
+              company='Previous Studio', role='Data intern', evidence='receipt:prior')
+    duplicate = dict(submissions[0], event_id='new-evidence', at='2027-01-04T15:00:00+01:00')
+    old_update = dict(old, event_id='old-update', at='2027-01-04T12:00:00+01:00')
+    feedback = row('reply', 'feedback', '2027-01-04T18:00:00+01:00', 'job-7', evidence='reply:example', note='Screening requested')
+    pending = row('pending', 'pending', '2027-01-04T19:00:00+01:00', 'pending-job', company='Pending Studio', role='Intern')
+    action = row('follow', 'followup', '2027-01-04T20:00:00+01:00', 'job-0', when='2027-01-06T09:00:00+01:00')
+    save(tmp_path, [old, *submissions, submissions[0], duplicate, old_update, feedback, pending, action])
+    digest = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
+    assert 'New verified submissions: 8' in digest
+    assert 'All time: 9 verified submissions; 1 unverified.' in digest
+    new, other = digest.split('Other recorded events', 1)
+    assert 'Previous Studio' not in new and new.count('Synthetic Studio 00') == 1
+    assert all(f'Synthetic Studio {i:02} - Data intern' in new for i in range(8))
+    assert 'Screening requested' in other and 'Pending Studio' in other
+    assert 'Follow-up: Synthetic Studio 00' in other
+    assert 'Submission evidence updated' in other
+
+
+def test_digest_overflow_names_omitted_submission_event_and_action_counts(tmp_path):
+    import re
+
+    records = [row(f'sent-{i}', 'submitted', '2027-01-04T08:00:00+01:00', f'job-{i}',
+                   company=f'Synthetic Studio {i:02} ' + '🎯' * 40, role='Data intern ' + '🎯' * 80,
+                   evidence=f'receipt:fixture-{i}') for i in range(30)]
+    records.append(row('follow', 'followup', '2027-01-04T09:00:00+01:00', 'job-0', when='2027-01-06T09:00:00+01:00'))
+    save(tmp_path, records)
+    digest = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
+    assert 'New verified submissions: 30' in digest
+    assert len(digest.encode('utf-16-le')) // 2 <= 3200
+    match = re.search(r'Omitted: (\d+) new submission\(s\), (\d+) other event\(s\), (\d+) next action\(s\)', digest)
+    assert match and 'Cockpit' in digest
+    omitted_submissions, omitted_events, omitted_actions = map(int, match.groups())
+    assert digest.count('Submitted (verified):') + omitted_submissions == 30
+    assert int('Followup:' in digest) + omitted_events == 1
+    assert int('Follow-up:' in digest) + omitted_actions == 1
