@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Telegram job digest: mobile-first goal bars and red/green/gold outcomes; urgent updates and follow-ups precede compact named submissions. Busy windows preserve company names and report exact overflow counts.
+
 - Job Cockpit: daily and Monday–Sunday verified goals, distinct red/green/gold outcomes, and stronger accessible status colours.
 
 - Colour job application rows in the Cockpit: rejected red; evidenced screening, interview or offer green; waiting and receipt acknowledgments neutral. Feedback events may carry `stage: screening`.

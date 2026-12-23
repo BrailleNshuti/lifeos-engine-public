@@ -268,7 +268,7 @@ def job_snapshot(home, now, display=False):
 
 def _job_changes(rows, start, end):
     """List the first evidenced submission per application before all other status events."""
-    submissions, other = [], []
+    submissions, important, other = [], [], []
     for app in rows:
         first = next((e["event_id"] for e in app["events"] if e["kind"] == "submitted"), None)
         position = f"{app['company']} - {app['role']}"
@@ -278,13 +278,22 @@ def _job_changes(rows, start, end):
             kind = event["kind"]
             if kind == "submitted" and event["event_id"] == first:
                 sent = re.match(r"gmail(?:-sent)?:", event.get("evidence", ""), re.I)
-                label = "Submitted (sent email record; employer acknowledgment not established)" if sent else "Submitted (verified)"
-                submissions.append(f"{label}: {position}")
+                suffix = " [email]" if sent else ""
+                submissions.append((f"• {position}{suffix}", f"• {app['company']}{suffix}"))
                 continue
-            label = {"submitted": "Submission evidence updated", "pending": "pending (not confirmed)"}.get(
+            label = {"submitted": "Submission evidence updated", "pending": "pending (not confirmed)",
+                     "rejected": "🔴 Rejected", "offer": "🟡 Offer", "interview": "🟢 Interview"}.get(
                 kind, kind.replace("_", " ").capitalize())
-            other.append(f"{label}: {position}" + (f" | {event['note']}" if event.get("note") else ""))
-    return submissions, other
+            if _job_screening(event):
+                label = "🟢 Screening"
+            text = f"• {label}: {position}" + (f" | {event['note']}" if event.get("note") else "")
+            if _job_screening(event) or kind in {"rejected", "offer", "interview", "interview_cancelled", "withdrawn", "followup_sent"}:
+                important.append(text)
+            elif kind == "pending" and event["event_id"].startswith("bounce-"):
+                important.append(text)
+            else:
+                other.append(text)
+    return submissions, important, other
 
 
 def _job_next_actions(rows, end):
@@ -297,8 +306,8 @@ def _job_next_actions(rows, end):
             if key == "interview_at" and when < end:
                 continue
             if when <= end + dt.timedelta(days=7):
-                actions.append(f"{label}: {app['company']} | {when:%d %b %H:%M}" + (" (overdue)" if when < end else ""))
-    return actions
+                actions.append((when, f"• {label}: {app['company']} | {when:%d %b %H:%M}" + (" (overdue)" if when < end else "")))
+    return [line for _, line in sorted(actions)]
 
 
 def _job_fits(lines, limit=3200):
@@ -312,41 +321,110 @@ def _job_omitted(counts):
 
 
 def _bounded_job_brief(lines, groups):
-    """Keep whole rows, priority order and an accurate overflow notice in one Telegram message."""
+    """Keep whole rows and exact overflow counts in one UTF-16-bounded Telegram message."""
     counts = [len(rows) for _, rows in groups]
-    complete = lines + [line for title, rows in groups for line in ([title] + rows if rows else [])]
+    complete = lines + [line for title, rows in groups for line in (["", title] + rows if rows else [])]
     if _job_fits(complete):
         return "\n".join(complete)
     for i, (title, rows) in enumerate(groups):
-        heading = [title]
+        heading = ["", title]
         for row in rows:
             remaining = counts.copy()
             remaining[i] -= 1
             addition = heading + [row]
-            if _job_fits(lines + addition + [_job_omitted(remaining)]):
+            # Display order: actions, important updates, submissions, other events.
+            if _job_fits(lines + addition + [_job_omitted([remaining[2], remaining[1] + remaining[3], remaining[0]])]):
                 lines += addition
                 counts = remaining
                 heading = []
-    lines.append(_job_omitted(counts))
+    lines += ["", _job_omitted([counts[2], counts[1] + counts[3], counts[0]])]
+    # The extra blank line is optional; do not exceed the hard message budget.
+    if not _job_fits(lines):
+        lines.pop(-2)
     return "\n".join(lines)
+
+
+def _job_screening(event):
+    return event["kind"] == "feedback" and event.get("evidence") and (
+        event.get("stage") == "screening" or re.match(
+            r"^(Screening requested\b|Employer requests (?:start date|availability|work authorization)\b)",
+            event.get("note", ""), re.I
+        )
+    )
+
+
+def _job_proceeding(app):
+    """Match the Cockpit: generic receipt acknowledgments do not imply progress."""
+    if app["status"] in JOB_TERMINAL:
+        return False
+    if app["status"] == "interview":
+        return True
+    for event in reversed(app["events"]):
+        if event["kind"] == "interview_cancelled":
+            break
+        if _job_screening(event):
+            return True
+    return False
+
+
+def _job_goal_line(label, count, target):
+    filled = min(10, count * 10 // target)
+    bar = "█" * filled + "░" * (10 - filled)
+    return f"{label}  {count}/{target} · {count / target:.0%}  {bar}"
+
+
+def _job_digest_summary(data, submitted, other):
+    rows, goals = data["rows"], data["goals"]
+    rejected = sum(app["status"] == "rejected" for app in rows)
+    proceeding = sum(_job_proceeding(app) for app in rows)
+    offers = sum(app["status"] == "offer" for app in rows)
+    neutral = len(rows) - rejected - proceeding - offers
+    lines = [
+        f"✅ New verified submissions: {len(submitted)}",
+        f"All time: {data['confirmed']} verified submissions; {data['pending']} unverified.",
+        f"Other recorded events: {len(other)}",
+        "",
+        "🎯 APPLICATION GOALS",
+        _job_goal_line("Today", goals["today"], 150),
+        _job_goal_line("Week", goals["week"], 1000),
+        "",
+        "📊 APPLICATION STATUS",
+        f"🟢 Proceeding {proceeding}  ·  🔴 Rejected {rejected}",
+        f"🟡 Offers {offers}  ·  ⚪ Other {neutral}",
+    ]
+    if data["invalid"]:
+        lines.append(f"⚠ {data['invalid']} invalid/conflicting event(s) excluded; review ledger.")
+    return lines
 
 
 def job_brief(home, now):
     """Fixed Berlin windows [previous 22:00, 06:00) and [06:00, 22:00), regardless of delayed ticks."""
     end = now.replace(hour=6 if now.hour == 6 else 22, minute=0, second=0, microsecond=0, tzinfo=None)
     start = end - dt.timedelta(hours=8 if end.hour == 6 else 16)
-    # Exclude events right at the next window boundary from the current digest's state as well.
     data = job_snapshot(home, end - dt.timedelta(microseconds=1))
-    lines = [f"Job applications | {start:%d %b %H:%M} to {end:%d %b %H:%M} Berlin"]
+    period = "Morning" if end.hour == 6 else "Evening"
+    lines = [f"💼 Job applications · {period} report", f"{start:%d %b %H:%M} → {end:%d %b %H:%M} · Berlin",
+             "━━━━━━━━━━━━━━━━━━━━"]
     if data["status"] != "ready":
-        return lines[0] + "\nLedger not available; no verified totals."
-    lines.append(f"All time: {data['confirmed']} verified submissions; {data['pending']} unverified.")
-    submitted, other = _job_changes(data["rows"], start, end)
-    lines.append(f"New verified submissions: {len(submitted)}")
-    if not submitted and not other:
+        return "\n".join(lines + ["Ledger not available; no verified totals."])
+    submitted, important, other = _job_changes(data["rows"], start, end)
+    lines += _job_digest_summary(data, submitted, important + other)
+    actions = _job_next_actions(data["rows"], end)
+    if not actions:
+        lines += ["", "📅 NEXT ACTIONS", "No recorded interview or follow-up due in the next 7 days."]
+    if not submitted and not important and not other:
         lines.append("No new recorded events in this window.")
-    if data["invalid"]:
-        lines.append(f"Warning: {data['invalid']} invalid/conflicting event(s) excluded; review ledger.")
-    groups = [("New submissions (evidence of sending or receipt):", submitted), ("Other recorded events:", other),
-              ("Next actions:", _job_next_actions(data["rows"], end))]
+    # Keep every named submission when possible. On high-volume days, use compact
+    # company rows rather than crowding out the overview; full roles stay in Cockpit.
+    heading = "📨 NEW SUBMISSIONS"
+    if any(detail.endswith(" [email]") for detail, _ in submitted):
+        lines += ["", "[email] = sent email record; employer acknowledgment not established by that record."]
+    detailed = [detail for detail, _ in submitted]
+    action_title = "📅 NEXT ACTIONS"
+    updates_title = "🔔 KEY UPDATES"
+    if not _job_fits(lines + [action_title] + actions + [updates_title] + important + [heading] + detailed
+                     + [_job_omitted([0, len(other), 0])]):
+        detailed = [compact for _, compact in submitted]
+        heading += " · companies (full roles in Cockpit)"
+    groups = [(action_title, actions), (updates_title, important), (heading, detailed), ("📬 OTHER RECORDED EVENTS", other)]
     return _bounded_job_brief(lines, groups)
