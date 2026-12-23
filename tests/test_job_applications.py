@@ -52,12 +52,12 @@ def test_window_boundaries_dst_and_pending_excluded_from_confirmed(tmp_path):
     save(tmp_path, stamps())
     night = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 6, 55))
     day = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22, 59))
-    assert 'pending' in night and 'Submitted' not in night
-    assert 'Submitted' in day and 'Screening requested' in day
+    assert 'pending' in night and 'New verified submissions: 0' in night
+    assert 'New verified submissions: 1' in day and 'Screening requested' in day
     save(tmp_path, [row('event-a', 'submitted', '2027-03-28T01:59:00+01:00', company='Example Lab', role='Intern', evidence='receipt:example'),
                     row('event-b', 'feedback', '2027-03-28T03:01:00+02:00', evidence='reply:example')])
     night = applications.job_brief(tmp_path, dt.datetime(2027, 3, 28, 6))
-    assert 'Submitted' in night and 'Feedback' in night
+    assert 'New verified submissions: 1' in night and 'Feedback' in night
 
 
 def test_terminal_status_clears_interview_and_followup_and_keeps_proof(tmp_path):
@@ -197,11 +197,11 @@ def test_digest_lists_every_new_application_before_other_events_without_double_c
     digest = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
     assert 'New verified submissions: 8' in digest
     assert 'All time: 9 verified submissions; 1 unverified.' in digest
-    new, other = digest.split('Other recorded events', 1)
-    assert 'Previous Studio' not in new and new.count('Synthetic Studio 00') == 1
+    new, other = digest.split('📬 OTHER RECORDED EVENTS', 1)
+    assert 'Previous Studio' not in new and new.count('• Synthetic Studio 00 - Data intern') == 1
     assert all(f'Synthetic Studio {i:02} - Data intern' in new for i in range(8))
-    assert 'Screening requested' in other and 'Pending Studio' in other
-    assert 'Follow-up: Synthetic Studio 00' in other
+    assert 'Screening requested' in new and 'Pending Studio' in other
+    assert 'Follow-up: Synthetic Studio 00' in new
     assert 'Submission evidence updated' in other
 
 
@@ -219,7 +219,7 @@ def test_digest_overflow_names_omitted_submission_event_and_action_counts(tmp_pa
     match = re.search(r'Omitted: (\d+) new submission\(s\), (\d+) other event\(s\), (\d+) next action\(s\)', digest)
     assert match and 'Cockpit' in digest
     omitted_submissions, omitted_events, omitted_actions = map(int, match.groups())
-    assert digest.count('Submitted (verified):') + omitted_submissions == 30
+    assert digest.count('• Synthetic Studio') + omitted_submissions == 30
     assert int('Followup:' in digest) + omitted_events == 1
     assert int('Follow-up:' in digest) + omitted_actions == 1
 
@@ -318,3 +318,38 @@ def test_berlin_clock_rolls_to_next_week_before_utc_midnight(monkeypatch):
     monkeypatch.setattr(clock, '_utc_now', lambda: dt.datetime(2027, 1, 10, 23, 30, tzinfo=dt.timezone.utc))
     monkeypatch.setattr(clock, 'now', lambda: dt.datetime(2027, 1, 11, 0, 30))  # explicit Berlin fallback
     assert clock.berlin_now() == dt.datetime(2027, 1, 11, 0, 30)
+
+def test_digest_mobile_summary_compacts_busy_days_and_preserves_every_company(tmp_path):
+    records = [row(f'sent-{i}', 'submitted', '2027-01-04T08:00:00+01:00', f'job-{i}',
+                   company=f'Synthetic Studio {i:02}', role='Data engineering and automation assistant',
+                   evidence=f'receipt:fixture-{i}') for i in range(67)]
+    records += [
+        row('generic', 'feedback', '2027-01-04T09:00:00+01:00', 'job-1', evidence='reply:one', note='Receipt acknowledged'),
+        row('screening', 'feedback', '2027-01-04T09:30:00+01:00', 'job-2', evidence='reply:two', stage='screening'),
+        row('reject', 'rejected', '2027-01-04T10:00:00+01:00', 'job-3', evidence='reply:three'),
+        row('offer', 'offer', '2027-01-04T11:00:00+01:00', 'job-4', evidence='reply:four'),
+        row('due', 'interview', '2027-01-04T12:00:00+01:00', 'job-5', evidence='calendar:five',
+            when='2027-01-06T09:00:00+01:00'),
+    ]
+    save(tmp_path, records)
+    digest = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
+    assert 'Evening report' in digest and 'New verified submissions: 67' in digest
+    assert 'Today  67/150' in digest and 'Week  67/1000' in digest
+    assert 'Proceeding 2' in digest and 'Rejected 1' in digest and 'Offers 1' in digest and 'Other 63' in digest
+    assert 'Interview: Synthetic Studio 05' in digest
+    assert digest.index('NEXT ACTIONS') < digest.index('NEW SUBMISSIONS')
+    assert digest.index('KEY UPDATES') < digest.index('NEW SUBMISSIONS')
+    assert '🟢 Screening: Synthetic Studio 02' in digest and '🔴 Rejected: Synthetic Studio 03' in digest
+    assert '🟡 Offer: Synthetic Studio 04' in digest
+    assert all(f'• Synthetic Studio {i:02}' in digest for i in range(67))
+    assert 'companies (full roles in Cockpit)' in digest
+    assert len(digest.encode('utf-16-le')) // 2 <= 3200
+
+
+def test_digest_empty_and_missing_avoid_false_counts(tmp_path):
+    missing = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 6))
+    assert 'Morning report' in missing and 'Ledger not available' in missing and '0 verified submissions' not in missing
+    save(tmp_path, [])
+    digest = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 6))
+    assert 'No new recorded events' in digest and 'Today  0/150' in digest
+    assert 'No recorded interview or follow-up' in digest
