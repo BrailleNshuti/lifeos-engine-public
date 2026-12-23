@@ -13,11 +13,17 @@ function radarStyle(){
 .rd-find{max-width:320px}.rd-list{display:grid}.rd-row{border-top:1px solid var(--hair);padding:2px 0}.rd-row:first-child{border-top:0}.rd-row summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;cursor:pointer;list-style:none;padding:11px 2px}.rd-row summary::-webkit-details-marker{display:none}.rd-row summary:hover{background:color-mix(in srgb,var(--blue) 5%,transparent)}
 .rd-row .t{font-weight:650;font-size:.92rem}.rd-row .m{display:flex;gap:10px;align-items:center;font:.72rem var(--font-mono);color:var(--faint)}.rd-row .m a{color:var(--blue)}.rd-row p{margin:0 2px 12px;color:var(--muted);font-size:.88rem;line-height:1.6;max-width:80ch}.rd-dot{width:8px;height:8px;border-radius:50%;background:var(--moss);display:inline-block}.rd-dot.stale{background:var(--red)}
 .rd-row .m a{display:inline-flex;align-items:center;min-height:44px;padding-inline:8px}
-.job-rejected>summary,.job-proceeding>summary{border-left:3px solid var(--job-tone);padding-inline-start:10px;
- background:color-mix(in srgb,var(--job-tone) 10%,transparent)}
-.job-rejected{--job-tone:var(--red)}.job-proceeding{--job-tone:var(--moss)}
-.job-rejected>summary:hover,.job-proceeding>summary:hover{background:color-mix(in srgb,var(--job-tone) 17%,transparent)}
-.job-rejected>summary .m,.job-proceeding>summary .m{color:var(--job-tone);font-weight:650}
+.job-rejected{--job-tone:var(--red)}.job-proceeding{--job-tone:var(--moss)}.job-accepted{--job-tone:var(--ochre)}
+:is(.job-rejected,.job-proceeding,.job-accepted)>summary{border:2px solid var(--job-tone);border-left-width:7px;
+ padding:11px 10px;border-radius:8px;background:color-mix(in srgb,var(--job-tone) 25%,var(--paper))}
+:is(.job-rejected,.job-proceeding,.job-accepted)>summary:hover{background:color-mix(in srgb,var(--job-tone) 32%,var(--paper))}
+:is(.job-rejected,.job-proceeding,.job-accepted)>summary .m{color:var(--text);font-weight:700}
+.job-goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:12px 0}
+.job-goal,.job-stat{border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0;background:var(--paper)}
+.job-goal strong,.job-stat strong{display:block;font:750 1.45rem var(--font-display);color:var(--text)}
+.job-goal progress{display:block;width:100%;height:12px;margin:8px 0;accent-color:var(--blue)}
+.job-stat{border-color:var(--job-tone);border-left:7px solid var(--job-tone);
+ background:color-mix(in srgb,var(--job-tone) 25%,var(--paper));color:var(--text);font-weight:650}
 .application-list li{align-items:flex-start;gap:12px}.application-list li>div{min-width:0;overflow-wrap:anywhere}
 .application-list h3,.application-list p{margin:0 0 4px}.application-date{flex:none;color:var(--muted);font-size:var(--fs-2)}
 @media (max-width:700px){.rd-row summary{grid-template-columns:1fr}}`;
@@ -55,7 +61,8 @@ function jobEvidence(value,kind){
 function jobTone(r){
   if(r.status === 'rejected') return 'job-rejected';
   if(r.status === 'withdrawn') return '';
-  if(r.status === 'offer' || r.status === 'interview') return 'job-proceeding';
+  if(r.status === 'offer') return 'job-accepted';
+  if(r.status === 'interview') return 'job-proceeding';
   // Legacy feedback notes used explicit screening/request wording before the structured stage field existed.
   for(const e of (r.events || []).slice().reverse()){
     if(e.kind === 'interview_cancelled') break;
@@ -65,10 +72,26 @@ function jobTone(r){
   }
   return '';
 }
+function jobGoals(j){
+  const goals = j.goals || {}, rows = j.rows || [];
+  const counts = {'job-rejected':0,'job-proceeding':0,'job-accepted':0};
+  for(const row of rows){ const tone = jobTone(row); if(tone) counts[tone]++; }
+  const goal = (title, value, target) => {
+    const n = Math.max(0,Number(value)||0);
+    return `<section class="job-goal"><span>${title}</span><strong>${n} / ${target}</strong>
+      <progress aria-label="${title}: ${n} of ${target}" max="${target}" value="${Math.min(n,target)}"></progress>
+      <span>${Math.round(n/target*100)}% of goal</span></section>`;
+  };
+  const stat = (title,tone) => `<section class="job-stat ${tone}"><strong>${title}: ${counts[tone]}</strong></section>`;
+  return `<div class="job-goals">${goal('Today (Berlin)',goals.today,150)}${goal('This week (Mon–Sun)',goals.week,1000)}
+    ${stat('Rejected','job-rejected')}${stat('Progressing','job-proceeding')}${stat('Offer / accepted','job-accepted')}</div>
+    <p class="mono">Unique evidenced submissions; failed deliveries excluded. Gold marks recorded offers, not signed contracts.</p>`;
+}
 function renderJobApplications(){
   const j = DATA.job_applications || {}, rows = j.rows || [];
   const label = value => String(value || '').replaceAll('_',' ');
-  const header = `<h2>Job applications</h2><p>Verified submissions: ${Number(j.confirmed)||0} · Unverified: ${Number(j.pending)||0}</p>
+  const verified = j.goals ? j.goals.verified : Number(j.confirmed)||0;
+  const header = `<h2>Job applications</h2>${jobGoals(j)}<p>Verified submissions: ${verified} · Unverified: ${rows.length - verified}</p>
     <p>Evidence of sending or receipt; employer responses appear separately.</p>`;
   const source = `<p class="mono">Source: ${esc(j.source || 'none')} ${esc((j.revision || '').slice(0,12))}</p>`;
   if(j.status !== 'ready') return `<section class="card"><h2>Job applications</h2>${source}
@@ -76,7 +99,7 @@ function renderJobApplications(){
   const warning = j.invalid ? `<p role="status">${Number(j.invalid)} invalid/conflicting event(s) excluded; review ledger.</p>` : '';
   const list = rows.map(r => {
     const tone = jobTone(r), isScreening = tone === 'job-proceeding' && r.status === 'feedback';
-    const status = label(r.status) + (isScreening ? ' (Proceeding)' : '');
+    const status = tone === 'job-accepted' ? 'Offer / accepted' : label(r.status) + (isScreening ? ' (Proceeding)' : '');
     return `<details class="rd-row${tone ? ' ' + tone : ''}"><summary><span class="t">${esc(r.company)} · ${esc(r.role)}</span>
       <span class="m">${esc(status)} · ${r.confirmed?'verified submission':'unverified'}</span></summary>
       <p>Submission: ${esc(r.submitted_at || 'not verified')} ${jobEvidence(r.submission_evidence,'submitted')}</p>

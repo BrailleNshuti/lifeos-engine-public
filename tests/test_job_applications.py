@@ -158,7 +158,7 @@ def test_cockpit_job_renderer_shows_status_history_and_scrubs_markup(tmp_path):
     data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 4, 22))
     data["rows"][0]["role"] = "<unsafe-markup>"
     code = "\n".join(re.search(r"function " + name + r"\(.*?\n}\n", RADAR_JS, re.S).group(0)
-                     for name in ("jobEvidence", "jobTone", "renderJobApplications"))
+                     for name in ("jobEvidence", "jobTone", "jobGoals", "renderJobApplications"))
     script = "const DATA={job_applications:" + json.dumps(data) + "};"
     script += "const esc=s=>String(s??'').replaceAll('<','&lt;').replaceAll('>','&gt;');\n" + code
     script += "\nconsole.log(JSON.stringify([renderJobApplications(),(DATA.job_applications={status:'missing'},renderJobApplications()),jobEvidence('gmail:synthetic','submitted'),jobEvidence('gmail:synthetic','feedback')]));"
@@ -272,7 +272,35 @@ def test_cockpit_job_colours_distinguish_progress_from_acknowledgment(tmp_path):
     classes = dict((company, css) for css, company in re.findall(r'<details class="([^"]+)"><summary><span class="t">(\w+)', result.stdout))
     for name in ('Waiting', 'Receipt', 'Unknown', 'Cancelled', 'Withdrawn', 'Followed'):
         assert classes[name] == 'rd-row'
-    for name in ('Screening', 'Legacy', 'Interview', 'Offered'):
+    for name in ('Screening', 'Legacy', 'Interview'):
         assert classes[name] == 'rd-row job-proceeding'
     assert classes['Rejected'] == 'rd-row job-rejected'
+    assert classes['Offered'] == 'rd-row job-accepted'
+    assert 'Offer / accepted: 1' in result.stdout
+    assert 'Rejected: 1' in result.stdout and 'Progressing: 3' in result.stdout
+    assert 'Today (Berlin)' in result.stdout and 'This week (Mon–Sun)' in result.stdout
+    assert '150' in result.stdout and '1000' in result.stdout
     assert 'Proceeding' in result.stdout
+
+
+def test_job_goal_counts_use_first_successful_submission_in_berlin_calendar(tmp_path):
+    def sent(aid, eid, at):
+        return row(eid, 'submitted', at, aid, company='Synthetic Studio', role='Intern', evidence='receipt:example')
+
+    records = [sent('old', 'old-sent', '2027-01-03T23:59:59+01:00'),
+               sent('weekly', 'weekly-sent', '2027-01-04T00:00:00+01:00'),
+               sent('weekly', 'weekly-evidence', '2027-01-05T07:00:00+01:00'),
+               sent('today', 'today-sent', '2027-01-05T08:00:00+01:00'),
+               sent('undeliv', 'undeliv-sent', '2027-01-05T08:30:00+01:00'),
+               row('bounce-undeliv', 'pending', '2027-01-05T08:45:00+01:00', 'undeliv', note='Delivery failed'),
+               sent('retry', 'retry-first', '2027-01-04T08:00:00+01:00'),
+               row('bounce-retry', 'pending', '2027-01-04T09:00:00+01:00', 'retry', note='Delivery failed'),
+               sent('retry', 'retry-sent', '2027-01-05T09:00:00+01:00'),
+               row('draft', 'pending', '2027-01-05T10:00:00+01:00', 'draft', company='Draft', role='Intern'),
+               sent('future', 'future-sent', '2027-01-06T08:00:00+01:00')]
+    save(tmp_path, records + [records[3]])
+    data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 5, 12))
+    assert data['goals'] == {'today': 2, 'week': 3, 'verified': 4, 'date': '2027-01-05', 'week_start': '2027-01-04'}
+    assert data['confirmed'] == 5  # existing receipt/digest projection deliberately unchanged
+    midnight = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 11, 0))
+    assert midnight['goals']['today'] == midnight['goals']['week'] == 0

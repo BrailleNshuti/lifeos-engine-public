@@ -31,11 +31,14 @@ then refresh/reload the live Cockpit if necessary. Its data version already incl
   evidence. Evidence is an opaque reference to privately stored proof, or a scrubbed HTTPS URL without userinfo, query or
   fragment. For verified email dispatch use `gmail:opaque-reference` (or `gmail-sent:opaque-reference`) to distinguish a sent record from employer acknowledgment.
   Never include contact details, receipt bodies, IDs issued by authorities, credentials or sensitive links.
-- Use optional `"stage":"screening"` on an evidenced `feedback` event only for an employer's substantive screening request, not routine acknowledgment. Cockpit marks screening, interviews and offers green; rejection red; ordinary receipts and waiting neutral. Legacy explicit screening notes still work.
+- Use optional `"stage":"screening"` on an evidenced `feedback` event only for an employer's substantive screening request, not routine acknowledgment. Cockpit marks screening and interviews green; rejection red; offers gold (not proof of a signed contract); ordinary receipts and waiting neutral. Legacy explicit screening notes still work.
 - `interview` and `followup` require `when`; a newer interview schedule replaces the previous schedule, cancellation
   removes it, `followup_sent` clears its follow-up date. Offer, rejection and withdrawal are terminal and clear action dates.
 - Repeated identical event IDs are idempotent. Conflicting IDs and invalid rows are excluded and flagged; review them
   rather than silently editing history. Never use a new event ID to represent the same receipt twice.
+- The Cockpit counts unique evidenced submissions in the current Berlin day and Monday–Sunday week. Record a known
+  failed delivery as `pending` with a stable `bounce-` event ID; it excludes earlier dispatch until a new submission.
+  This display-only goal calculation leaves Telegram digests unchanged.
 
 ## Writing safely
 
