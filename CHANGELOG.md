@@ -3,6 +3,8 @@
 Dates are release dates. Newest first.
 
 ## [Unreleased]
+
+- The 06:00 plan leaves out the best-next-hour line on the day before an exam and on the exam day (light recall only).
 - Optional Database Unit 1 checkpoint: deterministic, source-aligned 100-point forms; a verified 90 unlocks covered Unit 2 recall without changing other course gates.
 - Covered recall: a private verified textbook-unit count can track coverage without enabling any question until sources are mapped.
 - Covered recall: show verified course coverage as confirmed mapped units or slide sessions in Telegram and Cockpit, without estimating exam readiness.

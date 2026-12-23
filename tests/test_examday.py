@@ -79,3 +79,17 @@ def test_calc_mastery_needs_two_right_days(tmp_path):
     assert not tgcalc.mastered(tgcalc.stats(rows)["mtbf"])
     rows.append({"t": "calcmark", "gen": "mtbf", "ok": True, "at": "2030-01-09T09:00"})
     assert tgcalc.mastered(tgcalc.stats(rows)["mtbf"])
+
+
+def test_no_best_next_hour_on_the_day_before_or_on_the_exam_day(tmp_path, monkeypatch):
+    from lifeos import yieldplan
+    home = _exam_home(tmp_path)
+    calls = []
+    def best_hour(h, d):
+        calls.append(d)
+        return {"topic": "database", "part": "A", "gain": 9, "concepts": []}
+    monkeypatch.setattr(yieldplan, "best_hour", best_hour)
+    assert "Best next hour" in tgtext.plan_text(home, dt.datetime(2030, 1, 17, 6, 0))
+    assert "Best next hour" not in tgtext.plan_text(home, dt.datetime(2030, 1, 18, 6, 0))
+    assert "Best next hour" not in tgtext.plan_text(home, dt.datetime(2030, 1, 19, 6, 0))
+    assert calls == [D(2030, 1, 17)]
