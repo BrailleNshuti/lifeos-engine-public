@@ -1,0 +1,54 @@
+# Job applications ledger
+
+A read-only job application history is available in Cockpit: Direction > Applications. The existing deadline register in
+`life/applications.md` remains separate. Only a submitted event with verified evidence makes a position count as confirmed.
+The engine does not submit applications, send follow-ups, email employers, or infer a receipt from an approved draft.
+
+## Private canonical source
+
+`logs/job-applications.jsonl` lives **only** on the private data repository's `telegram-logs` branch. Do not copy it to main,
+the public engine, examples, or exported/public HTML. It contains one JSON object per event. The Telegram job checks out
+this branch; the Cockpit reads an already-fetched `refs/remotes/origin/telegram-logs` revision locally, not the network.
+A local log can be preferred only when it is an exact continuation. Divergent logs fail closed; missing, unavailable,
+and empty are distinct. The fetched revision is shown in Cockpit; fetch the remote log using the existing private sync,
+then refresh/reload the live Cockpit if necessary. Its data version already includes the fetched log revision.
+
+## Event format (synthetic examples)
+
+```jsonl
+{"event_id":"event-01","application_id":"job-01","kind":"pending","at":"2027-01-04T06:10:00+01:00","company":"Example Studio","role":"Data intern"}
+{"event_id":"event-02","application_id":"job-01","kind":"submitted","at":"2027-01-04T06:15:00+01:00","evidence":"receipt:example"}
+{"event_id":"event-03","application_id":"job-01","kind":"feedback","at":"2027-01-05T07:00:00+01:00","evidence":"reply:example","note":"Screening requested"}
+{"event_id":"event-04","application_id":"job-01","kind":"interview","at":"2027-01-05T08:00:00+01:00","evidence":"calendar:example","when":"2027-01-08T11:00:00+01:00"}
+{"event_id":"event-05","application_id":"job-01","kind":"followup","at":"2027-01-05T09:00:00+01:00","when":"2027-01-09T10:00:00+01:00"}
+```
+
+- `application_id` stays stable for the particular role/application. `event_id` is unique and stable across retries.
+- `at` is the event's **recorded** Berlin time with its correct explicit offset (+01:00 winter, +02:00 summer); never
+  backdate a newly recorded event into an already delivered window. `when` is the actual scheduled Berlin time.
+- First event requires a company and role. Record `pending` until submission confirmation is independently observed.
+- `submitted`, `feedback`, `interview`, `interview_cancelled`, `followup_sent`, `offer`, `rejected`, `withdrawn` require
+  evidence. Evidence is an opaque reference to privately stored proof, or a scrubbed HTTPS URL without userinfo, query or
+  fragment. Never include contact details, receipt bodies, IDs issued by authorities, credentials or sensitive links.
+- `interview` and `followup` require `when`; a newer interview schedule replaces the previous schedule, cancellation
+  removes it, `followup_sent` clears its follow-up date. Offer, rejection and withdrawal are terminal and clear action dates.
+- Repeated identical event IDs are idempotent. Conflicting IDs and invalid rows are excluded and flagged; review them
+  rather than silently editing history. Never use a new event ID to represent the same receipt twice.
+
+## Writing safely
+
+In a **separate private** checkout of the canonical branch, call `lifeos.applications.append_job_event(home, event)` from
+Python. It validates and writes atomically with the store's `job-applications` lock; a repeat returns `False`, a successful
+append returns `True`. It refuses the wrong Git branch. Commit only the private ledger on `telegram-logs` and push
+normally, never force; refetch and replay the identical event ID if a simultaneous bot write wins the push race.
+A private standalone home is supported for tests. Do not use the public engine checkout as the data home.
+
+## Summaries and delivery
+
+The existing hourly Telegram run sends a separate job brief at 06:00 and 22:00 Berlin time, even on quiet study days,
+when the private ledger is present. Fixed half-open windows: previous 22:00 through (excluding) 06:00 and 06:00 through
+(excluding) 22:00. Delayed runs in the target hour keep the same cutoff. Counts distinguish confirmation from other records;
+changes and scheduled actions are summarized, with complete history in Cockpit. Long digests are capped with an explicit
+pointer to Cockpit. Empty ledger reports zero, unavailable ledger never claims zero verified results. Same-hour repeats are
+suppressed using the bot's durable brief event; an ambiguous network failure before recording its receipt can still repeat
+an alert. There is no separate job submission or employer communication command.

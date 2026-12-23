@@ -562,6 +562,8 @@ def tick(home, api, chat_id, now):
         return  # Do not rotate the outstanding question while a delivery needs replay.
     events = read_events(home)
     iso = now.date().isoformat()
+    if now.hour in (MORNING_HOUR, EVENING_HOUR) and (Path(home) / eventlog.JOB_LEDGER).exists():
+        _once(home, events, now, f"jobs-{now.hour}", applications.job_brief, api)
     if now.hour == MORNING_HOUR:
         _once(home, events, now, "morning", _plan_text, api)
     elif now.hour == TOP3_HOUR:
