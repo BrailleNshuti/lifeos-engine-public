@@ -238,6 +238,71 @@ def job_snapshot(home, now, display=False):
     return data
 
 
+def _job_changes(rows, start, end):
+    """List the first evidenced submission per application before all other status events."""
+    submissions, other = [], []
+    for app in rows:
+        first = next((e["event_id"] for e in app["events"] if e["kind"] == "submitted"), None)
+        position = f"{app['company']} - {app['role']}"
+        for event in app["events"]:
+            if not start <= _berlin_time(event["at"]).replace(tzinfo=None) < end:
+                continue
+            kind = event["kind"]
+            if kind == "submitted" and event["event_id"] == first:
+                sent = re.match(r"gmail(?:-sent)?:", event.get("evidence", ""), re.I)
+                label = "Submitted (sent email record; employer acknowledgment not established)" if sent else "Submitted (verified)"
+                submissions.append(f"{label}: {position}")
+                continue
+            label = {"submitted": "Submission evidence updated", "pending": "pending (not confirmed)"}.get(
+                kind, kind.replace("_", " ").capitalize())
+            other.append(f"{label}: {position}" + (f" | {event['note']}" if event.get("note") else ""))
+    return submissions, other
+
+
+def _job_next_actions(rows, end):
+    actions = []
+    for app in rows:
+        for key, label in (("interview_at", "Interview"), ("followup_at", "Follow-up")):
+            if not app[key]:
+                continue
+            when = _berlin_time(app[key]).replace(tzinfo=None)
+            if key == "interview_at" and when < end:
+                continue
+            if when <= end + dt.timedelta(days=7):
+                actions.append(f"{label}: {app['company']} | {when:%d %b %H:%M}" + (" (overdue)" if when < end else ""))
+    return actions
+
+
+def _job_fits(lines, limit=3200):
+    # Count UTF-16 code units (Telegram limit), including astral symbols such as emoji.
+    return len("\n".join(lines).encode("utf-16-le")) // 2 <= limit
+
+
+def _job_omitted(counts):
+    return (f"Omitted: {counts[0]} new submission(s), {counts[1]} other event(s), {counts[2]} next action(s). "
+            "See Cockpit for complete history and actions.")
+
+
+def _bounded_job_brief(lines, groups):
+    """Keep whole rows, priority order and an accurate overflow notice in one Telegram message."""
+    counts = [len(rows) for _, rows in groups]
+    complete = lines + [line for title, rows in groups for line in ([title] + rows if rows else [])]
+    if _job_fits(complete):
+        return "\n".join(complete)
+    for i, (title, rows) in enumerate(groups):
+        heading = [title]
+        for row in rows:
+            remaining = counts.copy()
+            remaining[i] -= 1
+            addition = heading + [row]
+            if _job_fits(lines + addition + [_job_omitted(remaining)]):
+                lines += addition
+                counts = remaining
+                heading = []
+    lines.append(_job_omitted(counts))
+    return "\n".join(lines)
+
+
 def job_brief(home, now):
     """Fixed Berlin windows [previous 22:00, 06:00) and [06:00, 22:00), regardless of delayed ticks."""
     end = now.replace(hour=6 if now.hour == 6 else 22, minute=0, second=0, microsecond=0, tzinfo=None)
@@ -248,28 +313,12 @@ def job_brief(home, now):
     if data["status"] != "ready":
         return lines[0] + "\nLedger not available; no verified totals."
     lines.append(f"All time: {data['confirmed']} verified submissions; {data['pending']} unverified.")
-    changes = []
-    for app in data["rows"]:
-        events = [e for e in app["events"] if start <= _berlin_time(e["at"]).replace(tzinfo=None) < end]
-        for event in events:
-            label = event["kind"].replace("_", " ").capitalize() if event["kind"] != "pending" else "pending (not confirmed)"
-            if event["kind"] == "submitted":
-                sent = re.match(r"gmail(?:-sent)?:", event.get("evidence", ""), re.I)
-                label = "Submitted (sent email record; employer acknowledgment not established)" if sent else "Submitted (verified)"
-            changes.append(f"{label}: {app['company']} - {app['role']}" + (f" | {event['note']}" if event.get("note") else ""))
-    lines += changes[:6] or ["No new recorded events in this window."]
-    if len(changes) > 6:
-        lines.append(f"{len(changes) - 6} more event(s) in Cockpit history.")
-    for app in data["rows"]:
-        for key, label in (("interview_at", "Interview"), ("followup_at", "Follow-up")):
-            if app[key]:
-                when = _berlin_time(app[key]).replace(tzinfo=None)
-                if key == "interview_at" and when < end:
-                    continue
-                if when <= end + dt.timedelta(days=7):
-                    lines.append(f"{label}: {app['company']} | {when:%d %b %H:%M}" + (" (overdue)" if when < end else ""))
+    submitted, other = _job_changes(data["rows"], start, end)
+    lines.append(f"New verified submissions: {len(submitted)}")
+    if not submitted and not other:
+        lines.append("No new recorded events in this window.")
     if data["invalid"]:
         lines.append(f"Warning: {data['invalid']} invalid/conflicting event(s) excluded; review ledger.")
-    # Telegram's API splits at 3500 characters; bound one digest to avoid partial-send duplicates.
-    text = "\n".join(lines)
-    return text if len(text) <= 3200 else text[:3100].rsplit("\n", 1)[0] + "\nMore next actions in Cockpit."
+    groups = [("New submissions (evidence of sending or receipt):", submitted), ("Other recorded events:", other),
+              ("Next actions:", _job_next_actions(data["rows"], end))]
+    return _bounded_job_brief(lines, groups)
