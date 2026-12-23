@@ -70,7 +70,7 @@ LONG_FUNCTIONS = {
     ("ask.py", "run_ask"): 121,
     ("router.py", "evaluate_route"): 113,
     ("mcp.py", "_run_tool"): 109,
-    ("study.py", "study_snapshot"): 106,
+    ("study.py", "study_snapshot"): 95,
     ("study.py", "build_question_candidates"): 92,
     ("telegram.py", "_handle_reply"): 88,
 }

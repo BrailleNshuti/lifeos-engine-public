@@ -447,6 +447,11 @@ function renderTasks(){
   `;
 }
 
+function firstAvailableCurriculumSource(curriculum,sources){
+  if(!curriculum) return sources[0];
+  const step = (curriculum.steps || []).find(step=>step.source_available !== false && sources.some(source=>source.path===step.source_path));
+  return step ? sources.find(source=>source.path===step.source_path) : undefined;
+}
 function renderStudy(){
   const s = DATA.study_engine;
   const sources = s.sources || [];
@@ -454,10 +459,11 @@ function renderStudy(){
   const curriculum = curricula[state.selectedCurriculum] || curricula[0];
   const candidate = sources[state.selectedSource];
   const solo = state.soloSource ? sources.find(source=>source.path===state.soloSource) : null;
-  const selected = solo || ((candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path)) ? candidate : sources.find(source=>source.path===curriculum?.steps?.[0]?.source_path) || sources[0]);
+  const selected = solo || ((candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path && step.source_available !== false))
+    ? candidate : firstAvailableCurriculumSource(curriculum,sources));
   if(state.studyReading && selected) return studyReader(selected);
   const bank = selected ? (s.banks||[]).find(b=>b.source && b.source.path===selected.path) : null;
-  const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${(step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
+  const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" ${step.status === 'blocked' ? 'disabled' : ''} onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${step.status === 'blocked' ? 'Source unavailable · restore the course note' : (step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
   return `
     <header class="page-heading"><div><p class="mono">Read one section, then explain it without notes</p><h1>Sources</h1></div></header>
     ${studySourcePicker(sources,selected)}
@@ -557,9 +563,9 @@ function filterSourceList(value){
 function selectCurriculum(index){
   state.selectedCurriculum = index; state.soloSource = '';
   const curriculum = (DATA.study_engine.curricula || [])[index];
-  const firstPath = curriculum?.steps?.[0]?.source_path;
-  const sourceIndex = (DATA.study_engine.sources || []).findIndex(source=>source.path===firstPath);
-  state.selectedSource = Math.max(0, sourceIndex);
+  const sources = DATA.study_engine.sources || [];
+  const first = firstAvailableCurriculumSource(curriculum,sources);
+  state.selectedSource = sources.indexOf(first);
   render();
 }
 
@@ -570,7 +576,7 @@ function openJourneyStep(sourcePath){
 
 async function refreshCurriculum(curriculum){
   const result = await apiPost('/api/study/refresh', {curriculum});
-  if(result){ toast(`${result.created} bank(s) created · ${result.needs_verification} question(s) need review`); refreshState(); }
+  if(result){ toast(`${result.created} bank(s) created · ${result.needs_verification} question(s) need review${result.missing_sources ? ` · ${result.missing_sources} unavailable source(s)` : ''}`); refreshState(); }
 }
 
 async function saveStudyNote(){
