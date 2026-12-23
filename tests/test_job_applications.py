@@ -158,7 +158,7 @@ def test_cockpit_job_renderer_shows_status_history_and_scrubs_markup(tmp_path):
     data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 4, 22))
     data["rows"][0]["role"] = "<unsafe-markup>"
     code = "\n".join(re.search(r"function " + name + r"\(.*?\n}\n", RADAR_JS, re.S).group(0)
-                     for name in ("jobEvidence", "renderJobApplications"))
+                     for name in ("jobEvidence", "jobTone", "renderJobApplications"))
     script = "const DATA={job_applications:" + json.dumps(data) + "};"
     script += "const esc=s=>String(s??'').replaceAll('<','&lt;').replaceAll('>','&gt;');\n" + code
     script += "\nconsole.log(JSON.stringify([renderJobApplications(),(DATA.job_applications={status:'missing'},renderJobApplications()),jobEvidence('gmail:synthetic','submitted'),jobEvidence('gmail:synthetic','feedback')]));"
@@ -221,3 +221,58 @@ def test_digest_overflow_names_omitted_submission_event_and_action_counts(tmp_pa
     assert digest.count('Submitted (verified):') + omitted_submissions == 30
     assert int('Followup:' in digest) + omitted_events == 1
     assert int('Follow-up:' in digest) + omitted_actions == 1
+
+
+def test_job_feedback_accepts_explicit_screening_but_rejects_misclassified_events(tmp_path):
+    import pytest
+
+    base = stamps()[2]
+    assert applications._job_event(dict(base, stage='screening'))['stage'] == 'screening'
+    with pytest.raises(ValueError):
+        applications._job_event(dict(base, stage='unknown'))
+    with pytest.raises(ValueError):
+        applications._job_event(dict(stamps()[1], stage='screening'))
+
+
+def test_cockpit_job_colours_distinguish_progress_from_acknowledgment(tmp_path):
+    import re
+    import shutil
+    import subprocess
+    import pytest
+    from lifeos.radarui import RADAR_JS
+
+    if not shutil.which('node'):
+        pytest.skip('node not installed')
+    defs = {
+        'Waiting': [], 'Receipt': [('feedback', 'Receipt acknowledged', {})],
+        'Unknown': [('feedback', 'A message arrived', {})],
+        'Screening': [('feedback', 'Details requested', {'stage': 'screening'})],
+        'Legacy': [('feedback', 'Employer requests availability this month.', {})],
+        'Interview': [('interview', '', {'when': '2027-01-07T10:00:00+01:00'})],
+        'Cancelled': [('interview', '', {'when': '2027-01-07T10:00:00+01:00'}), ('interview_cancelled', '', {})],
+        'Offered': [('offer', '', {})],
+        'Rejected': [('feedback', 'Details requested', {'stage': 'screening'}), ('rejected', '', {})],
+        'Withdrawn': [('feedback', 'Details requested', {'stage': 'screening'}), ('withdrawn', '', {})],
+        'Followed': [('followup_sent', '', {})],
+    }
+    rows = []
+    for i, (company, events) in enumerate(defs.items()):
+        aid = f'job-{i}'
+        rows.append(row(f'sent-{i}', 'submitted', '2027-01-04T06:00:00+01:00', aid,
+                        company=company, role='Intern', evidence='receipt:example'))
+        for k, (kind, note, extra) in enumerate(events):
+            fields = dict(extra, note=note) if note else extra
+            rows.append(row(f'event-{i}-{k}', kind, f'2027-01-04T{10+k}:00:00+01:00', aid,
+                            evidence='reply:example', **fields))
+    save(tmp_path, rows)
+    data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 4, 22))
+    script = 'const DATA={job_applications:' + json.dumps(data) + '}; const esc=s=>String(s??\'\');\n' + RADAR_JS
+    script += '\nconsole.log(renderJobApplications());'
+    result = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True, encoding='utf-8')
+    classes = dict((company, css) for css, company in re.findall(r'<details class="([^"]+)"><summary><span class="t">(\w+)', result.stdout))
+    for name in ('Waiting', 'Receipt', 'Unknown', 'Cancelled', 'Withdrawn', 'Followed'):
+        assert classes[name] == 'rd-row'
+    for name in ('Screening', 'Legacy', 'Interview', 'Offered'):
+        assert classes[name] == 'rd-row job-proceeding'
+    assert classes['Rejected'] == 'rd-row job-rejected'
+    assert 'Proceeding' in result.stdout
