@@ -158,15 +158,18 @@ def list_curricula(home):
             try:
                 source = _safe_existing_path(home, source_path)
                 _read_source(source)
-            except StudyError:
-                continue
+                available = True
+                source_path = source.relative_to(home.resolve()).as_posix()
+            except (StudyError, OSError):
+                available = False
+                source_path = ""
             clean_steps.append({
                 "id": str(step.get("id") or f"{curriculum_id}-{index:02d}")[:80],
-                "title": str(step.get("title") or source.stem.replace("-", " ").title())[:140],
-                "source_path": source.relative_to(home).as_posix(),
+                "title": str(step.get("title") or (source.stem.replace("-", " ").title() if available else "Unavailable source"))[:140],
+                "source_path": source_path, "source_available": available,
                 "outcomes": [str(value)[:180] for value in step.get("outcomes", []) if str(value).strip()][:8],
                 "prerequisites": [str(value)[:80] for value in step.get("prerequisites", []) if str(value).strip()][:8],
-                "concepts": [_slug(value, "concept") for value in step.get("concepts", []) if str(value).strip()][:40],
+                "concepts": [_slug(value, "concept") for value in (step.get("concepts") or []) if str(value).strip()][:40],
             })
         if clean_steps:
             rows.append({
@@ -341,13 +344,14 @@ def refresh_question_banks(home, curriculum_id=""):
     source_paths = []
     for curriculum in curricula:
         for step in curriculum["steps"]:
-            if step["source_path"] not in source_paths:
+            if step["source_available"] and step["source_path"] not in source_paths:
                 source_paths.append(step["source_path"])
     existing = list_banks(home, include_questions=False)
     by_version = {(row["source"].get("path"), row["source"].get("sha256")): row for row in existing}
     existing_sources = {path for path, _ in by_version}
     result = {"curricula": len(curricula), "sources": len(source_paths), "created": 0, "skipped": 0,
               "stale": 0, "needs_verification": 0, "paths": []}
+    result["missing_sources"] = sum(not step["source_available"] for row in curricula for step in row["steps"])
     for source_path in source_paths:
         source_sha = _sha(_read_source(_safe_existing_path(home, source_path)))
         current = by_version.get((source_path, source_sha))
@@ -612,6 +616,24 @@ def record_attempt(home, question_id, rating, elapsed_seconds=0, exam_id="", res
     return row
 
 
+def _mark_curriculum_progress(curricula, catalog, latest_by_question):
+    for curriculum in curricula:
+        completed = 0
+        for step in curriculum["steps"]:
+            if not step["source_available"]:
+                step["status"] = "blocked"
+                continue
+            question_ids = [qid for qid, question in catalog.items() if question.get("source_path") == step["source_path"]]
+            successful = any((latest_by_question.get(qid) or {}).get("rating") in ("good", "easy") for qid in question_ids)
+            step["status"] = "complete" if successful else "upcoming"
+            completed += int(successful)
+        first_open = next((step for step in curriculum["steps"] if step["status"] == "upcoming"), None)
+        if first_open:
+            first_open["status"] = "current"
+        curriculum["completed_steps"] = completed
+        curriculum["progress_pct"] = round(100 * completed / len(curriculum["steps"])) if curriculum["steps"] else 0
+
+
 def study_snapshot(home, include_content=False):
     """Return the source library, trust pipeline, due queue, and exam history for the Cockpit."""
     home = Path(home)
@@ -687,18 +709,7 @@ def study_snapshot(home, include_content=False):
                      "rating": attempt.get("rating"), "score": score,
                      "missing_count": len(attempt.get("missing_concepts") or [])})
     curricula = list_curricula(home)
-    for curriculum in curricula:
-        completed = 0
-        for step in curriculum["steps"]:
-            question_ids = [qid for qid, question in catalog.items() if question.get("source_path") == step["source_path"]]
-            successful = any((latest_by_question.get(qid) or {}).get("rating") in ("good", "easy") for qid in question_ids)
-            step["status"] = "complete" if successful else "upcoming"
-            completed += int(successful)
-        first_open = next((step for step in curriculum["steps"] if step["status"] != "complete"), None)
-        if first_open:
-            first_open["status"] = "current"
-        curriculum["completed_steps"] = completed
-        curriculum["progress_pct"] = round(100 * completed / len(curriculum["steps"])) if curriculum["steps"] else 0
+    _mark_curriculum_progress(curricula, catalog, latest_by_question)
     return {
         "sources": sources,
         "source_count": len(sources),

@@ -51,7 +51,8 @@ function renderJobApplications(){
   const label = value => String(value || '').replaceAll('_',' ');
   const header = `<h2>Job applications</h2><p>Confirmed by receipt: ${Number(j.confirmed)||0} · Unconfirmed: ${Number(j.pending)||0}</p>`;
   const source = `<p class="mono">Source: ${esc(j.source || 'none')} ${esc((j.revision || '').slice(0,12))}</p>`;
-  if(j.status !== 'ready') return `<section class="card">${header}${source}<p>Ledger unavailable: ${esc(j.status || 'missing')}.</p></section>`;
+  if(j.status !== 'ready') return `<section class="card"><h2>Job applications</h2>${source}
+    <p>Ledger unavailable: ${esc(j.status || 'missing')}. No verified totals.</p></section>`;
   const warning = j.invalid ? `<p role="status">${Number(j.invalid)} invalid/conflicting event(s) excluded; review ledger.</p>` : '';
   const list = rows.map(r => `<details class="rd-row"><summary><span class="t">${esc(r.company)} · ${esc(r.role)}</span>
       <span class="m">${esc(label(r.status))} · ${r.confirmed?'confirmed':'unconfirmed'}</span></summary>

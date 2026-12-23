@@ -142,3 +142,28 @@ def test_unsafe_evidence_and_conflicting_ids_do_not_confirm(tmp_path):
 def test_empty_ledger_sends_truthful_summary(tmp_path):
     save(tmp_path, [])
     assert '0 confirmed; 0 unconfirmed' in applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
+
+
+
+def test_cockpit_job_renderer_shows_status_history_and_scrubs_markup(tmp_path):
+    import re
+    import shutil
+    import subprocess
+    import pytest
+    from lifeos.radarui import RADAR_JS
+
+    if not shutil.which("node"):
+        pytest.skip("node not installed")
+    save(tmp_path, stamps())
+    data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 4, 22))
+    data["rows"][0]["role"] = "<unsafe-markup>"
+    code = "\n".join(re.search(r"function " + name + r"\(.*?\n}\n", RADAR_JS, re.S).group(0)
+                     for name in ("jobEvidence", "renderJobApplications"))
+    script = "const DATA={job_applications:" + json.dumps(data) + "};"
+    script += "const esc=s=>String(s??'').replaceAll('<','&lt;').replaceAll('>','&gt;');\n" + code
+    script += "\nconsole.log(JSON.stringify([renderJobApplications(),(DATA.job_applications={status:'missing'},renderJobApplications())]));"
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, encoding="utf-8")
+    ready, missing = json.loads(result.stdout)
+    assert "Confirmed by receipt: 1" in ready and "receipt:example" in ready
+    assert "&lt;unsafe-markup&gt;" in ready and "<unsafe-markup>" not in ready
+    assert "No verified totals" in missing and "Confirmed by receipt: 0" not in missing

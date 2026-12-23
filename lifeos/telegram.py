@@ -19,7 +19,7 @@ from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank li
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
 from .guard import private_patterns, scan_text
-from .store import store_lock
+from .store import run_lock, store_lock
 
 FIRST_HOUR, LAST_HOUR = 7, 21
 MORNING_HOUR, TOP3_HOUR, EVENING_HOUR = 6, 9, 22
@@ -563,7 +563,8 @@ def tick(home, api, chat_id, now):
     events = read_events(home)
     iso = now.date().isoformat()
     if now.hour in (MORNING_HOUR, EVENING_HOUR) and (Path(home) / eventlog.JOB_LEDGER).exists():
-        _once(home, events, now, f"jobs-{now.hour}", applications.job_brief, api)
+        with run_lock(home, "job-brief", timeout=10):
+            _once(home, read_events(home), now, f"jobs-{now.hour}", applications.job_brief, api)
     if now.hour == MORNING_HOUR:
         _once(home, events, now, "morning", _plan_text, api)
     elif now.hour == TOP3_HOUR:
