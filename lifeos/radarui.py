@@ -13,7 +13,8 @@ function radarStyle(){
 .rd-find{max-width:320px}.rd-list{display:grid}.rd-row{border-top:1px solid var(--hair);padding:2px 0}.rd-row:first-child{border-top:0}.rd-row summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;cursor:pointer;list-style:none;padding:11px 2px}.rd-row summary::-webkit-details-marker{display:none}.rd-row summary:hover{background:color-mix(in srgb,var(--blue) 5%,transparent)}
 .rd-row .t{font-weight:650;font-size:.92rem}.rd-row .m{display:flex;gap:10px;align-items:center;font:.72rem var(--font-mono);color:var(--faint)}.rd-row .m a{color:var(--blue)}.rd-row p{margin:0 2px 12px;color:var(--muted);font-size:.88rem;line-height:1.6;max-width:80ch}.rd-dot{width:8px;height:8px;border-radius:50%;background:var(--moss);display:inline-block}.rd-dot.stale{background:var(--red)}
 .rd-row .m a{display:inline-flex;align-items:center;min-height:44px;padding-inline:8px}
-.job-rejected>summary,.job-proceeding>summary{border-left:3px solid var(--job-tone);padding-inline-start:10px;background:color-mix(in srgb,var(--job-tone) 10%,transparent)}
+.job-rejected>summary,.job-proceeding>summary{border-left:3px solid var(--job-tone);padding-inline-start:10px;
+ background:color-mix(in srgb,var(--job-tone) 10%,transparent)}
 .job-rejected{--job-tone:var(--red)}.job-proceeding{--job-tone:var(--moss)}
 .job-rejected>summary:hover,.job-proceeding>summary:hover{background:color-mix(in srgb,var(--job-tone) 17%,transparent)}
 .job-rejected>summary .m,.job-proceeding>summary .m{color:var(--job-tone);font-weight:650}
@@ -73,14 +74,18 @@ function renderJobApplications(){
   if(j.status !== 'ready') return `<section class="card"><h2>Job applications</h2>${source}
     <p>Ledger unavailable: ${esc(j.status || 'missing')}. No verified totals.</p></section>`;
   const warning = j.invalid ? `<p role="status">${Number(j.invalid)} invalid/conflicting event(s) excluded; review ledger.</p>` : '';
-  const list = rows.map(r => `<details class="rd-row${jobTone(r) ? ' ' + jobTone(r) : ''}"><summary><span class="t">${esc(r.company)} · ${esc(r.role)}</span>
-      <span class="m">${esc(label(r.status))}${jobTone(r) === 'job-proceeding' && r.status === 'feedback' ? ' (Proceeding)' : ''} · ${r.confirmed?'verified submission':'unverified'}</span></summary>
+  const list = rows.map(r => {
+    const tone = jobTone(r), isScreening = tone === 'job-proceeding' && r.status === 'feedback';
+    const status = label(r.status) + (isScreening ? ' (Proceeding)' : '');
+    return `<details class="rd-row${tone ? ' ' + tone : ''}"><summary><span class="t">${esc(r.company)} · ${esc(r.role)}</span>
+      <span class="m">${esc(status)} · ${r.confirmed?'verified submission':'unverified'}</span></summary>
       <p>Submission: ${esc(r.submitted_at || 'not verified')} ${jobEvidence(r.submission_evidence,'submitted')}</p>
       ${r.interview_at ? `<p>Interview: ${esc(r.interview_at)} ${jobEvidence(r.interview_evidence,'interview')}</p>` : ''}
       ${r.followup_at ? `<p>Follow-up: ${esc(r.followup_at)}</p>` : ''}
       <ul class="list">${r.events.map(e => `<li><div>${esc(label(e.kind))} · ${esc(e.at)}
       ${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.when ? `<p>Scheduled: ${esc(e.when)}</p>` : ''}
-      ${jobEvidence(e.evidence,e.kind)}</div></li>`).join('')}</ul></details>`).join('');
+      ${jobEvidence(e.evidence,e.kind)}</div></li>`).join('')}</ul></details>`;
+  }).join('');
   return `<section class="card">${header}${source}${warning}${list || '<p>No job application events recorded yet.</p>'}</section>`;
 }
 function renderApplications(){
