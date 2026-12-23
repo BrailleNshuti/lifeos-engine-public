@@ -19,7 +19,7 @@ from .quizbank import BANK, find_question, load_bank  # noqa: F401  (the bank li
 from .dayview import day_view
 from .tgtext import due_lines as _due_lines, plan_text as _plan_text, top3_text as _top3_text  # noqa: F401  (the plan text lives in tgtext)
 from .guard import private_patterns, scan_text
-from .store import store_lock
+from .store import run_lock, store_lock
 
 FIRST_HOUR, LAST_HOUR = 7, 21
 MORNING_HOUR, TOP3_HOUR, EVENING_HOUR = 6, 9, 22
@@ -47,6 +47,7 @@ def read_events(home):
 
 
 _add = tgreceipt.append
+_once = tgreceipt.once
 
 
 def _lookup_question(home, qid, today=None, events=None):
@@ -535,14 +536,6 @@ def _evening_text(home, now):
     return "\n".join(lines)
 
 
-def _once(home, events, now, kind, make, api):
-    iso = now.date().isoformat()
-    if any(e["t"] == "brief" and e["day"] == iso and e["kind"] == kind for e in events):
-        return
-    api.send(make(home, now))
-    _add(home, {"t": "brief", "day": iso, "kind": kind})
-
-
 def tick(home, api, chat_id, now):
     try:
         _send_reminders(home, getattr(api, "send_reminder", api.send), read_events(home), now)
@@ -562,6 +555,9 @@ def tick(home, api, chat_id, now):
         return  # Do not rotate the outstanding question while a delivery needs replay.
     events = read_events(home)
     iso = now.date().isoformat()
+    if now.hour in (MORNING_HOUR, EVENING_HOUR) and (Path(home) / eventlog.JOB_LEDGER).exists():
+        with run_lock(home, "job-brief", timeout=10):
+            _once(home, read_events(home), now, f"jobs-{now.hour}", applications.job_brief, api)
     if now.hour == MORNING_HOUR:
         _once(home, events, now, "morning", _plan_text, api)
     elif now.hour == TOP3_HOUR:

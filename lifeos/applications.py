@@ -4,10 +4,15 @@ Line format: `- 2027-01-15 | kind | item | status | next step` (kind: masters, j
 Open rows (status not done, rejected, offer, withdrawn) that fall due within 14 days, or are overdue, are listed first.
 A row that holds a secret (password, ID number, token) is dropped, never shown; a row whose next step looks like contact details keeps its date and item and hides the step."""
 import datetime as dt
+import json
 import re
 from pathlib import Path
 
-from .guard import scan_text
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from . import eventlog, store
+from .guard import private_patterns, scan_text
 
 CLOSED = {"done", "rejected", "offer", "withdrawn"}
 SOON_DAYS = 14
@@ -74,3 +79,197 @@ def summary(home, today):
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     due = [r for r in rows if r["status"] not in CLOSED and r["days_left"] <= SOON_DAYS]
     return {"rows": rows, "counts": counts, "due": due}
+
+
+# One private append-only ledger. This is separate from application deadlines.
+JOB_KINDS = {"pending", "submitted", "feedback", "interview", "interview_cancelled", "followup", "followup_sent",
+             "offer", "rejected", "withdrawn"}
+JOB_TERMINAL = {"offer", "rejected", "withdrawn"}
+JOB_EVIDENCE = JOB_KINDS - {"pending", "followup"}
+JOB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
+JOB_REF = re.compile(r"[A-Za-z][A-Za-z0-9._:-]{1,119}\Z")
+
+
+def _berlin_time(value):
+    # The writer records Berlin wall time with the correct +01:00/+02:00 offset.
+    # Both fall-back occurrences belong to the same overnight window.
+    if not isinstance(value, str):
+        raise ValueError("Berlin time must be text")
+    parsed = dt.datetime.fromisoformat(value)
+    if parsed.utcoffset() not in (dt.timedelta(hours=1), dt.timedelta(hours=2)):
+        raise ValueError("Berlin time needs a +01:00 or +02:00 offset")
+    try:
+        berlin = parsed.astimezone(ZoneInfo("Europe/Berlin"))
+        if berlin.replace(tzinfo=None) != parsed.replace(tzinfo=None) or berlin.utcoffset() != parsed.utcoffset():
+            raise ValueError("Timestamp is not a valid Berlin wall time")
+    except ZoneInfoNotFoundError:
+        pass  # Some Windows installations lack timezone data; the explicit offset still orders events.
+    return parsed
+
+
+def _safe_job_text(value, limit):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit or any(ord(c) < 32 for c in value):
+        raise ValueError("Invalid job text")
+    if scan_text(value, private_patterns(), allow_mark=False):
+        raise ValueError("Job text failed privacy guard")
+    return value.strip()
+
+
+def _evidence(value):
+    text = _safe_job_text(value, 240)
+    if JOB_REF.fullmatch(text):
+        return text
+    parsed = urlsplit(text)
+    if (parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password
+            and not parsed.query and not parsed.fragment and not any(c.isspace() for c in text)):
+        return text
+    raise ValueError("Evidence must be an opaque reference or scrubbed HTTPS URL")
+
+
+def _job_event(row):
+    if not isinstance(row, dict) or row.get("kind") not in JOB_KINDS:
+        raise ValueError("Unknown job event")
+    event = {"kind": row["kind"], "at": _berlin_time(row.get("at")).isoformat(timespec="seconds")}
+    for key in ("event_id", "application_id"):
+        val = row.get(key)
+        if not isinstance(val, str) or not JOB_ID.fullmatch(val) or scan_text(val, private_patterns(), allow_mark=False):
+            raise ValueError("Invalid application/event ID")
+        event[key] = val
+    for key, limit in (("company", 100), ("role", 140), ("note", 180)):
+        if key in row:
+            event[key] = _safe_job_text(row[key], limit)
+    if "evidence" in row:
+        event["evidence"] = _evidence(row["evidence"])
+    if row["kind"] in JOB_EVIDENCE and "evidence" not in event:
+        raise ValueError("Evidence reference required")
+    if row["kind"] in {"interview", "followup"}:
+        event["when"] = _berlin_time(row.get("when")).isoformat(timespec="seconds")
+    return event
+
+
+def _events(lines):
+    rows, seen, bad_ids, invalid = [], {}, set(), 0
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            row = _job_event(json.loads(line))
+            old = seen.get(row["event_id"])
+            if old is not None:
+                if old != row:
+                    invalid += 1
+                    bad_ids.add(row["event_id"])
+                continue
+            seen[row["event_id"]] = row
+            rows.append(row)
+        except (ValueError, TypeError):
+            invalid += 1
+    return [row for row in rows if row["event_id"] not in bad_ids], invalid
+
+
+def append_job_event(home, event):
+    """Write on the checked-out private canonical branch; duplicate event IDs are idempotent."""
+    eventlog.require_job_branch(home)
+    path = Path(home) / eventlog.JOB_LEDGER
+    clean = _job_event(event)
+    with store.run_lock(home, "job-applications", timeout=10):
+        raw = path.read_bytes() if path.is_file() else b""
+        old, invalid = _events(raw.decode("utf-8").splitlines())
+        if invalid:
+            raise ValueError("Ledger contains invalid events; review before writing")
+        existing = next((row for row in old if row["event_id"] == clean["event_id"]), None)
+        if existing == clean:
+            return False
+        if existing:
+            raise ValueError("Conflicting event ID")
+        if not any(row["application_id"] == clean["application_id"] for row in old):
+            if not all(key in clean for key in ("company", "role")):
+                raise ValueError("First event requires company and role")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if raw and not raw.endswith(b"\n"):
+            raw += b"\n"
+        store.atomic_write_bytes(path, raw + (json.dumps(clean, ensure_ascii=False) + "\n").encode("utf-8"))
+        return True
+
+
+def _apply_job_event(app, event):
+    kind = event["kind"]
+    app["events"].append(event)
+    app["updated_at"] = event["at"]
+    if kind == "submitted":
+        app.update(confirmed=True, submitted_at=event["at"], submission_evidence=event["evidence"], status=kind)
+    elif kind == "interview":
+        app.update(status=kind, interview_at=event["when"], interview_evidence=event["evidence"])
+    elif kind == "interview_cancelled":
+        app.update(status="feedback", interview_at="", interview_evidence="")
+    elif kind == "followup":
+        app["followup_at"] = event["when"]
+    elif kind == "followup_sent":
+        app["followup_at"] = ""
+    elif kind in JOB_TERMINAL:
+        app.update(status=kind, interview_at="", interview_evidence="", followup_at="")
+    elif kind == "feedback" and not app["interview_at"]:
+        app["status"] = kind
+
+
+def job_snapshot(home, now, display=False):
+    """Project validated events onto one row per application. Never infer confirmation from a pending event."""
+    data = eventlog.job_ledger(home, display)
+    events, invalid = _events(data.pop("lines"))
+    rows = {}
+    for event in sorted(events, key=lambda e: _berlin_time(e["at"])):
+        if _berlin_time(event["at"]).replace(tzinfo=None) > now.replace(tzinfo=None):
+            continue
+        aid = event["application_id"]
+        if aid not in rows:
+            if not all(key in event for key in ("company", "role")):
+                invalid += 1
+                continue
+            rows[aid] = {"application_id": aid, "company": event["company"], "role": event["role"], "status": "pending",
+                         "confirmed": False, "submitted_at": "", "submission_evidence": "", "events": [],
+                         "interview_at": "", "interview_evidence": "", "followup_at": "", "updated_at": ""}
+        if rows[aid]["status"] in JOB_TERMINAL:
+            invalid += 1
+            continue
+        _apply_job_event(rows[aid], event)
+    listing = sorted(rows.values(), key=lambda r: _berlin_time(r["updated_at"]), reverse=True)
+    data.update(rows=listing, invalid=invalid, confirmed=sum(r["confirmed"] for r in listing),
+                pending=sum(not r["confirmed"] for r in listing))
+    return data
+
+
+def job_brief(home, now):
+    """Fixed Berlin windows [previous 22:00, 06:00) and [06:00, 22:00), regardless of delayed ticks."""
+    end = now.replace(hour=6 if now.hour == 6 else 22, minute=0, second=0, microsecond=0, tzinfo=None)
+    start = end - dt.timedelta(hours=8 if end.hour == 6 else 16)
+    # Exclude events right at the next window boundary from the current digest's state as well.
+    data = job_snapshot(home, end - dt.timedelta(microseconds=1))
+    lines = [f"Job applications | {start:%d %b %H:%M} to {end:%d %b %H:%M} Berlin"]
+    if data["status"] != "ready":
+        return lines[0] + "\nLedger not available; no verified totals."
+    lines.append(f"All time: {data['confirmed']} verified submissions; {data['pending']} unverified.")
+    changes = []
+    for app in data["rows"]:
+        events = [e for e in app["events"] if start <= _berlin_time(e["at"]).replace(tzinfo=None) < end]
+        for event in events:
+            label = event["kind"].replace("_", " ").capitalize() if event["kind"] != "pending" else "pending (not confirmed)"
+            if event["kind"] == "submitted":
+                sent = re.match(r"gmail(?:-sent)?:", event.get("evidence", ""), re.I)
+                label = "Submitted (sent email record; employer acknowledgment not established)" if sent else "Submitted (verified)"
+            changes.append(f"{label}: {app['company']} - {app['role']}" + (f" | {event['note']}" if event.get("note") else ""))
+    lines += changes[:6] or ["No new recorded events in this window."]
+    if len(changes) > 6:
+        lines.append(f"{len(changes) - 6} more event(s) in Cockpit history.")
+    for app in data["rows"]:
+        for key, label in (("interview_at", "Interview"), ("followup_at", "Follow-up")):
+            if app[key]:
+                when = _berlin_time(app[key]).replace(tzinfo=None)
+                if key == "interview_at" and when < end:
+                    continue
+                if when <= end + dt.timedelta(days=7):
+                    lines.append(f"{label}: {app['company']} | {when:%d %b %H:%M}" + (" (overdue)" if when < end else ""))
+    if data["invalid"]:
+        lines.append(f"Warning: {data['invalid']} invalid/conflicting event(s) excluded; review ledger.")
+    # Telegram's API splits at 3500 characters; bound one digest to avoid partial-send duplicates.
+    text = "\n".join(lines)
+    return text if len(text) <= 3200 else text[:3100].rsplit("\n", 1)[0] + "\nMore next actions in Cockpit."
