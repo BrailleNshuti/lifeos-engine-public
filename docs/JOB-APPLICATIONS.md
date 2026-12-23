@@ -18,7 +18,7 @@ then refresh/reload the live Cockpit if necessary. Its data version already incl
 ```jsonl
 {"event_id":"event-01","application_id":"job-01","kind":"pending","at":"2027-01-04T06:10:00+01:00","company":"Example Studio","role":"Data intern"}
 {"event_id":"event-02","application_id":"job-01","kind":"submitted","at":"2027-01-04T06:15:00+01:00","evidence":"receipt:example"}
-{"event_id":"event-03","application_id":"job-01","kind":"feedback","at":"2027-01-05T07:00:00+01:00","evidence":"reply:example","note":"Screening requested"}
+{"event_id":"event-03","application_id":"job-01","kind":"feedback","at":"2027-01-05T07:00:00+01:00","evidence":"reply:example","stage":"screening","note":"Screening requested"}
 {"event_id":"event-04","application_id":"job-01","kind":"interview","at":"2027-01-05T08:00:00+01:00","evidence":"calendar:example","when":"2027-01-08T11:00:00+01:00"}
 {"event_id":"event-05","application_id":"job-01","kind":"followup","at":"2027-01-05T09:00:00+01:00","when":"2027-01-09T10:00:00+01:00"}
 ```
@@ -31,6 +31,7 @@ then refresh/reload the live Cockpit if necessary. Its data version already incl
   evidence. Evidence is an opaque reference to privately stored proof, or a scrubbed HTTPS URL without userinfo, query or
   fragment. For verified email dispatch use `gmail:opaque-reference` (or `gmail-sent:opaque-reference`) to distinguish a sent record from employer acknowledgment.
   Never include contact details, receipt bodies, IDs issued by authorities, credentials or sensitive links.
+- Use optional `"stage":"screening"` on an evidenced `feedback` event only for an employer's substantive screening request, not routine acknowledgment. Cockpit marks screening, interviews and offers green; rejection red; ordinary receipts and waiting neutral. Legacy explicit screening notes still work.
 - `interview` and `followup` require `when`; a newer interview schedule replaces the previous schedule, cancellation
   removes it, `followup_sent` clears its follow-up date. Offer, rejection and withdrawal are terminal and clear action dates.
 - Repeated identical event IDs are idempotent. Conflicting IDs and invalid rows are excluded and flagged; review them

@@ -138,6 +138,10 @@ def _job_event(row):
     for key, limit in (("company", 100), ("role", 140), ("note", 180)):
         if key in row:
             event[key] = _safe_job_text(row[key], limit)
+    if "stage" in row:
+        if row["kind"] != "feedback" or row["stage"] != "screening":
+            raise ValueError("Invalid feedback stage")
+        event["stage"] = "screening"
     if "evidence" in row:
         event["evidence"] = _evidence(row["evidence"])
     if row["kind"] in JOB_EVIDENCE and "evidence" not in event:
