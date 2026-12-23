@@ -12,7 +12,7 @@ import random
 import re
 from pathlib import Path
 
-from . import coveredrecall, daily, eventlog, examstyle, genq, lessonplan, mockcount, paperfile, paperweek, sqldrill, writing
+from . import coveredscope, daily, eventlog, examstyle, genq, lessonplan, mockcount, paperfile, paperweek, sqldrill, writing
 from .store import atomic_write_bytes, store_lock
 
 SQL_POINTS = (6, 6, 8)
@@ -124,9 +124,9 @@ def coverage(home, topic, day):
     code = next((c for c, t in lessonplan.COURSES.items() if t == topic), None)
     if not code:
         return None
-    if coveredrecall.enabled(home):
+    if coveredscope.enabled(home):
         # Use the same explicit unit confirmations and checkpoint as Telegram.
-        rows = coveredrecall.eligible_rows(home, day)
+        rows = coveredscope.eligible_rows(home, day)
         cov = lessonplan.coverage(home, rows, code, day + dt.timedelta(days=1))
         return cov if not cov["total"] or cov["covered"] < cov["total"] else None
     cov = lessonplan.coverage(home, daily.load(home), code, day)
@@ -204,14 +204,14 @@ def build(home, topic, seed, date_iso, style=None, name=None):
     total = sum(k["points"] for k in key) + sum(t["points"] for t in sql) + sum(t["points"] for t in written)
     mpp = (style or {}).get("minutes_per_point") or 1.0
     minutes = 15 if mini else (45 if topic == "it-architecture" else POOL_MINUTES) if pool_file(home, topic).is_file() else round(total * mpp)
-    minutes = round(total * mpp) if mode == "partial" or (topic == WEAKEST and mode == "practice" and coveredrecall.enabled(home)) else minutes
+    minutes = round(total * mpp) if mode == "partial" or (topic == WEAKEST and mode == "practice" and coveredscope.enabled(home)) else minutes
     label = {"mixed": "Mixed mock", "mini": "Mini quiz", "practice": "Multiple-choice practice", "partial": "Partial mock"}[mode]
     meta = {"topic": topic, "mc": key, "sql": sql, "written": written, "total": total, "minutes": minutes, "mini": mini, "mode": mode,
             "assumed": pool_file(home, topic).is_file() or mini or mode in ("practice", "partial")}
     if cov:
         meta["coverage"] = {"label": cov["label"], "covered": cov["covered"], "total": cov["total"]}
     scope = f"Covers {cov['label']} only: nothing taught later is tested." if cov else ""
-    if topic == WEAKEST and mode == "practice" and coveredrecall.enabled(home):
+    if topic == WEAKEST and mode == "practice" and coveredscope.enabled(home):
         scope = "Covered-unit practice only; does not count towards whole-course readiness."
     return _write(home, name or f"exam-{topic}{'-mini' if mini else ''}-{date_iso}", f"{label}: {topic} · {date_iso}", meta, scope)
 
@@ -229,7 +229,7 @@ def _keyed(mc, topic, rng):
 def build_from_paper(home, paper, date_iso, name=None):
     """A sheet that is one practice-paper file: its questions in its order, its key, its open parts with their mark schemes."""
     topic = paper["stem"].rsplit("-paper-", 1)[0]
-    if coveredrecall.enabled(home) and coverage(home, topic, dt.date.fromisoformat(date_iso)) is not None:
+    if coveredscope.enabled(home) and coverage(home, topic, dt.date.fromisoformat(date_iso)) is not None:
         raise ValueError("A whole paper requires all course units to be eligible.")
     key = [{"question": q["question"], "options": q["options"], "answer": q["letter"], "why": q["why"],
             "skill": f"{topic}:{q['lesson'] or 'paper'}", "tags": {}, "points": 3} for q in paper["mc"]]
@@ -365,7 +365,7 @@ def _weakest_parts(home, day, slot, used=None):
         wrong[lesson] = wrong.get(lesson, 0) + n
     exclude = (used or {}).get("mc")
     courses = weakest_topics(home, day)
-    covs = {topic: coverage(home, topic, day) for topic in courses} if coveredrecall.enabled(home) else {}
+    covs = {topic: coverage(home, topic, day) for topic in courses} if coveredscope.enabled(home) else {}
     partial = any(cov is not None for cov in covs.values())
     for topic in courses:
         cov = covs.get(topic)
@@ -393,7 +393,7 @@ def topics(home):
 
 def sunday_modes(home, elective_topics):
     available = topics(home)
-    if coveredrecall.enabled(home):
+    if coveredscope.enabled(home):
         day = dt.date.today()
         mixed = {topic for topic in elective_topics if topic in available and coverage(home, topic, day) is None
                  and _parts(home, topic, False, 0)[3] == "mixed"}
@@ -581,8 +581,8 @@ def _finish(home, sheet, answers, today, recall=True, meta=None):
 def _in_play(home, rows, topic, day):
     """A course gets its own Sunday papers when it was taught that week (Monday to Sunday) or is finished and its exam is next."""
     code = next(c for c, t in lessonplan.COURSES.items() if t == topic)
-    if coveredrecall.enabled(home):
-        rows = coveredrecall.eligible_rows(home, day)
+    if coveredscope.enabled(home):
+        rows = coveredscope.eligible_rows(home, day)
         cov = lessonplan.coverage(home, rows, code, day + dt.timedelta(days=1))
     else:
         cov = lessonplan.coverage(home, rows, code, day)
@@ -615,7 +615,7 @@ def paper_plan(home, day):
     exam_day = min((d for d in exams if d >= day and set(exams[d]) & set(near)), default=None)
     if near and exam_day and 2 <= (exam_day - day).days <= 6:
         papers = [_paper(home, t, day, 1) for t in near]
-        if coveredrecall.enabled(home) and any(coverage(home, t, day) is not None for t in near):
+        if coveredscope.enabled(home) and any(coverage(home, t, day) is not None for t in near):
             mc, _, _, _ = _weakest_parts(home, day, None)
             if len(mc) >= PARTIAL_MIN:
                 papers.append({"topic": WEAKEST, "count": 1, "state": "weakest-partial", "minutes": 3 * len(mc),
