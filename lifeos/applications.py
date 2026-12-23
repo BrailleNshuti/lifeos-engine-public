@@ -247,12 +247,15 @@ def job_brief(home, now):
     lines = [f"Job applications | {start:%d %b %H:%M} to {end:%d %b %H:%M} Berlin"]
     if data["status"] != "ready":
         return lines[0] + "\nLedger not available; no verified totals."
-    lines.append(f"All time: {data['confirmed']} confirmed; {data['pending']} unconfirmed.")
+    lines.append(f"All time: {data['confirmed']} verified submissions; {data['pending']} unverified.")
     changes = []
     for app in data["rows"]:
         events = [e for e in app["events"] if start <= _berlin_time(e["at"]).replace(tzinfo=None) < end]
         for event in events:
             label = event["kind"].replace("_", " ").capitalize() if event["kind"] != "pending" else "pending (not confirmed)"
+            if event["kind"] == "submitted":
+                sent = re.match(r"gmail(?:-sent)?:", event.get("evidence", ""), re.I)
+                label = "Submitted (sent email record; employer acknowledgment not established)" if sent else "Submitted (verified)"
             changes.append(f"{label}: {app['company']} - {app['role']}" + (f" | {event['note']}" if event.get("note") else ""))
     lines += changes[:6] or ["No new recorded events in this window."]
     if len(changes) > 6:

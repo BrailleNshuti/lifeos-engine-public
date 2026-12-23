@@ -1,7 +1,7 @@
 # Job applications ledger
 
 A read-only job application history is available in Cockpit: Direction > Applications. The existing deadline register in
-`life/applications.md` remains separate. Only a submitted event with verified evidence makes a position count as confirmed.
+`life/applications.md` remains separate. Only a submitted event with verified evidence makes a position count as a verified submission (dispatch or receipt, not necessarily employer acknowledgment).
 The engine does not submit applications, send follow-ups, email employers, or infer a receipt from an approved draft.
 
 ## Private canonical source
@@ -29,7 +29,8 @@ then refresh/reload the live Cockpit if necessary. Its data version already incl
 - First event requires a company and role. Record `pending` until submission confirmation is independently observed.
 - `submitted`, `feedback`, `interview`, `interview_cancelled`, `followup_sent`, `offer`, `rejected`, `withdrawn` require
   evidence. Evidence is an opaque reference to privately stored proof, or a scrubbed HTTPS URL without userinfo, query or
-  fragment. Never include contact details, receipt bodies, IDs issued by authorities, credentials or sensitive links.
+  fragment. For verified email dispatch use `gmail:opaque-reference` (or `gmail-sent:opaque-reference`) to distinguish a sent record from employer acknowledgment.
+  Never include contact details, receipt bodies, IDs issued by authorities, credentials or sensitive links.
 - `interview` and `followup` require `when`; a newer interview schedule replaces the previous schedule, cancellation
   removes it, `followup_sent` clears its follow-up date. Offer, rejection and withdrawal are terminal and clear action dates.
 - Repeated identical event IDs are idempotent. Conflicting IDs and invalid rows are excluded and flagged; review them

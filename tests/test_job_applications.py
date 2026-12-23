@@ -141,7 +141,7 @@ def test_unsafe_evidence_and_conflicting_ids_do_not_confirm(tmp_path):
 
 def test_empty_ledger_sends_truthful_summary(tmp_path):
     save(tmp_path, [])
-    assert '0 confirmed; 0 unconfirmed' in applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
+    assert '0 verified submissions; 0 unverified' in applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
 
 
 
@@ -161,9 +161,20 @@ def test_cockpit_job_renderer_shows_status_history_and_scrubs_markup(tmp_path):
                      for name in ("jobEvidence", "renderJobApplications"))
     script = "const DATA={job_applications:" + json.dumps(data) + "};"
     script += "const esc=s=>String(s??'').replaceAll('<','&lt;').replaceAll('>','&gt;');\n" + code
-    script += "\nconsole.log(JSON.stringify([renderJobApplications(),(DATA.job_applications={status:'missing'},renderJobApplications())]));"
+    script += "\nconsole.log(JSON.stringify([renderJobApplications(),(DATA.job_applications={status:'missing'},renderJobApplications()),jobEvidence('gmail:synthetic','submitted'),jobEvidence('gmail:synthetic','feedback')]));"
     result = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, encoding="utf-8")
-    ready, missing = json.loads(result.stdout)
-    assert "Confirmed by receipt: 1" in ready and "receipt:example" in ready
+    ready, missing, email_evidence, feedback_evidence = json.loads(result.stdout)
+    assert "Verified submissions: 1" in ready and "receipt:example" in ready
     assert "&lt;unsafe-markup&gt;" in ready and "<unsafe-markup>" not in ready
-    assert "No verified totals" in missing and "Confirmed by receipt: 0" not in missing
+    assert "No verified totals" in missing and "Verified submissions: 0" not in missing
+
+    assert "Sent email record (not employer acknowledgment)" in email_evidence and "<a " not in email_evidence
+    assert feedback_evidence == "gmail:synthetic"
+
+
+def test_sent_email_evidence_proves_dispatch_not_employer_response(tmp_path):
+    save(tmp_path, stamps()[:1] + [dict(stamps()[1], evidence='gmail:synthetic')])
+    snapshot = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 4, 22))
+    assert snapshot['confirmed'] == 1 and snapshot['rows'][0]['status'] == 'submitted'
+    text = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
+    assert '1 verified submissions' in text and 'employer acknowledgment not established' in text
