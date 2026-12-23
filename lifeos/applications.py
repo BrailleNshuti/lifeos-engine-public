@@ -216,6 +216,30 @@ def _apply_job_event(app, event):
         app["status"] = kind
 
 
+def _first_job_delivery(app):
+    first = None
+    for event in app["events"]:
+        if event["kind"] == "pending" and event["event_id"].startswith("bounce-"):
+            first = None  # A failed dispatch is not a successful application.
+        elif event["kind"] == "submitted" and first is None:
+            first = _berlin_time(event["at"]).date()
+    return first
+
+
+def _job_goal_counts(rows, now):
+    """Use Berlin wall-clock dates and first evidenced delivery after the latest known bounce."""
+    today = now.date()
+    monday = today - dt.timedelta(days=today.weekday())
+    submitted = []
+    for app in rows:
+        first = _first_job_delivery(app)
+        app["goal_verified"] = first is not None  # display-only; digest projection is unchanged
+        if first is not None:
+            submitted.append(first)
+    return {"today": sum(d == today for d in submitted), "week": sum(monday <= d <= today for d in submitted),
+            "verified": len(submitted), "date": today.isoformat(), "week_start": monday.isoformat()}
+
+
 def job_snapshot(home, now, display=False):
     """Project validated events onto one row per application. Never infer confirmation from a pending event."""
     data = eventlog.job_ledger(home, display)
@@ -238,7 +262,7 @@ def job_snapshot(home, now, display=False):
         _apply_job_event(rows[aid], event)
     listing = sorted(rows.values(), key=lambda r: _berlin_time(r["updated_at"]), reverse=True)
     data.update(rows=listing, invalid=invalid, confirmed=sum(r["confirmed"] for r in listing),
-                pending=sum(not r["confirmed"] for r in listing))
+                pending=sum(not r["confirmed"] for r in listing), goals=_job_goal_counts(listing, now))
     return data
 
 

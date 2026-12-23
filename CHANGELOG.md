@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Job Cockpit: daily and Monday–Sunday verified goals, distinct red/green/gold outcomes, and stronger accessible status colours.
+
 - Colour job application rows in the Cockpit: rejected red; evidenced screening, interview or offer green; waiting and receipt acknowledgments neutral. Feedback events may carry `stage: screening`.
 - Show verified job application submissions, interview/follow-up history and twice-daily digests from one private ledger. Digests list first verified submissions once per window before other events and report precise overflow counts.
 - Keep unavailable curriculum steps visible and blocked; retain them in coverage, skip their banks during refresh, and report missing sources.
