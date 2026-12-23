@@ -47,6 +47,7 @@ def read_events(home):
 
 
 _add = tgreceipt.append
+_once = tgreceipt.once
 
 
 def _lookup_question(home, qid, today=None, events=None):
@@ -533,14 +534,6 @@ def _evening_text(home, now):
     lines += lowblock.evening_lines(home, now.date())
     lines.append("💬 Quote: " + QUOTES[now.toordinal() % len(QUOTES)])
     return "\n".join(lines)
-
-
-def _once(home, events, now, kind, make, api):
-    iso = now.date().isoformat()
-    if any(e["t"] == "brief" and e["day"] == iso and e["kind"] == kind for e in events):
-        return
-    api.send(make(home, now))
-    _add(home, {"t": "brief", "day": iso, "kind": kind})
 
 
 def tick(home, api, chat_id, now):
