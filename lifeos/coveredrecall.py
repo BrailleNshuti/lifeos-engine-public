@@ -305,6 +305,11 @@ def _display_events(home):
             continue
 
 
+def eligible_rows(home, day):
+    """Read-only covered lesson evidence for other study surfaces."""
+    return list(_lessons(home, day, list(_display_events(home))))
+
+
 def display(home, day):
     if not enabled(home):
         return None

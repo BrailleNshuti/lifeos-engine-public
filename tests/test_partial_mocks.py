@@ -118,3 +118,56 @@ def test_sunday_and_saturday_morning_plans(tmp_path):
     saturday = tgtext.plan_text(tmp_path, dt.datetime(2030, 1, 5, 6, 0))
     assert "mock prep" in saturday and "Every hour from 07:00" not in saturday
     assert "Rounds 07:00 to 12:00" in saturday and saturday.rstrip().endswith("quiet from 13:00.")
+
+def test_explicit_mocks_ignore_served_logs_and_follow_checkpoint(tmp_path):
+    from lifeos import dbcheckpoint
+    _home(tmp_path, served=14, de_served=6)
+    (tmp_path / "life").mkdir()
+    (tmp_path / "life" / "covered-recall.json").write_text(json.dumps({
+        "starts": "2030-01-05",
+        "units": {"db": {"1": ["db-01", "db-02"],
+                         "2": [f"db-{i:02d}" for i in range(3, 15)]},
+                  "de": {"1": ["de-01"]}},
+        "checkpoint_db_unit1": True}), encoding="utf-8")
+    (tmp_path / "life" / "exams.md").write_text(
+        "- 2030-01-10 | database | exam | 3 | booked\n"
+        "- 2030-01-10 | data-engineering | exam | 3 | booked\n", encoding="utf-8")
+    log = tmp_path / "logs" / "hourly.jsonl"
+    now = dt.datetime.combine(SUNDAY, dt.time(9))
+    events = []
+    def save():
+        log.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+    def covered(course, unit):
+        events.append({"t": "covered_unit", "at": SUNDAY.isoformat(), "course": course, "unit": unit})
+        save()
+    assert fullexam.coverage(tmp_path, "database", SUNDAY)["covered"] == 0
+    with pytest.raises(ValueError):
+        fullexam.build(tmp_path, "database", 3, SUNDAY.isoformat())
+    with pytest.raises(ValueError):
+        fullexam.build(tmp_path, fullexam.WEAKEST, 3, SUNDAY.isoformat())
+    covered("db", "1")
+    covered("db", "2")
+    covered("de", "1")
+    cov = fullexam.coverage(tmp_path, "database", SUNDAY)
+    assert cov["tags"] == {"db-01", "db-02"}
+    key = _key(fullexam.build(tmp_path, "database", 3, SUNDAY.isoformat())[0])
+    assert key["mode"] == "partial" and not key["sql"] and not key["written"]
+    assert {q["skill"].split(":")[-1] for q in key["mc"]} <= cov["tags"]
+    key = _key(fullexam.build(tmp_path, "database:mini", 5, SUNDAY.isoformat())[0])
+    assert {q["skill"].split(":")[-1] for q in key["mc"]} <= cov["tags"]
+    weak = _key(fullexam.build(tmp_path, fullexam.WEAKEST, 3, SUNDAY.isoformat())[0])
+    assert {q["skill"].split(":")[-1] for q in weak["mc"]} <= {"db-01", "db-02", "de-01"}
+    assert weak["mode"] == "practice" and not weak["written"]
+    with pytest.raises(ValueError, match="whole paper requires"):
+        fullexam.build_from_paper(tmp_path, {"stem": "database-paper-01"}, SUNDAY.isoformat())
+    plan = fullexam.paper_plan(tmp_path, SUNDAY)
+    assert all(p["state"] not in ("full", "weakest") for p in plan)
+    assert any(p["state"] == "weakest-partial" for p in plan)
+    form = dbcheckpoint.FORMS[0][0]
+    events += [dbcheckpoint._event(dbcheckpoint.ISSUED, form, now),
+               dbcheckpoint._event(dbcheckpoint.SCORED, form, now, picks=dbcheckpoint.answer_key(form))]
+    save()
+    assert fullexam.coverage(tmp_path, "database", SUNDAY) is None
+    key = _key(fullexam.build(tmp_path, "database", 3, SUNDAY.isoformat())[0])
+    assert key["mode"] == "mixed" and len(key["sql"]) == 3
+    assert fullexam.coverage(tmp_path, "data-engineering", SUNDAY)["covered"] == 1
