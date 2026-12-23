@@ -120,7 +120,7 @@ def test_sunday_and_saturday_morning_plans(tmp_path):
     assert "Rounds 07:00 to 12:00" in saturday and saturday.rstrip().endswith("quiet from 13:00.")
 
 def test_explicit_mocks_ignore_served_logs_and_follow_checkpoint(tmp_path):
-    from lifeos import dbcheckpoint
+    from lifeos import coveredscope, dbcheckpoint
     _home(tmp_path, served=14, de_served=6)
     (tmp_path / "life").mkdir()
     (tmp_path / "life" / "covered-recall.json").write_text(json.dumps({
@@ -140,6 +140,8 @@ def test_explicit_mocks_ignore_served_logs_and_follow_checkpoint(tmp_path):
     def covered(course, unit):
         events.append({"t": "covered_unit", "at": SUNDAY.isoformat(), "course": course, "unit": unit})
         save()
+    assert coveredscope.enabled(tmp_path)
+    assert coveredscope.eligible_rows(tmp_path, SUNDAY) == []
     assert fullexam.coverage(tmp_path, "database", SUNDAY)["covered"] == 0
     with pytest.raises(ValueError):
         fullexam.build(tmp_path, "database", 3, SUNDAY.isoformat())
@@ -150,6 +152,7 @@ def test_explicit_mocks_ignore_served_logs_and_follow_checkpoint(tmp_path):
     covered("de", "1")
     cov = fullexam.coverage(tmp_path, "database", SUNDAY)
     assert cov["tags"] == {"db-01", "db-02"}
+    assert {"-".join(r["lesson"].split("-")[1:3]) for r in coveredscope.eligible_rows(tmp_path, SUNDAY)} == {"db-01", "db-02", "de-01"}
     key = _key(fullexam.build(tmp_path, "database", 3, SUNDAY.isoformat())[0])
     assert key["mode"] == "partial" and not key["sql"] and not key["written"]
     assert {q["skill"].split(":")[-1] for q in key["mc"]} <= cov["tags"]
@@ -167,6 +170,7 @@ def test_explicit_mocks_ignore_served_logs_and_follow_checkpoint(tmp_path):
     events += [dbcheckpoint._event(dbcheckpoint.ISSUED, form, now),
                dbcheckpoint._event(dbcheckpoint.SCORED, form, now, picks=dbcheckpoint.answer_key(form))]
     save()
+    assert {"-".join(r["lesson"].split("-")[1:3]) for r in coveredscope.eligible_rows(tmp_path, SUNDAY)} == {f"db-{i:02d}" for i in range(1, 15)} | {"de-01"}
     assert fullexam.coverage(tmp_path, "database", SUNDAY) is None
     key = _key(fullexam.build(tmp_path, "database", 3, SUNDAY.isoformat())[0])
     assert key["mode"] == "mixed" and len(key["sql"]) == 3
