@@ -38,7 +38,8 @@ then refresh/reload the live Cockpit if necessary. Its data version already incl
   rather than silently editing history. Never use a new event ID to represent the same receipt twice.
 - The Cockpit counts unique evidenced submissions in the current Berlin day and Monday–Sunday week. Record a known
   failed delivery as `pending` with a stable `bounce-` event ID; it excludes earlier dispatch until a new submission.
-  This display-only goal calculation leaves Telegram digests unchanged.
+  This display-only goal calculation leaves Telegram digests unchanged. The Cockpit uses the Berlin timezone; on
+  Windows without system timezone data, the host must use Berlin time.
 
 ## Writing safely
 

@@ -22,3 +22,12 @@ def now():
 
 def today():
     return now().date()
+
+
+def berlin_now():
+    """Berlin wall time for job goals, regardless of optional general Cockpit timezone."""
+    try:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        return _utc_now().astimezone(ZoneInfo("Europe/Berlin")).replace(tzinfo=None)
+    except ZoneInfoNotFoundError:
+        return now()  # Windows without tzdata: host must use Berlin local time.

@@ -78,6 +78,7 @@ def test_atomic_append_is_idempotent_and_rejects_bad_event(tmp_path):
 
 def test_cockpit_renders_job_ledger(tmp_path, monkeypatch):
     monkeypatch.setattr("lifeos.clock.now", lambda: dt.datetime(2027, 1, 4, 22))
+    monkeypatch.setattr("lifeos.clock.berlin_now", lambda: dt.datetime(2027, 1, 4, 22))
     save(tmp_path, stamps())
     data = cockpit.build_cockpit_data(tmp_path)
     assert 'job_applications' in data
@@ -254,6 +255,7 @@ def test_cockpit_job_colours_distinguish_progress_from_acknowledgment(tmp_path):
         'Rejected': [('feedback', 'Details requested', {'stage': 'screening'}), ('rejected', '', {})],
         'Withdrawn': [('feedback', 'Details requested', {'stage': 'screening'}), ('withdrawn', '', {})],
         'Followed': [('followup_sent', '', {})],
+        'Bounced': [('pending', 'Delivery failed', {})],
     }
     rows = []
     for i, (company, events) in enumerate(defs.items()):
@@ -262,7 +264,8 @@ def test_cockpit_job_colours_distinguish_progress_from_acknowledgment(tmp_path):
                         company=company, role='Intern', evidence='receipt:example'))
         for k, (kind, note, extra) in enumerate(events):
             fields = dict(extra, note=note) if note else extra
-            rows.append(row(f'event-{i}-{k}', kind, f'2027-01-04T{10+k}:00:00+01:00', aid,
+            event_id = f'bounce-{i}-{k}' if company == 'Bounced' else f'event-{i}-{k}'
+            rows.append(row(event_id, kind, f'2027-01-04T{10+k}:00:00+01:00', aid,
                             evidence='reply:example', **fields))
     save(tmp_path, rows)
     data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 4, 22))
@@ -270,7 +273,7 @@ def test_cockpit_job_colours_distinguish_progress_from_acknowledgment(tmp_path):
     script += '\nconsole.log(renderJobApplications());'
     result = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True, encoding='utf-8')
     classes = dict((company, css) for css, company in re.findall(r'<details class="([^"]+)"><summary><span class="t">(\w+)', result.stdout))
-    for name in ('Waiting', 'Receipt', 'Unknown', 'Cancelled', 'Withdrawn', 'Followed'):
+    for name in ('Waiting', 'Receipt', 'Unknown', 'Cancelled', 'Withdrawn', 'Followed', 'Bounced'):
         assert classes[name] == 'rd-row'
     for name in ('Screening', 'Legacy', 'Interview'):
         assert classes[name] == 'rd-row job-proceeding'
@@ -281,6 +284,7 @@ def test_cockpit_job_colours_distinguish_progress_from_acknowledgment(tmp_path):
     assert 'Today (Berlin)' in result.stdout and 'This week (Mon–Sun)' in result.stdout
     assert '150' in result.stdout and '1000' in result.stdout
     assert 'Proceeding' in result.stdout
+    assert 'Delivery failed · unverified' in result.stdout
 
 
 def test_job_goal_counts_use_first_successful_submission_in_berlin_calendar(tmp_path):
@@ -302,5 +306,15 @@ def test_job_goal_counts_use_first_successful_submission_in_berlin_calendar(tmp_
     data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 5, 12))
     assert data['goals'] == {'today': 2, 'week': 3, 'verified': 4, 'date': '2027-01-05', 'week_start': '2027-01-04'}
     assert data['confirmed'] == 5  # existing receipt/digest projection deliberately unchanged
+    by_id = {r['application_id']: r for r in data['rows']}
+    assert by_id['undeliv']['confirmed'] and not by_id['undeliv']['goal_verified']
+    assert by_id['retry']['goal_verified'] and not by_id['draft']['goal_verified']
     midnight = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 11, 0))
     assert midnight['goals']['today'] == midnight['goals']['week'] == 0
+
+
+def test_berlin_clock_rolls_to_next_week_before_utc_midnight(monkeypatch):
+    from lifeos import clock
+    monkeypatch.setattr(clock, '_utc_now', lambda: dt.datetime(2027, 1, 10, 23, 30, tzinfo=dt.timezone.utc))
+    monkeypatch.setattr(clock, 'now', lambda: dt.datetime(2027, 1, 11, 0, 30))  # explicit Berlin fallback
+    assert clock.berlin_now() == dt.datetime(2027, 1, 11, 0, 30)

@@ -216,18 +216,24 @@ def _apply_job_event(app, event):
         app["status"] = kind
 
 
+def _first_job_delivery(app):
+    first = None
+    for event in app["events"]:
+        if event["kind"] == "pending" and event["event_id"].startswith("bounce-"):
+            first = None  # A failed dispatch is not a successful application.
+        elif event["kind"] == "submitted" and first is None:
+            first = _berlin_time(event["at"]).date()
+    return first
+
+
 def _job_goal_counts(rows, now):
     """Use Berlin wall-clock dates and first evidenced delivery after the latest known bounce."""
     today = now.date()
     monday = today - dt.timedelta(days=today.weekday())
     submitted = []
     for app in rows:
-        first = None
-        for event in app["events"]:
-            if event["kind"] == "pending" and event["event_id"].startswith("bounce-"):
-                first = None  # A failed dispatch is not a successful application.
-            elif event["kind"] == "submitted" and first is None:
-                first = _berlin_time(event["at"]).date()
+        first = _first_job_delivery(app)
+        app["goal_verified"] = first is not None  # display-only; digest projection is unchanged
         if first is not None:
             submitted.append(first)
     return {"today": sum(d == today for d in submitted), "week": sum(monday <= d <= today for d in submitted),

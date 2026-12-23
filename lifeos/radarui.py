@@ -99,9 +99,11 @@ function renderJobApplications(){
   const warning = j.invalid ? `<p role="status">${Number(j.invalid)} invalid/conflicting event(s) excluded; review ledger.</p>` : '';
   const list = rows.map(r => {
     const tone = jobTone(r), isScreening = tone === 'job-proceeding' && r.status === 'feedback';
-    const status = tone === 'job-accepted' ? 'Offer / accepted' : label(r.status) + (isScreening ? ' (Proceeding)' : '');
+    const verified = r.goal_verified ?? r.confirmed;
+    const status = r.confirmed && !verified ? 'Delivery failed' :
+      tone === 'job-accepted' ? 'Offer / accepted' : label(r.status) + (isScreening ? ' (Proceeding)' : '');
     return `<details class="rd-row${tone ? ' ' + tone : ''}"><summary><span class="t">${esc(r.company)} · ${esc(r.role)}</span>
-      <span class="m">${esc(status)} · ${r.confirmed?'verified submission':'unverified'}</span></summary>
+      <span class="m">${esc(status)} · ${verified?'verified submission':'unverified'}</span></summary>
       <p>Submission: ${esc(r.submitted_at || 'not verified')} ${jobEvidence(r.submission_evidence,'submitted')}</p>
       ${r.interview_at ? `<p>Interview: ${esc(r.interview_at)} ${jobEvidence(r.interview_evidence,'interview')}</p>` : ''}
       ${r.followup_at ? `<p>Follow-up: ${esc(r.followup_at)}</p>` : ''}
