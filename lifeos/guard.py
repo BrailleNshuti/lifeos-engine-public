@@ -22,6 +22,10 @@ TOKEN_PATTERNS = [
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")),
     ("Private key", re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
+    ("Bearer authorization header", re.compile(r"(?i)\bauthorization[\x27\x22]?\s*:\s*[\x27\x22]?bearer\s+[A-Za-z0-9._~+/-]{12,}={0,2}")),
+    ("Stripe live secret key", re.compile(r"\bsk_live_[A-Za-z0-9]{16,}\b")),
+    ("GitLab personal access token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
+    ("URL credentials", re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s:/@]+:[^\s/@]{3,}@[^\s/@]+")),
     ("Basic authorization header", re.compile(r"(?i)\bauthorization\s*:\s*basic\s+[A-Za-z0-9+/=_-]{12,}")),
     ("Long key or secret value", re.compile(r"(?i)\b(?:key|secret|client_secret)\s*[:=]\s*[\x27\x22]?[A-Fa-f0-9]{32,}\b")),
     ("JSON web token", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
@@ -40,7 +44,9 @@ IBAN_CANDIDATE = re.compile(r"(?i)\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]{4}){2,7}(?:[ 
 # Digits right after a run id prefix (R-261116-60279634) are an id, not a card, even if the checksum happens to pass.
 CARD_CANDIDATE = re.compile(r"(?<!\w)(?<!\d\.)(?<!\bR-)(?:\d[ -]?){12,18}\d(?!\w|\.\d)")
 CARD_DOTTED = re.compile(r"(?<!\w)(?<!\d\.)\d{4}(?:\.\d{4}){2,4}(?:\.\d{1,3})?(?!\w|\.\d)")
-SECRET_ASSIGNMENT = re.compile(r"(?i)\b(?:password|passwort|api[_-]?key|secret|token)\b\s*[:=]\s*['\"]?[^\s'\"]{8,}")
+SECRET_ASSIGNMENT = re.compile(
+    r"(?i)(?<![\w-])(?:password|passwort|api[_-]?key|secret|token|db[_-]password|api[_-]token|client[_-]secret|aws_secret_access_key)(?![\w-])"
+    r"[\x27\x22]?\s*[:=]\s*[\x27\x22]?[^\s\x27\x22]{8,}")
 EMAIL = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 # A git diff header such as `index 1a2b3c4..5d6e7f8 100644` ends in a run of digits (object id, space, file mode) that can pass the
 # card checksum by chance; it is never a card number.

@@ -1,7 +1,11 @@
-# Reviewed exceptions for `lifeos history-scan`: <12-char commit> <path>  # why
+# Legacy reviewed exceptions for `lifeos history-scan`: <12-char commit> <path>  # why
+# New exceptions must use the scoped format documented below.
 # A made-up key in the first draft of demo.py; the line was reworded in the next commit.
 215f41c4ee77 lifeos/demo.py  # fake key built from parts, never a real secret
 # The first version of the demo guard check wrote the fake key next to "token ="; the later commit builds it from parts.
 7fb06b9404fa lifeos/demo.py  # fake key built from parts, never a real secret
 # After the history rewrite of 2026-12-13 the same two reviewed commits have new hashes.
 97bb496233c6 lifeos/demo.py  # fake key built from parts, never a real secret
+# New scoped exception: <full commit> <path> <added-line ordinal> | <kind>  # why
+# Reserved nonproduction hostname with placeholder credentials; the test asserts the link is rejected.
+b5d6f3e099a76af4c4e8efc78fe6f02c3e8cf9f3 tests/test_project_focus.py 23 | URL credentials  # synthetic unsafe-link fixture only
