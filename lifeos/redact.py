@@ -16,13 +16,16 @@ class RedactError(Exception):
 def text(content):
     private = guard.private_patterns()
     flagged = {}
-    for number, _sev, kind, _masked in guard.scan_text(content, private):
+    for number, _sev, kind, _masked in guard.scan_text(content, private, allow_mark=False):
         flagged.setdefault(number, kind)
     lines = content.splitlines(keepends=True)
     for number, kind in flagged.items():
         ending = lines[number - 1][len(lines[number - 1].rstrip("\r\n")):]
         lines[number - 1] = f"[redacted: {kind}]{ending}"
-    return "".join(lines), len(flagged)
+    cleaned = "".join(lines)
+    if guard.scan_text(cleaned, private, allow_mark=False):
+        raise RedactError("Redacted output still contains guard findings; no copy was written.")
+    return cleaned, len(flagged)
 
 
 def copy(src, out):

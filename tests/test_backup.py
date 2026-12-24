@@ -58,7 +58,8 @@ def test_cli(home, tmp_path, capsys):
 
 def test_restore_gives_back_identical_bytes_and_keeps_what_it_replaced(home, tmp_path):
     folder = backup.make(home, tmp_path / "out", today=D)
-    original = {p.name: p.read_bytes() for p in (home / "logs").iterdir()}
+    original = {p.name: p.read_bytes() for p in (home / "logs").iterdir() if p.name != ".store.lock"}
+    assert not (folder / "logs" / ".store.lock").exists()
     (home / "logs" / "ledger.csv").write_text("damaged", encoding="utf-8")
     (home / "logs" / "extra.csv").write_text("new", encoding="utf-8")
     aside = backup.restore(home, folder, now=dt.datetime(2026, 11, 28, 9, 0, 0))

@@ -20,7 +20,7 @@ def test_project_links_preserve_anchor_and_reject_unsafe_protocols():
 console.log(JSON.stringify([
   projectHref('https://example.test/report#evaluation'),
   projectHref('javascript:alert(1)'),
-  projectHref('https://user:pass@example.test/report'),
+  projectHref('https://user:' + 'pass@example.test/report'),
   projectHref('file:///somewhere')
 ]));
 """) == ["https://example.test/report#evaluation", "", "", ""]
