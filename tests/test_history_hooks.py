@@ -74,3 +74,32 @@ def test_reviewed_exception_is_honoured_only_for_that_commit_and_file(repo):
     assert len(history.scan(repo)["findings"]) == 1
     (repo / ".lifeos-history-allow").write_text("deadbeef0000 b.txt\n")
     assert len(history.scan(repo)["findings"]) == 1
+
+
+def _scoped_fixture(repo, lines):
+    (repo / "b.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    git(repo, "add", "."); git(repo, "commit", "-qm", "synthetic fixtures")
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+
+
+def _synthetic_url(suffix):
+    # Construct at runtime: no credential-shaped URL is stored in this source.
+    return "https://example:" + "placeholder" + "@example.invalid/" + suffix
+
+
+def test_scoped_exception_only_suppresses_one_kind_on_one_added_line(repo):
+    sha = _scoped_fixture(repo, [_synthetic_url("one") + " " + FAKE, "", _synthetic_url("two"), "", "end"])
+    allow = repo / ".lifeos-history-allow"
+    allow.write_text(f"{sha} b.txt 1 | URL credentials  # synthetic fixture\n", encoding="utf-8")
+    kinds = [f["kind"] for f in history.scan(repo)["findings"]]
+    assert sorted(kinds) == ["API key (sk-)", "URL credentials"]
+    for wrong in [f"{sha[:12]} b.txt 1 | URL credentials", f"{sha} a.txt 1 | URL credentials",
+                  f"{sha} b.txt 5 | URL credentials", f"{sha} b.txt 1 | wrong kind"]:
+        allow.write_text(wrong + "\n", encoding="utf-8")
+        assert len(history.scan(repo)["findings"]) == 3
+
+
+def test_scoped_exception_refuses_ambiguous_same_line_kind(repo):
+    sha = _scoped_fixture(repo, [_synthetic_url("one") + " " + _synthetic_url("two")])
+    (repo / ".lifeos-history-allow").write_text(f"{sha} b.txt 1 | URL credentials\n", encoding="utf-8")
+    assert len(history.scan(repo)["findings"]) == 2
