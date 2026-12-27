@@ -71,6 +71,31 @@ await handle(post(groupTap), {...env,TELEGRAM_CHAT_ID:"-111"}, fakeFetch);
 const wrongSender = { update_id: 12, message: { chat: {id:42,type:"private"}, from:{id:999}, text:"/beyond" } };
 await handle(post(wrongSender), env, fakeFetch);
 assert.equal(calls.length,0,"Beyond commands and buttons require positive private owner sender");
+// Explicit opt-in attested dispatch; existing routes remain unchanged when disabled.
+const fakeSecret = 'synthetic-inbound-secret-0123456789';
+const signingSecret = 'synthetic-signing-secret-0123456789-abcdefgh';
+const wireEnv = {...env, TELEGRAM_SECRET:fakeSecret, BEYOND_ATTESTATION_SECRET:signingSecret, BEYOND_SYNC_ENABLED:'true', BEYOND_SYNC_REPO_ID:'42'};
+const wireFetch = async (url, init) => {calls.push({url,init});return init.method==='GET'?{ok:true,json:async()=>({private:true,id:42,full_name:'me/data',owner:{login:'me'}})}:{ok:true};};
+const ownBeyond = {update_id:41,message:{chat:{id:42,type:'private'},from:{id:42},text:'/beyond'}};
+calls.length=0;
+assert.equal((await handle(post(ownBeyond,fakeSecret),wireEnv,wireFetch)).status,200);
+const wire = JSON.parse(calls[1].init.body);
+assert.equal(wire.event_type,'telegram-beyond');
+assert.deepEqual(Object.keys(wire.client_payload),['attestation']);
+assert.deepEqual(Object.keys(wire.client_payload.attestation).sort(),['audience','command','issued_at','proof','update_id','version']);
+assert.equal(wire.client_payload.attestation.audience,'42');
+assert.match(wire.client_payload.attestation.proof,/^[a-f0-9]{64}$/);
+const remoteTap = {update_id:42,callback_query:{id:'cb2',data:'bw2:'+ 'a'.repeat(24)+':skipped',from:{id:42},message:{chat:{id:42,type:'private'}}}};
+calls.length=0;
+assert.equal((await handle(post(remoteTap,fakeSecret),wireEnv,wireFetch)).status,200);
+assert.equal(JSON.parse(calls[1].init.body).client_payload.attestation.command,'/bw2:'+ 'a'.repeat(24)+':skipped');
+calls.length=0;
+await handle(post({...remoteTap,callback_query:{...remoteTap.callback_query,from:{id:999}}},fakeSecret),wireEnv,fakeFetch);
+await handle(post(remoteTap,fakeSecret),{...wireEnv,BEYOND_SYNC_ENABLED:'false'},fakeFetch);
+assert.equal(calls.length,0,'unverified sender and disabled remote action are never dispatched');
+const publicFetch = async (url,init)=>{calls.push({url,init});return {ok:true,json:async()=>({private:false,id:42,full_name:'me/data',owner:{login:'me'}})};};
+assert.equal((await handle(post(ownBeyond,fakeSecret),wireEnv,publicFetch)).status,502);
+assert.equal(calls.length,1); assert.equal(calls[0].init.method,'GET');
 
 // With a bot token the Worker also tells Telegram the tap arrived, so the button stops spinning; it never blocks the forward.
 calls.length = 0;

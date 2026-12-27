@@ -43,10 +43,43 @@ function beyondOwner(chat, sender, env) {
   const id = String(env.TELEGRAM_CHAT_ID);
   return /^[1-9]\d*$/.test(id) && chat?.type === 'private' && String(chat?.id) === id && String(sender?.id) === id;
 }
+const REMOTE_BEYOND_TAP = /^bw2:[a-f0-9]{24}:(?:done|skipped)$/;
+const REMOTE_BEYOND_COMMAND = /^(?:\/beyond|\/bw2:[a-f0-9]{24}:(?:done|skipped))$/;
+
+// Attest only generic, strictly allowlisted commands after verified private sender.
+// No raw sender/chat IDs, content, or secret values are included in dispatch.
+export async function beyondAttestation(command, updateId, issuedAt, audience, secret) {
+  if (!REMOTE_BEYOND_COMMAND.test(command) || !Number.isSafeInteger(updateId) || updateId < 0 || !Number.isSafeInteger(issuedAt) || issuedAt < 1
+      || typeof audience !== 'string' || !/^[1-9]\d{0,18}$/.test(audience) || typeof secret !== 'string' || new TextEncoder().encode(secret).length < 32) return null;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  const signed = await crypto.subtle.sign('HMAC', key, enc.encode(`bw-attest-v1\n${audience}\n${updateId}\n${issuedAt}\n${command}`));
+  const proof = Array.from(new Uint8Array(signed), b => b.toString(16).padStart(2,'0')).join('');
+  return {version:1, audience, command, update_id:updateId, issued_at:issuedAt, proof};
+}
+async function forwardBeyond(command, update, env, doFetch) {
+  try {
+    const attestation = await beyondAttestation(command, update.update_id, Math.floor(Date.now()/1000), String(env.BEYOND_SYNC_REPO_ID||''), env.BEYOND_ATTESTATION_SECRET);
+    if (!attestation || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(env.GH_REPO)) || !env.GH_TOKEN) return false;
+    const response = await doFetch(`https://api.github.com/repos/${env.GH_REPO}`, {
+      method:'GET', headers:{Authorization:`Bearer ${env.GH_TOKEN}`,Accept:'application/vnd.github+json','User-Agent':'lifeos-telegram-worker','X-GitHub-Api-Version':'2022-11-28'}
+    });
+    if (!response.ok) return false;
+    const meta = await response.json();
+    if (meta.private !== true || String(meta.id) !== attestation.audience || String(meta.full_name).toLowerCase() !== String(env.GH_REPO).toLowerCase()
+        || String(meta.owner?.login).toLowerCase() !== String(env.GH_REPO).split('/')[0].toLowerCase()) return false;
+    return dispatch(env, {event_type:'telegram-beyond', client_payload:{attestation}}, doFetch);
+  } catch { return false; }
+}
 async function handleTap(update, tap, env, doFetch) {
   const chat = String(((tap.message || {}).chat || {}).id);
   const m = /^(?:pick:(?:([A-Za-z0-9_.:-]{1,60}):)?([1-9])|(hint|skip))$/.exec(String(tap.data));
   const beyond = /^bw:\d{4}-\d{2}-\d{2}:\d{1,12}:(?:done|skipped)$/.test(String(tap.data));
+  if (REMOTE_BEYOND_TAP.test(String(tap.data))) {
+    if (env.BEYOND_SYNC_ENABLED !== 'true' || !beyondOwner(tap.message?.chat, tap.from, env)) return new Response('ok');
+    const ok = await forwardBeyond('/'+tap.data, update, env, doFetch);
+    return new Response(ok?'ok':'forward failed',{status:ok?200:502});
+  }
   if (chat !== String(env.TELEGRAM_CHAT_ID) || (!m && !beyond)) return new Response("ok");
   if (beyond && !beyondOwner(tap.message?.chat, tap.from, env)) return new Response("ok");
   const text = beyond ? `/${tap.data}` : m[2] ? (m[1] ? `/pick ${m[1]} ${m[2]}` : `/pick ${m[2]}`) : `/${m[3]}`;
@@ -76,6 +109,12 @@ export async function handle(request, env, doFetch = fetch) {
   const text = media ? "/voice" : message.text.trim().slice(0, MAX_TEXT);
   if (!text) return new Response("ok");
   const word = text.trim().toLowerCase();
+  if (REMOTE_BEYOND_COMMAND.test(word) && env.BEYOND_SYNC_ENABLED === 'true') {
+    if (!beyondOwner(message.chat, message.from, env)) return new Response('ok');
+    const ok = await forwardBeyond(word, update, env, doFetch);
+    return new Response(ok?'ok':'forward failed',{status:ok?200:502});
+  }
+  if (word.startsWith('/bw2:')) return new Response('ok');
   if ((word === '/beyond' || word.startsWith('/bw:')) && !beyondOwner(message.chat, message.from, env)) return new Response("ok");
   const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
   return new Response(ok ? "ok" : "forward failed", { status: ok ? 200 : 502 });
