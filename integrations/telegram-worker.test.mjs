@@ -93,6 +93,22 @@ calls.length=0;
 await handle(post({...remoteTap,callback_query:{...remoteTap.callback_query,from:{id:999}}},fakeSecret),wireEnv,fakeFetch);
 await handle(post(remoteTap,fakeSecret),{...wireEnv,BEYOND_SYNC_ENABLED:'false'},fakeFetch);
 assert.equal(calls.length,0,'unverified sender and disabled remote action are never dispatched');
+// Config refusal: no network or new attestation when security prerequisites are absent or invalid.
+for (const inbound of [undefined, '', '-', 'short', 'x'.repeat(31), 'x'.repeat(257), 'invalid token ' + 'x'.repeat(32)]) {
+  calls.length=0;
+  const invalidEnv={...wireEnv,TELEGRAM_SECRET:inbound};
+  for (const payload of [ownBeyond, remoteTap]) {
+    assert.equal((await handle(post(payload,inbound||'-'),invalidEnv,wireFetch)).status,401);
+  }
+  assert.equal(calls.length,0,'invalid opted-in webhook token does not dispatch');
+}
+for (const signing of [undefined, '', 'short', fakeSecret]) {
+  calls.length=0;
+  for (const payload of [ownBeyond, remoteTap]) {
+    assert.equal((await handle(post(payload,fakeSecret),{...wireEnv,BEYOND_ATTESTATION_SECRET:signing},wireFetch)).status,502);
+  }
+  assert.equal(calls.length,0,'absent, short or reused signing token does not dispatch');
+}
 const publicFetch = async (url,init)=>{calls.push({url,init});return {ok:true,json:async()=>({private:false,id:42,full_name:'me/data',owner:{login:'me'}})};};
 assert.equal((await handle(post(ownBeyond,fakeSecret),wireEnv,publicFetch)).status,502);
 assert.equal(calls.length,1); assert.equal(calls[0].init.method,'GET');

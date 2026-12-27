@@ -57,7 +57,13 @@ export async function beyondAttestation(command, updateId, issuedAt, audience, s
   const proof = Array.from(new Uint8Array(signed), b => b.toString(16).padStart(2,'0')).join('');
   return {version:1, audience, command, update_id:updateId, issued_at:issuedAt, proof};
 }
+// Telegram's configured webhook token accepts only ASCII letters/digits/_/-, max 256.
+// Beyond requires an explicitly configured non-placeholder token of at least 32 characters.
+function validBeyondInbound(secret) {
+  return typeof secret === 'string' && /^[A-Za-z0-9_-]{32,256}$/.test(secret);
+}
 async function forwardBeyond(command, update, env, doFetch) {
+  if (!validBeyondInbound(env.TELEGRAM_SECRET) || same(env.TELEGRAM_SECRET, env.BEYOND_ATTESTATION_SECRET)) return false;
   try {
     const attestation = await beyondAttestation(command, update.update_id, Math.floor(Date.now()/1000), String(env.BEYOND_SYNC_REPO_ID||''), env.BEYOND_ATTESTATION_SECRET);
     if (!attestation || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(env.GH_REPO)) || !env.GH_TOKEN) return false;
@@ -95,6 +101,9 @@ async function handleTap(update, tap, env, doFetch) {
 
 export async function handle(request, env, doFetch = fetch) {
   if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+  if (env.BEYOND_SYNC_ENABLED === 'true' && !validBeyondInbound(env.TELEGRAM_SECRET)) {
+    return new Response("unauthorized", { status: 401 });
+  }
   if (!same(request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "", env.TELEGRAM_SECRET || "-")) {
     return new Response("unauthorized", { status: 401 });
   }
