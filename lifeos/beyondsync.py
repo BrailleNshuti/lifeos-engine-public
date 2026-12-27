@@ -26,20 +26,12 @@ def _private(transport):
 
 
 def projection(home, now=None):
-    state = beyond.snapshot(home, now)
-    if state.get("unavailable") or not state.get("writable"):
-        raise ValueError("Local private chamber unavailable.")
-    # No projection until an actual owner mutation establishes a durable generation.
-    if state["revision"] == 0:
+    now = beyond._now(now)
+    home = beyond._authority_home(home)
+    d = beyond._read(home, now)
+    if d["revision"] == 0:
         raise ValueError("Initialize the local authority before publishing.")
-    quest = state["quest"] or {}
-    actions = []
-    if state["enabled"] and quest.get("status") not in ("done", "skipped"):
-        actions = ["done", "skipped"] if quest.get("status") == "planned" else ["skipped"]
-    out = {"schema": 1, "generation": state["generation"], "week": state["week"],
-           "revision": state["revision"], "actions": actions}
-    return {**out, "binding": _digest(out)[:24]}
-
+    return beyond.projection_facts(d, now)
 
 def _validate_projection(p):
     keys = {"schema", "generation", "week", "revision", "actions", "binding"}
@@ -135,11 +127,11 @@ def _cursor(home):
     try:
         raw = path.read_bytes()
     except FileNotFoundError:
-        return {"count": 0, "prefix": _digest([]), "acks": []}
+        return {"count": 0, "prefix": _digest([]), "acks": [], "authority": None}
     if len(raw) > 65536:
         raise ValueError("Invalid sync cursor.")
     data = json.loads(raw, object_pairs_hook=beyond._unique_pairs)
-    if (not isinstance(data, dict) or set(data) != {"count", "prefix", "acks"}
+    if (not isinstance(data, dict) or set(data) != {"count", "prefix", "acks", "authority"}
             or type(data["count"]) is not int or not 0 <= data["count"] <= MAX_INTENTS
             or not isinstance(data["prefix"], str) or not re.fullmatch(r"[a-f0-9]{64}", data["prefix"])
             or not isinstance(data["acks"], list) or len(data["acks"]) != data["count"]
@@ -150,42 +142,66 @@ def _cursor(home):
     return data
 
 
-def _reconcile_locked(home, transport, now=None):
-    """Fetch-only read of exact prefix; apply through original local revision CAS.
+def _body(row):
+    return {"action": "finish", "week": row["week"], "revision": row["revision"],
+            "op": row["op"], "status": row["action"], "reflection": ""}
 
-    This is a standalone protocol core. Caller must serialize reconciliation jobs and
-    must not run while a local restore is active. No production transport supplied.
-    """
+
+def _check_cursor(d, cursor, rows):
+    if len(rows) < cursor["count"] or _digest(rows[:cursor["count"]]) != cursor["prefix"]:
+        raise ValueError("Intent journal diverged; no changes made.")
+    if [a["op"] for a in cursor["acks"]] != [r["op"] for r in rows[:cursor["count"]]]:
+        raise ValueError("Acknowledgment does not match exact journal order.")
+    anchor = cursor["authority"]
+    if cursor["count"] and (not isinstance(anchor, dict) or set(anchor) != {"generation", "revision"}
+            or anchor["generation"] != d["generation"] or type(anchor["revision"]) is not int
+            or d["revision"] < anchor["revision"]):
+        raise ValueError("Local authority rolled back or changed generation.")
+    receipts = {r["op"]: r["digest"] for r in d["sync_receipts"]}
+    for ack, row in zip(cursor["acks"], rows):
+        if ack["status"] == "applied":
+            digest = hashlib.sha256(json.dumps(_body(row), sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+            if receipts.get(row["op"]) != digest or row["generation"] != d["generation"]:
+                raise ValueError("Applied acknowledgment lacks durable local receipt.")
+        elif row["op"] in receipts:
+            raise ValueError("Rejected acknowledgment conflicts with durable local receipt.")
+
+
+def _reconcile_locked(home, transport, now=None):
+    now = beyond._now(now)
     home = beyond._authority_home(home)
     _private(transport)
     _, rows = transport.read_intents()
     _validate_rows(rows)
     cursor = _cursor(home)
-    if len(rows) < cursor["count"] or _digest(rows[:cursor["count"]]) != cursor["prefix"]:
-        raise ValueError("Intent journal diverged; no changes made.")
+    with store_lock(home):
+        _check_cursor(beyond._read(home, now), cursor, rows)
     for row in rows[cursor["count"]:]:
-        state = beyond.snapshot(home, now)
-        applied = False
-        if not state.get("unavailable") and state.get("generation") == row["generation"] and state.get("week") == row["week"]:
-            try:
-                beyond.apply(home, {"action": "finish", "week": row["week"], "revision": row["revision"],
-                                    "op": row["op"], "status": row["action"], "reflection": ""}, now)
-                applied = True
-            except ValueError:
-                pass
-        cursor["count"] += 1
-        cursor["prefix"] = _digest(rows[:cursor["count"]])
-        cursor["acks"].append({"op": row["op"], "status": "applied" if applied else "not_applied"})
-        path = Path(home) / CURSOR
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_bytes(path, json.dumps(cursor, separators=(",", ":")).encode())
-    # Acknowledgment must be published before claiming Cockpit confirmation.
-    _private(transport)
-    if transport.publish_ack(cursor["prefix"], cursor["acks"]) is not True:
-        raise OSError("Acknowledgment was not confirmed; retry reconciliation.")
-    publish(home, transport, now)
+        p = {k: row[k] for k in ("schema", "generation", "week", "revision", "actions", "binding")}
+        try:
+            beyond.apply(home, _body(row), now, sync_projection=p)
+            status = "applied"
+        except beyond.SyncConflict:
+            status = "not_applied"
+        # Authentication/storage/unavailability or unexpected ValueError does not consume a row.
+        with store_lock(home):
+            d = beyond._read(home, now)
+            cursor["count"] += 1
+            cursor["prefix"] = _digest(rows[:cursor["count"]])
+            cursor["authority"] = {"generation": d["generation"], "revision": d["revision"]}
+            cursor["acks"].append({"op": row["op"], "status": status})
+            _check_cursor(d, cursor, rows)
+            path = Path(home) / CURSOR
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_bytes(path, json.dumps(cursor, separators=(",", ":")).encode())
+    with store_lock(home):
+        _check_cursor(beyond._read(home, now), cursor, rows)
+        # Project current authority first; a rolled-back generation/revision cannot publish an ack.
+        publish(home, transport, now)
+        _private(transport)
+        if transport.publish_ack(cursor["prefix"], cursor["acks"]) is not True:
+            raise OSError("Acknowledgment was not confirmed; retry reconciliation.")
     return cursor["acks"]
-
 
 def reconcile(home, transport, now=None):
     home = beyond._authority_home(home)

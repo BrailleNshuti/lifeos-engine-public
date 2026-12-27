@@ -50,3 +50,41 @@ def handle(home, api, text, update_id=None, now=None):
     except (ValueError, OSError):
         api.send("No change confirmed. Send /beyond to refresh or use the private Cockpit.")
         return True
+
+
+REMOTE_TAP = r"bw2:([a-f0-9]{24}):(done|skipped)"
+
+
+def handle_remote(api, text, transport, *, owner_verified=False, now=None):
+    """Explicit transport adapter; not connected to the existing cloud workflow.
+
+    Caller must provide verified positive private chat and sender authorization;
+    arbitrary dispatch payloads cannot select this path.
+    """
+    from . import beyondsync
+    word = str(text or "").strip().lower()
+    if word != "/beyond" and not word.startswith("/bw2:"):
+        return False
+    if owner_verified is not True:
+        return True  # never respond or enqueue on an unverified ingress
+    try:
+        if word == "/beyond":
+            beyondsync._private(transport)
+            _, p = transport.read_projection()
+            p = beyondsync._validate_projection(p)
+            if p["week"] != beyond._week(beyond._now(now)) or not p["actions"]:
+                api.send("No current remote choice is available. See your private Cockpit if you wish.")
+                return True
+            labels = {"done": "Done", "skipped": "Skip / rest"}
+            api.send("A private weekly choice is available. Details stay in Cockpit; remote choices are queued until local confirmation.",
+                     [(labels[a], f"bw2:{p['binding']}:{a}") for a in p["actions"]])
+            return True
+        hit = re.fullmatch("/"+REMOTE_TAP, word)
+        if not hit:
+            api.send("That choice is not available. Send /beyond to refresh.")
+            return True
+        beyondsync.queue(transport, hit.group(1), hit.group(2), owner_verified=True, now=now)
+        api.send("Choice queued, awaiting Cockpit confirmation. No other person was contacted.")
+    except (ValueError, OSError, KeyError, TypeError):
+        api.send("No confirmed queue change. Send /beyond to refresh or use your private Cockpit.")
+    return True

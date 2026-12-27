@@ -73,9 +73,9 @@ def _writable(home):
         raise ValueError("Use a separate authoritative private home. Git-home sync is not configured.")
 
 
-def _blank(week, revision=0, enabled=False, receipts=None, generation=None):
+def _blank(week, revision=0, enabled=False, receipts=None, generation=None, sync_receipts=None):
     return {"schema": 1, "week": week, "revision": revision, "enabled": enabled, "generation": generation or secrets.token_hex(8),
-            "quest": None, "cards": [], "receipts": receipts or []}
+            "quest": None, "cards": [], "receipts": receipts or [], "sync_receipts": sync_receipts or []}
 
 
 def _unique_pairs(pairs):
@@ -98,11 +98,11 @@ def _read(home, now):
         if len(raw) > MAX_BYTES:
             raise ValueError()
         d = json.loads(raw, object_pairs_hook=_unique_pairs)
-        if (set(d) != {"schema", "week", "revision", "enabled", "quest", "cards", "receipts", "generation"}
+        if (set(d) != {"schema", "week", "revision", "enabled", "quest", "cards", "receipts", "generation", "sync_receipts"}
                 or d["schema"] != 1 or type(d["revision"]) is not int or d["revision"] < 0
                 or not isinstance(d["generation"], str) or not re.fullmatch(r"[a-f0-9]{16}", d["generation"])
                 or type(d["enabled"]) is not bool or not isinstance(d["cards"], list)
-                or len(d["cards"]) > 3 or not isinstance(d["receipts"], list) or len(d["receipts"]) > 16
+                or len(d["cards"]) > 3 or not isinstance(d["receipts"], list) or len(d["receipts"]) > 16 or not isinstance(d["sync_receipts"], list) or len(d["sync_receipts"]) > 256
                 or dt.date.fromisoformat(d["week"]).weekday()):
             raise ValueError()
         if d["quest"] is not None:
@@ -110,7 +110,7 @@ def _read(home, now):
         for card in d["cards"]:
             _validate_card(card, now, check_fresh=False)
         if any(set(row) != {"op", "digest"} or not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", row["op"])
-               or not re.fullmatch(r"[a-f0-9]{64}", row["digest"]) for row in d["receipts"]):
+               or not re.fullmatch(r"[a-f0-9]{64}", row["digest"]) for row in d["receipts"] + d["sync_receipts"]):
             raise ValueError()
         return d
     except (ValueError, TypeError, KeyError, AttributeError, UnicodeError, RecursionError):
@@ -218,7 +218,7 @@ def _validate_card(card, now, check_fresh=True):
 def _visible(d, now):
     retained = d["week"] != _week(now) and bool(d["quest"] or d["cards"])
     if d["week"] != _week(now):
-        d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"])
+        d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"], d["sync_receipts"])
     cards = []
     for c in d["cards"]:
         state = ("expired" if _time(c["starts_at"]) <= now else c["availability"] if c["availability"] != "listed"
@@ -244,17 +244,51 @@ def snapshot(home, now=None):
     return out
 
 
-def apply(home, body, now=None):
+class SyncConflict(ValueError):
+    """A conclusively stale or unauthorized generic intent, not an I/O failure."""
+
+
+def projection_facts(d, now):
+    state = _visible(d, now)
+    q = state["quest"] or {}
+    actions = []
+    if state["enabled"] and q.get("status") not in ("done", "skipped"):
+        actions = ["done", "skipped"] if q.get("status") == "planned" else ["skipped"]
+    facts = {"schema": 1, "generation": state["generation"], "week": state["week"],
+             "revision": state["revision"], "actions": actions}
+    binding = hashlib.sha256(json.dumps(facts, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()[:24]
+    return {**facts, "binding": binding}
+
+
+def apply(home, body, now=None, *, sync_projection=None):
     """Shared mutation entry point. Exact revision + operation ID, atomic private write."""
     now = _now(now); home = _authority_home(home); _writable(home)
-    if not isinstance(body, dict) or type(body.get("revision")) is not int or body.get("week") != _week(now):
+    if not isinstance(body, dict) or type(body.get("revision")) is not int or (sync_projection is None and body.get("week") != _week(now)):
+        if sync_projection is not None:
+            raise SyncConflict("Expired generic intent.")
         raise ValueError("Refresh the current week before changing it.")
     op = body.get("op")
     if not isinstance(op, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", op):
         raise ValueError("A valid operation ID is required.")
+    if sync_projection is None and op.startswith("bw_"):
+        raise ValueError("Reserved synchronization operation ID.")
     digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     with store_lock(home):
         d = _read(home, now)
+        if sync_projection is not None:
+            if sync_projection.get("generation") != d["generation"]:
+                raise SyncConflict("Authority generation changed.")
+            if body.get("action") != "finish" or not op.startswith("bw_"):
+                raise SyncConflict("Invalid generic intent action.")
+            found = next((r for r in d["sync_receipts"] if r["op"] == op), None)
+            if found:
+                if found["digest"] != digest:
+                    raise SyncConflict("Operation binding changed.")
+                return {"revision": d["revision"], "duplicate": True}
+            if projection_facts(d, now) != sync_projection or body.get("status") not in sync_projection["actions"]:
+                raise SyncConflict("Projection changed or choice was not authorized.")
+            if len(d["sync_receipts"]) >= 256:
+                raise ValueError("Local sync receipt ledger full; maintenance required.")
         seen = next((r for r in d["receipts"] if r["op"] == op), None)
         if seen:
             if seen["digest"] != digest:
@@ -263,7 +297,7 @@ def apply(home, body, now=None):
         if body["revision"] != d["revision"]:
             raise ValueError("The quest changed; refresh before saving.")
         if d["week"] != _week(now):
-            d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"])
+            d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"], d["sync_receipts"])
         action = body.get("action")
         base = {"action", "week", "revision", "op"}
         allowed = {"enable": {"enabled"}, "plan": {"quest"}, "finish": {"status", "reflection"}, "delete": set(),
@@ -330,6 +364,8 @@ def apply(home, body, now=None):
             d["cards"] = [c for c in d["cards"] if c["id"] != body["id"]]
         d["revision"] += 1
         d["receipts"] = (d["receipts"] + [{"op": op, "digest": digest}])[-16:]
+        if sync_projection is not None:
+            d["sync_receipts"].append({"op": op, "digest": digest})
         path = _path(home); path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_bytes(path, (json.dumps(d, ensure_ascii=False, indent=2) + "\n").encode())
         return {"revision": d["revision"], "duplicate": False}
