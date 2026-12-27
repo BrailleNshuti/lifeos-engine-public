@@ -1,4 +1,5 @@
 """Residual Codex-challenge regressions, synthetic context/control files only."""
+import datetime as dt
 import os
 from pathlib import Path
 
@@ -48,7 +49,8 @@ def test_retained_generation_is_not_an_attachment(synthetic, tmp_path):
     folder = backup.make(home, tmp_path / "out")
     marker = "FICTIONAL_RETAINED_GENERATION_MARKER"
     (home / "logs" / "example.md").write_text(marker, encoding="utf-8")
-    aside = backup.restore(home, folder)
+    # Freeze an ordinary timestamp; some wall-clock digit sequences pass the card Luhn guard.
+    aside = backup.restore(home, folder, now=dt.datetime(2026, 1, 1))
     assert aside is not None and (aside / "example.md").read_text(encoding="utf-8") == marker
     task.write_text(task.read_text(encoding="utf-8").replace("none", "- " + (aside / "example.md").relative_to(home).as_posix()),
                     encoding="utf-8")
@@ -93,3 +95,11 @@ def test_empty_caller_changed_paths_does_not_establish_trust(synthetic):
             "diff_text": r'rename from "notes/\143redentials.txt"' + "\nrename to src/clean.py"}
     _,_,tier = context.build_review_pack(home,"T-261116",repo_info=info,with_tier=True)
     assert tier == "SECRET"
+
+
+def test_card_like_synthetic_retained_timestamp_remains_blocked(synthetic):
+    # This exact fictional date/time happened to pass the raw card-number heuristic
+    # during the broad suite. The safety gate must not be weakened to make a test green.
+    stamp = "-".join(("20261227", "132739"))
+    with pytest.raises(ask.Blocked, match="Card number"):
+        ask.check_text(f"logs.before-restore-{stamp}/example.md", "synthetic path", "Nothing was sent.")
