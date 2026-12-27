@@ -8,6 +8,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from . import store
+
 ZERO = "0" * 64
 
 
@@ -52,6 +54,11 @@ def seal_info(home):
 
 def seal(home):
     """Pin the older, unchained records: store how many there are and one hash over all of them. Written once."""
+    with store.store_lock(home):
+        return _seal_unlocked(home)
+
+
+def _seal_unlocked(home):
     if seal_path(home).exists():
         raise SealError("Already sealed. A seal is written once and never overwritten.")
     lines = _lines(home)
@@ -71,7 +78,32 @@ def line_hash(line):
 
 
 def verify_chain(home, anchor=None):
-    """Return {ok, records, chained, legacy, head, errors, anchor_found}. Never raises on a damaged log."""
+    """Verify a live home under its store lock; use backup.check for immutable snapshots."""
+    with store.store_lock(home):
+        return _verify_chain_unlocked(home, anchor)
+
+
+
+def verify_snapshot_chain(folder, anchor=None):
+    """Read immutable staging bytes; callers must own the snapshot.
+    Never use this API for a live home. Live verify_chain always locks.
+    """
+    if (Path(folder) / "logs" / ".store.lock").exists():
+        raise SealError("Snapshot verification refused: a live store lock is present.")
+    store.assert_no_restore(folder)
+    return _verify_chain_unlocked(folder, anchor)
+
+
+def verify_locked_chain(home, anchor=None):
+    """Verify during publication, even while the recovery marker is pending.
+    This entry point requires the actual live store lock held by this thread.
+    """
+    if not store.lock_held(home):
+        raise SealError("Live publication verification requires the store lock.")
+    return _verify_chain_unlocked(home, anchor)
+
+
+def _verify_chain_unlocked(home, anchor=None):
     path = Path(home) / "logs" / "runs.jsonl"
     result = {"ok": True, "records": 0, "chained": 0, "legacy": 0, "head": ZERO, "errors": [], "anchor_found": None}
     if not path.exists():

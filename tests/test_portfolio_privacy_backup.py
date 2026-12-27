@@ -112,7 +112,8 @@ def test_backup_copies_one_coherent_snapshot(home, tmp_path, monkeypatch):
     assert finished.is_set()
     result = backup.check(folder)
     assert result["ok"] and result["head"] == before
-    assert verify.verify_chain(folder, result["head"])["anchor_found"]
+    assert backup.check(folder, anchor=result["head"])["anchor_found"]
+    assert backup.check(folder)["ok"] and not (folder / "logs" / ".store.lock").exists()
     assert verify.verify_chain(home)["head"] != result["head"]
 
 

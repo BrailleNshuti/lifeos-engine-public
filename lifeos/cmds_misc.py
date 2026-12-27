@@ -152,7 +152,7 @@ def _doctor_providers(home, args):
         def on_row(row):
             _print_provider(row)
             if row["status"] == "resting" and row.get("error"):
-                _record_rest(home, row)
+                _record_rest(home if getattr(args, "_rest_record_enabled", True) else None, row)
         callbacks["on_row"] = on_row
     try:
         rows = provider_status(probe=probe, smoke=smoke, only=only or None, skip=skip, **callbacks)
@@ -170,6 +170,8 @@ def _doctor_providers(home, args):
 
 def cmd_doctor(args):
     home = find_home(args.home)
+    if not hasattr(args, "_rest_record_enabled"):
+        args._rest_record_enabled = (home / "logs").is_dir()
     problems, total = 0, 0
     print(f"LifeOS home: {home}")
     for name in (*CORE_FILES, "CLAUDE.md", "AGENTS.md"):
