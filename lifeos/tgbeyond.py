@@ -13,6 +13,9 @@ def handle(home, api, text, update_id=None, now=None):
     if word != "/beyond" and not word.startswith("/bw:"):
         return False
     now = now or dt.datetime.now(dt.timezone.utc)
+    if beyond._git_home(home):
+        api.send("Life Beyond Work uses the private local Cockpit. Remote choices are disabled until safe sync is configured.")
+        return True
     try:
         d = beyond.snapshot(home, now)
         if d.get("unavailable") or not d.get("writable"):

@@ -39,7 +39,7 @@ calls.length = 0;
 await handle(post({ update_id: 10, message: { chat: { id: 99 }, voice: { duration: 3 } } }), env, fakeFetch);
 assert.equal(calls.length, 0, "a stranger's voice note is ignored");
 // Button taps (A to D under a question): forwarded as "/pick N" from your chat only; anything else is ignored.
-const tap = (chat, data) => ({ update_id: 11, callback_query: { id: "cb1", data, message: { chat: { id: chat } } } });
+const tap = (chat, data) => ({ update_id: 11, callback_query: { id: "cb1", data, from: { id: chat }, message: { chat: { id: chat, type: "private" } } } });
 calls.length = 0;
 assert.equal((await handle(post(tap(42, "pick:3")), env, fakeFetch)).status, 200);
 assert.deepEqual(JSON.parse(calls[0].init.body), { event_type: "telegram-update", client_payload: { text: "/pick 3", update_id: 11 } });
@@ -66,6 +66,11 @@ calls.length = 0;
 await handle(post(tap(99, "bw:2027-01-04:2:done")), env, fakeFetch);
 await handle(post(tap(42, "bw:2027-01-04:2:invite")), env, fakeFetch);
 assert.equal(calls.length, 0, "Beyond Work requires owner chat and a bounded status action");
+const groupTap = { update_id: 11, callback_query: { id: "cb1", data: "bw:2027-01-04:2:done", from: {id:999}, message: {chat:{id:-111,type:"group"}} } };
+await handle(post(groupTap), {...env,TELEGRAM_CHAT_ID:"-111"}, fakeFetch);
+const wrongSender = { update_id: 12, message: { chat: {id:42,type:"private"}, from:{id:999}, text:"/beyond" } };
+await handle(post(wrongSender), env, fakeFetch);
+assert.equal(calls.length,0,"Beyond commands and buttons require positive private owner sender");
 
 // With a bot token the Worker also tells Telegram the tap arrived, so the button stops spinning; it never blocks the forward.
 calls.length = 0;

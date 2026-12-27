@@ -1,10 +1,11 @@
 """One opt-in private weekly Life Beyond Work quest; no network or scoring."""
 import datetime as dt
 import hashlib
-import ipaddress
 import json
+import os
 from pathlib import Path
 import re
+import secrets
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -16,7 +17,10 @@ MODES = ("solo", "with_friend", "optional_shared")
 CAPACITY = {"rest": 0, "micro": 30, "normal": 120, "stretch": 240}
 STATUSES = ("draft", "planned", "done", "skipped")
 REFLECTIONS = ("enjoyed", "adjust", "rested", "not_today")
+MANUAL_TITLES = ("Walk", "Museum idea", "Coffee or tea", "Read for pleasure", "Rest this week", "Creative activity", "Music or film", "Cooking", "Visit a public place")
+MANUAL_PLACES = ("", "Outdoors", "At home", "Public venue", "Nearby area")
 MAX_BYTES = 64_000
+TRUSTED_EVENT_HOSTS = frozenset({"bonn.de", "www.bonn.de", "stadt-koeln.de", "www.stadt-koeln.de", "koeln.de", "www.koeln.de"})
 
 
 def _now(now=None):
@@ -47,14 +51,30 @@ def _git_home(home):
     return any((p / ".git").exists() for p in (root, *root.parents))
 
 
+def _authority_home(home):
+    root = Path(home)
+    if not _git_home(root):
+        return root
+    # Explicit, locally provisioned non-Git chamber-only authority. Never fall back
+    # to the main/telegram-logs checkout, or silently create a configured directory.
+    raw = os.environ.get("LIFEOS_BEYOND_HOME", "")
+    if not raw:
+        raise ValueError("A separate private chamber authority is not configured.")
+    candidate = Path(raw)
+    marker = candidate / ".lifeos-beyond-authority"
+    if (not candidate.is_absolute() or not candidate.is_dir() or candidate.resolve() != candidate.absolute()
+            or _git_home(candidate) or not marker.is_file() or marker.is_symlink()):
+        raise ValueError("A separate private chamber authority is not available.")
+    return candidate
+
 def _writable(home):
     # Never create tracked data or silently choose a competing Git checkout.
     if _git_home(home):
         raise ValueError("Use a separate authoritative private home. Git-home sync is not configured.")
 
 
-def _blank(week, revision=0, enabled=False, receipts=None):
-    return {"schema": 1, "week": week, "revision": revision, "enabled": enabled,
+def _blank(week, revision=0, enabled=False, receipts=None, generation=None):
+    return {"schema": 1, "week": week, "revision": revision, "enabled": enabled, "generation": generation or secrets.token_hex(8),
             "quest": None, "cards": [], "receipts": receipts or []}
 
 
@@ -78,8 +98,9 @@ def _read(home, now):
         if len(raw) > MAX_BYTES:
             raise ValueError()
         d = json.loads(raw, object_pairs_hook=_unique_pairs)
-        if (set(d) != {"schema", "week", "revision", "enabled", "quest", "cards", "receipts"}
+        if (set(d) != {"schema", "week", "revision", "enabled", "quest", "cards", "receipts", "generation"}
                 or d["schema"] != 1 or type(d["revision"]) is not int or d["revision"] < 0
+                or not isinstance(d["generation"], str) or not re.fullmatch(r"[a-f0-9]{16}", d["generation"])
                 or type(d["enabled"]) is not bool or not isinstance(d["cards"], list)
                 or len(d["cards"]) > 3 or not isinstance(d["receipts"], list) or len(d["receipts"]) > 16
                 or dt.date.fromisoformat(d["week"]).weekday()):
@@ -124,25 +145,25 @@ def _money(amount):
 
 
 def _url(value):
-    if not isinstance(value, str) or len(value) > 400 or any(ord(x) < 33 for x in value):
-        raise ValueError("Use a public HTTPS listing without private parameters.")
+    error = "Use a canonical HTTPS listing on a trusted event origin, without parameters."
+    if (not isinstance(value, str) or len(value) > 400 or not value.isascii()
+            or not re.fullmatch(r"https://[a-z0-9.-]+(?:/[A-Za-z0-9._~!$&'()*+,;=:@/-]*)?", value)
+            or "\\" in value or "%" in value):
+        raise ValueError(error)
     try:
         u = urlsplit(value)
-        if (u.scheme != "https" or not u.hostname or u.username or u.password or u.port not in (None, 443)
-                or u.query or u.fragment or "." not in u.hostname or u.hostname.endswith((".local", ".internal"))):
-            raise ValueError()
-        try:
-            ipaddress.ip_address(u.hostname)
-        except ValueError:
-            pass
-        else:
-            raise ValueError()
-        if scan_text(value, private_patterns(), allow_mark=False):
-            raise ValueError()
+        if (u.scheme != "https" or u.hostname not in TRUSTED_EVENT_HOSTS or u.netloc != u.hostname
+                or u.query or u.fragment or "//" in u.path or any(p in (".", "..") for p in u.path.split("/"))
+                or scan_text(value, private_patterns(), allow_mark=False)):
+            raise ValueError(error)
         return value
     except ValueError:
-        raise ValueError("Use a public HTTPS listing without private parameters.") from None
+        raise ValueError(error) from None
 
+
+def _occurrence(card):
+    fields = [card["title"].casefold(), card["venue"].casefold(), _time(card["starts_at"]).isoformat(), card["source_url"]]
+    return hashlib.sha256(json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()[:32]
 
 def _validate_quest(q, week):
     if not isinstance(q, dict) or set(q) != {"status", "title", "mode", "capacity", "minutes", "budget_minor", "place", "scheduled_at", "reflection", "event_id", "next_step"}:
@@ -151,11 +172,15 @@ def _validate_quest(q, week):
         raise ValueError("Choose a valid status, activity mode and capacity.")
     q["title"] = _text(q["title"], "activity", 80)
     q["place"] = _text(q["place"], "place", 80, True)
+    if not q["event_id"] and (q["title"] not in MANUAL_TITLES or q["place"] not in MANUAL_PLACES):
+        raise ValueError("Choose a generic manual activity and place category.")
     _money(q["budget_minor"])
     if type(q["minutes"]) is not int or not 0 <= q["minutes"] <= CAPACITY[q["capacity"]]:
         raise ValueError("Choose a duration within your capacity.")
     if q["capacity"] in ("micro", "rest") and q["budget_minor"] != 0:
         raise ValueError("Micro or rest activities must be free.")
+    if not isinstance(q["scheduled_at"], str) or not isinstance(q["reflection"], str) or not isinstance(q["next_step"], str):
+        raise ValueError("Invalid quest field type.")
     if q["scheduled_at"]:
         if _week(_now(_time(q["scheduled_at"]))) != week:
             raise ValueError("Choose a time within this Berlin week.")
@@ -175,6 +200,8 @@ def _validate_card(card, now, check_fresh=True):
         raise ValueError("Invalid event card.")
     card["title"] = _text(card["title"], "event", 100); card["venue"] = _text(card["venue"], "venue", 100)
     _url(card["source_url"])
+    if card["id"] != _occurrence(card):
+        raise ValueError("Invalid event occurrence identity.")
     start, checked = _time(card["starts_at"]), _time(card["checked_at"])
     if checked > now or (check_fresh and start <= now):
         raise ValueError("Choose a future event and a check time no later than now.")
@@ -189,8 +216,9 @@ def _validate_card(card, now, check_fresh=True):
 
 
 def _visible(d, now):
+    retained = d["week"] != _week(now) and bool(d["quest"] or d["cards"])
     if d["week"] != _week(now):
-        d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"])
+        d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"])
     cards = []
     for c in d["cards"]:
         state = ("expired" if _time(c["starts_at"]) <= now else c["availability"] if c["availability"] != "listed"
@@ -199,14 +227,15 @@ def _visible(d, now):
         cards.append({**c, "state": state})
     event_id = (d["quest"] or {}).get("event_id")
     event_state = next((c["state"] for c in cards if c["id"] == event_id), "missing") if event_id else ""
-    return {"week": d["week"], "revision": d["revision"], "enabled": d["enabled"], "quest": d["quest"], "cards": cards, "event_state": event_state,
-            "sync": "single_private_home", "writable": True}
+    return {"week": d["week"], "revision": d["revision"], "enabled": d["enabled"], "generation": d["generation"], "quest": d["quest"], "cards": cards, "event_state": event_state,
+            "sync": "single_private_home", "writable": True, "retained_prior_week": retained}
 
 
 def snapshot(home, now=None):
     """Live-only read; never embed in ordinary export or shared state payload."""
     try:
         now = _now(now)
+        home = _authority_home(home)
         out = _visible(_read(home, now), now)
     except (ValueError, OSError):
         return {"unavailable": True, "sync": "single_private_home", "writable": False}
@@ -217,7 +246,7 @@ def snapshot(home, now=None):
 
 def apply(home, body, now=None):
     """Shared mutation entry point. Exact revision + operation ID, atomic private write."""
-    now = _now(now); _writable(home)
+    now = _now(now); home = _authority_home(home); _writable(home)
     if not isinstance(body, dict) or type(body.get("revision")) is not int or body.get("week") != _week(now):
         raise ValueError("Refresh the current week before changing it.")
     op = body.get("op")
@@ -234,7 +263,7 @@ def apply(home, body, now=None):
         if body["revision"] != d["revision"]:
             raise ValueError("The quest changed; refresh before saving.")
         if d["week"] != _week(now):
-            d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"])
+            d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"])
         action = body.get("action")
         base = {"action", "week", "revision", "op"}
         allowed = {"enable": {"enabled"}, "plan": {"quest"}, "finish": {"status", "reflection"}, "delete": set(),
@@ -255,6 +284,12 @@ def apply(home, body, now=None):
                 raise ValueError("Save a draft or planned activity.")
             if d["quest"] and d["quest"]["status"] in ("done", "skipped"):
                 raise ValueError("This week is closed; delete the private record to start over.")
+            q = dict(q)
+            if q.get("event_id"):
+                source = next((c for c in d["cards"] if c["id"] == q["event_id"]), None)
+                if not source:
+                    raise ValueError("Choose a current curated event, or a generic activity.")
+                q["title"], q["place"] = source["title"], source["venue"]
             _validate_quest(q, d["week"])
             if q["status"] == "planned" and _time(q["scheduled_at"]) <= now:
                 raise ValueError("Choose a future time.")
@@ -277,11 +312,21 @@ def apply(home, body, now=None):
             q.update(status=status, reflection=reflection)
         elif action == "card_add":
             card = body["card"]
-            if not isinstance(card, dict) or len(d["cards"]) >= 3 or any(c["id"] == card.get("id") for c in d["cards"]):
+            keys = {"title", "venue", "starts_at", "source_url", "price_kind", "price_minor", "checked_at", "availability"}
+            if not isinstance(card, dict) or set(card) != keys or len(d["cards"]) >= 3:
                 raise ValueError("Keep at most three distinct event cards.")
+            card = dict(card)
+            card["title"] = _text(card["title"], "event", 100)
+            card["venue"] = _text(card["venue"], "venue", 100)
+            _url(card["source_url"])
+            card["id"] = _occurrence(card)
+            if any(c["id"] == card["id"] for c in d["cards"]):
+                raise ValueError("This event occurrence already exists.")
             _validate_card(card, now)
             d["cards"].append(card)
         elif action == "card_remove":
+            if not isinstance(body["id"], str) or not any(c["id"] == body["id"] for c in d["cards"]):
+                raise ValueError("That event occurrence was not found.")
             d["cards"] = [c for c in d["cards"] if c["id"] != body["id"]]
         d["revision"] += 1
         d["receipts"] = (d["receipts"] + [{"op": op, "digest": digest}])[-16:]

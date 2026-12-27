@@ -446,6 +446,9 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 self._send_json(200, _synced_versions(home))
                 return
             if parsed.path == "/api/beyond":
+                if self._tailnet() and not owner:
+                    self._send_json(403, {"error": "Verified owner required for the private chamber."})
+                    return
                 self._send_guarded(beyond.snapshot(home))
                 return
             if parsed.path == "/api/state":
@@ -486,6 +489,9 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 self._send_json(403, {"error": "Local cockpit authorization required."})
                 return
             parsed = urlparse(self.path)
+            if parsed.path == "/api/beyond" and self._tailnet() and not owner:
+                self._send_json(403, {"error": "Verified owner required for the private chamber."})
+                return
             if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
                 self._send_json(415, {"error": "JSON request required."})
                 return
@@ -499,7 +505,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 return
             try:
                 raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
-                body = json.loads(raw)
+                body = json.loads(raw, object_pairs_hook=beyond._unique_pairs) if parsed.path == "/api/beyond" else json.loads(raw)
                 if not isinstance(body, dict):
                     raise ValueError("JSON object required")
                 if parsed.path == "/api/log":

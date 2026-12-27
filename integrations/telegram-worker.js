@@ -39,11 +39,16 @@ export function tick(env, doFetch = fetch) {
 }
 
 // A tap under a question: only `pick:1` to `pick:9`, `hint` or `skip` from your own chat, forwarded as "/pick N", "/hint" or "/skip".
+function beyondOwner(chat, sender, env) {
+  const id = String(env.TELEGRAM_CHAT_ID);
+  return /^[1-9]\d*$/.test(id) && chat?.type === 'private' && String(chat?.id) === id && String(sender?.id) === id;
+}
 async function handleTap(update, tap, env, doFetch) {
   const chat = String(((tap.message || {}).chat || {}).id);
   const m = /^(?:pick:(?:([A-Za-z0-9_.:-]{1,60}):)?([1-9])|(hint|skip))$/.exec(String(tap.data));
   const beyond = /^bw:\d{4}-\d{2}-\d{2}:\d{1,12}:(?:done|skipped)$/.test(String(tap.data));
   if (chat !== String(env.TELEGRAM_CHAT_ID) || (!m && !beyond)) return new Response("ok");
+  if (beyond && !beyondOwner(tap.message?.chat, tap.from, env)) return new Response("ok");
   const text = beyond ? `/${tap.data}` : m[2] ? (m[1] ? `/pick ${m[1]} ${m[2]}` : `/pick ${m[2]}`) : `/${m[3]}`;
   const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
   if (ok && env.TELEGRAM_BOT_TOKEN && tap.id) {
@@ -70,6 +75,8 @@ export async function handle(request, env, doFetch = fetch) {
   if (typeof message.text !== "string" && !media) return new Response("ok");
   const text = media ? "/voice" : message.text.trim().slice(0, MAX_TEXT);
   if (!text) return new Response("ok");
+  const word = text.trim().toLowerCase();
+  if ((word === '/beyond' || word.startsWith('/bw:')) && !beyondOwner(message.chat, message.from, env)) return new Response("ok");
   const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
   return new Response(ok ? "ok" : "forward failed", { status: ok ? 200 : 502 });
 }
