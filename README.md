@@ -2,6 +2,8 @@
 
 The machinery of a personal AI operating system: one shared memory that Claude, Codex, ChatGPT and Grok all work from, plus the tools that keep it honest, cheap and private.
 
+Personal project maintained by its repository owner and developed with coding-assistant support.
+
 The engine is code only. Your life lives in a separate **private data repo** (`lifeos`): rules, profile, current week, task files, logs and reviews. The engine reads it through `LIFEOS_HOME`; nothing personal is ever stored here, and everything in `examples/` is made up.
 
 ## See it in 60 seconds

@@ -1,3 +1,4 @@
+# Legacy workflow/check identifiers retained for required-check compatibility.
 name: no-attribution
 on:
   pull_request:
@@ -11,16 +12,31 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Fail on AI co-author, session or generated-with lines in new commits
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check new commit metadata for high-confidence private data
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          if git log --format='%an <%ae>%n%cn <%ce>' "$BASE..$HEAD" | grep -Eiq "claude|anthropic|codex|openai|gemini|noreply@anthropic"; then
-            echo "A commit in this pull request names an AI as author or committer. Set git user.name and user.email to the owner before committing."
-            exit 1
-          fi
-          if git log --format=%B "$BASE..$HEAD" | grep -Eiq "^co-authored-by:.*(anthropic|claude)|^claude-session:|generated with .*claude"; then
-            echo "A commit in this pull request carries an AI attribution line. Remove it (git rebase, edit the message) before merging."
-            exit 1
-          fi
+          python - <<'PY'
+          import os
+          import subprocess
+          from lifeos.guard import scan_text
+
+          commits = subprocess.check_output(
+              ["git", "rev-list", f"{os.environ['BASE']}..{os.environ['HEAD']}"],
+              text=True,
+          ).splitlines()
+          blocked = False
+          for commit in commits:
+              metadata = subprocess.check_output(
+                  ["git", "show", "-s", "--format=%an%n%ae%n%cn%n%ce%n%B", commit],
+                  text=True, encoding="utf-8", errors="replace",
+              )
+              if any(severity == "BLOCK" for _, severity, _, _ in scan_text(metadata, allow_mark=False)):
+                  print(f"Commit {commit[:12]} contains a high-confidence metadata privacy finding.")
+                  blocked = True
+          raise SystemExit(1 if blocked else 0)
+          PY

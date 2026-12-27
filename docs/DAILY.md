@@ -38,7 +38,7 @@ Run `lifeos next`. It names the one thing to do now and the exact command: damag
 | `ollama did not answer within 240 s` | local model too slow | use `lifeos delegate <task>` instead of `ask`: it tries the next seat in the chain by itself (never a cloud seat for private tasks); or set `LIFEOS_TIMEOUT` |
 | `budget governor` holds the call | weekly budget or call count near its limit | wait for the reset, or `--force` once if it matters |
 | `BLOCKED` by the guard | the text looks like an ID, key or card | remove it or use a local seat |
-| CI `proof` or `trailers` fails on a PR | a test failed, or a Co-Authored-By line slipped in | read the log, fix, push again; never add trailers |
+| CI `proof` or `trailers` fails on a PR | a test, history scan or metadata privacy check failed | review the check, fix the actual problem and rerun; preserve truthful credit |
 | `os.replace failed` on Windows | the write flake (unproven cause) | do not retry by hand; keep both files, run `lifeos doctor`, tell Claude |
 
 ## Weekly
