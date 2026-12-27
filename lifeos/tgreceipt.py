@@ -140,8 +140,10 @@ def poll_updates(updates, offset, chat_id, tap_text, handle):
             word = str(text or "").strip().lower()
             if (word == "/beyond" or word.startswith("/bw:")) and not _beyond_owner(msg.get("chat") or {}, msg.get("from") or {}, chat_id):
                 text = None
-        if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:(?:[\w.:-]{1,60}:)?\d|hint|skip|bw:\d{4}-\d{2}-\d{2}:\d{1,12}:(?:done|skipped)", data):
-            if not data.startswith("bw:") or _beyond_owner((tap.get("message") or {}).get("chat") or {}, tap.get("from") or {}, chat_id):
+        tap_chat = (tap.get("message") or {}).get("chat") or {}
+        tap_pattern = r"pick:(?:[\w.:-]{1,60}:)?\d|hint|skip|bw:\d{4}-\d{2}-\d{2}:\d{1,12}:(?:done|skipped)"
+        if tap_chat.get("id") == chat_id and re.fullmatch(tap_pattern, data):
+            if not data.startswith("bw:") or _beyond_owner(tap_chat, tap.get("from") or {}, chat_id):
                 text = tap_text(data)
         if text is not None and (retry is None or text.strip().lower() in ("/help", "/receipt", "/score")):
             try:

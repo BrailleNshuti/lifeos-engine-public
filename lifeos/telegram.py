@@ -740,13 +740,9 @@ def _reply_body(home, api, text, now, update_id=None):
 
 
 def _dispatch_reply(home, api, text, now, update_id=None):
-    word = str(text or "").strip().lower()
-    if word == "/beyond" or word.startswith("/bw:"):
-        from . import tgbeyond
-        from zoneinfo import ZoneInfo
-        chamber_now = now if now.tzinfo is not None else now.replace(tzinfo=ZoneInfo("Europe/Berlin"))
-        if tgbeyond.handle(home, api, text, update_id, now=chamber_now):
-            return
+    from . import tgbeyond
+    if tgbeyond.handle_telegram(home, api, text, now, update_id):
+        return
     if coveredrecall.enabled(home):
         word = " ".join(str(text or "").lower().split())
         if tgcovered.handle(home, api, now, word, read_events=read_events, pending_question=_pending, open_drill=_open_drill,

@@ -340,6 +340,40 @@ def _synced_versions(home):
     return versions(home)
 
 
+def _write_log(home, body):
+    act = body.get("action")
+    if act == "hours":
+        line = log_hours(home, body.get("area", ""), body.get("hours", ""), note=body.get("note", ""))
+    elif act == "health":
+        line = log_health(home, body.get("sleep", ""), body.get("gym", ""), body.get("energy", ""), note=body.get("note", ""))
+    elif act == "pulse":
+        line = log_pulse(home, body.get("answer", ""))
+    elif act == "proof":
+        line = log_proof(home, body.get("area", ""), body.get("proof", ""), body.get("link", ""))
+    elif act == "ledger":
+        line = log_ledger(home, body.get("task", ""), body.get("model", ""), body.get("minutes", ""), body.get("note", ""))
+    else:
+        raise ValueError(f"Unknown log action '{act}'.")
+    return line
+
+
+def _send_beyond_read(handler, home, owner):
+    if handler._tailnet() and not owner:
+        handler._send_json(403, {"error": "Verified owner required for the private chamber."})
+    else:
+        handler._send_guarded(beyond.snapshot(home))
+
+
+def _post_authorized(handler, owner):
+    if not handler._trusted_host() or not handler._authorized_write() or not handler._person_ok() or not handler._has_session():
+        handler._send_json(403, {"error": "Local cockpit authorization required."})
+        return False
+    if urlparse(handler.path).path == "/api/beyond" and handler._tailnet() and not owner:
+        handler._send_json(403, {"error": "Verified owner required for the private chamber."})
+        return False
+    return True
+
+
 def make_cockpit_handler(home, allow_hosts=(), owner=""):
     """Create a localhost HTTP handler serving the cockpit UI and JSON write endpoints.
 
@@ -446,10 +480,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 self._send_json(200, _synced_versions(home))
                 return
             if parsed.path == "/api/beyond":
-                if self._tailnet() and not owner:
-                    self._send_json(403, {"error": "Verified owner required for the private chamber."})
-                    return
-                self._send_guarded(beyond.snapshot(home))
+                _send_beyond_read(self, home, owner)
                 return
             if parsed.path == "/api/state":
                 stamp = versions(home)
@@ -485,13 +516,9 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             self._send_html(page.encode("utf-8"))
 
         def do_POST(self):
-            if not self._trusted_host() or not self._authorized_write() or not self._person_ok() or not self._has_session():
-                self._send_json(403, {"error": "Local cockpit authorization required."})
+            if not _post_authorized(self, owner):
                 return
             parsed = urlparse(self.path)
-            if parsed.path == "/api/beyond" and self._tailnet() and not owner:
-                self._send_json(403, {"error": "Verified owner required for the private chamber."})
-                return
             if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
                 self._send_json(415, {"error": "JSON request required."})
                 return
@@ -505,24 +532,15 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 return
             try:
                 raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
-                body = json.loads(raw, object_pairs_hook=beyond._unique_pairs) if parsed.path == "/api/beyond" else json.loads(raw)
+                body = json.loads(raw, object_pairs_hook=beyond.unique_pairs) if parsed.path == "/api/beyond" else json.loads(raw)
                 if not isinstance(body, dict):
                     raise ValueError("JSON object required")
                 if parsed.path == "/api/log":
-                    act = body.get("action")
-                    if act == "hours":
-                        line = log_hours(home, body.get("area", ""), body.get("hours", ""), note=body.get("note", ""))
-                    elif act == "health":
-                        line = log_health(home, body.get("sleep", ""), body.get("gym", ""), body.get("energy", ""), note=body.get("note", ""))
-                    elif act == "pulse":
-                        line = log_pulse(home, body.get("answer", ""))
-                    elif act == "proof":
-                        line = log_proof(home, body.get("area", ""), body.get("proof", ""), body.get("link", ""))
-                    elif act == "ledger":
-                        line = log_ledger(home, body.get("task", ""), body.get("model", ""), body.get("minutes", ""), body.get("note", ""))
-                    else:
-                        raise ValueError(f"Unknown log action '{act}'.")
+                    line = _write_log(home, body)
                     self._send_json(200, {"ok": True, "line": line})
+                    return
+                if parsed.path == "/api/beyond":
+                    self._send_json(200, {"ok": True, "result": beyond.apply(home, body)})
                     return
                 if parsed.path in WRITES:
                     self._send_json(200, {"ok": True, "result": WRITES[parsed.path](home, body)})

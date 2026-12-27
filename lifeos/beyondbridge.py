@@ -23,7 +23,7 @@ def verify(raw, secret, repo_id, now=None):
     if not isinstance(raw, str) or len(raw) > 1024 or not isinstance(secret, str) or len(secret.encode()) < 32 or type(repo_id) is not int or repo_id <= 0:
         raise ValueError(error)
     try:
-        row = json.loads(raw, object_pairs_hook=beyond._unique_pairs)
+        row = json.loads(raw, object_pairs_hook=beyond.unique_pairs)
         if (not isinstance(row, dict) or set(row) != {"version", "audience", "command", "update_id", "issued_at", "proof"}
                 or type(row["version"]) is not int or row["version"] != 1 or row["audience"] != str(repo_id)
                 or not isinstance(row["command"], str) or not re.fullmatch(COMMAND, row["command"])

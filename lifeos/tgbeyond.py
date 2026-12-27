@@ -2,10 +2,20 @@
 import datetime as dt
 import hashlib
 import re
+from zoneinfo import ZoneInfo
 
 from . import beyond
 
 TAP = r"bw:\d{4}-\d{2}-\d{2}:\d{1,12}:(?:done|skipped)"
+
+
+def handle_telegram(home, api, text, now, update_id=None):
+    """Normalize the existing Telegram clock only for recognized local chamber commands."""
+    word = str(text or "").strip().lower()
+    if word != "/beyond" and not word.startswith("/bw:"):
+        return False
+    aware = now if now.tzinfo is not None else now.replace(tzinfo=ZoneInfo("Europe/Berlin"))
+    return handle(home, api, text, update_id, now=aware)
 
 
 def handle(home, api, text, update_id=None, now=None):
@@ -13,7 +23,7 @@ def handle(home, api, text, update_id=None, now=None):
     if word != "/beyond" and not word.startswith("/bw:"):
         return False
     now = now or dt.datetime.now(dt.timezone.utc)
-    if beyond._git_home(home):
+    if beyond.is_git_home(home):
         api.send("Life Beyond Work uses the private local Cockpit. Remote choices are disabled until safe sync is configured.")
         return True
     try:
@@ -33,7 +43,8 @@ def handle(home, api, text, update_id=None, now=None):
                 api.send("A private weekly activity is open. Details stay in Cockpit. Choose a status if you want.", buttons)
             else:
                 if not q:
-                    api.send("No open weekly activity. Rest is a valid choice. See the private Cockpit if you want to plan.", [("Skip / rest", f"bw:{d['week']}:{d['revision']}:skipped")])
+                    api.send("No open weekly activity. Rest is a valid choice. See the private Cockpit if you want to plan.",
+                             [("Skip / rest", f"bw:{d['week']}:{d['revision']}:skipped")])
                 else:
                     api.send("This week is closed. No more action is needed.")
             return True
@@ -69,10 +80,10 @@ def handle_remote(api, text, transport, *, owner_verified=False, now=None):
         return True  # never respond or enqueue on an unverified ingress
     try:
         if word == "/beyond":
-            beyondsync._private(transport)
+            beyondsync.require_private(transport)
             _, p = transport.read_projection()
-            p = beyondsync._validate_projection(p)
-            if p["week"] != beyond._week(beyond._now(now)) or not p["actions"]:
+            p = beyondsync.validate_projection(p)
+            if p["week"] != beyond.berlin_week(beyond.berlin_now(now)) or not p["actions"]:
                 api.send("No current remote choice is available. See your private Cockpit if you wish.")
                 return True
             labels = {"done": "Done", "skipped": "Skip / rest"}

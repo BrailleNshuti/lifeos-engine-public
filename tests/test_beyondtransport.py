@@ -15,7 +15,7 @@ class FakeGit:
     def __init__(self, path):
         self.path=path; self.private=True; self.id=42; self.conflict=False; self.patches=[]
         self.git("init","--bare")
-        raw=json.dumps({"schema":1,"projection":None,"intents":[],"acks":[],"ack_prefix":sync._digest([])}).encode()
+        raw=json.dumps({"schema":1,"projection":None,"intents":[],"acks":[],"ack_prefix":sync.canonical_digest([])}).encode()
         blob=self.git("hash-object","-w","--stdin",inp=raw)
         tree=self.git("mktree",inp=f"100644 blob {blob}\t{tx.FILE}\n".encode())
         head=self.git("commit-tree",tree,"-m","Synthetic bootstrap")
@@ -81,3 +81,19 @@ def test_private_id_conflict_and_no_force(tmp_path):
     before=g.git("rev-parse",tx.REF);g.conflict=True
     with pytest.raises(OSError):sync.publish(home,t,NOW)
     assert g.git("rev-parse",tx.REF)==before and not g.patches
+
+
+def test_production_adapter_uses_explicit_github_client_boundary(monkeypatch):
+    from lifeos import remindcloud
+    calls = []
+    def fake_run(args, **kw):
+        calls.append((args, kw))
+        return '{"private": true}'
+    monkeypatch.setattr(remindcloud, "_run", fake_run)
+    assert tx._api("GET", "repos/example/private") == {"private": True}
+    assert calls == [(["gh", "api", "repos/example/private", "--method", "GET"], {"payload": None})]
+    calls.clear()
+    for method, path in [("DELETE", "repos/example/private"), ("GET", "https://example.invalid")]:
+        with pytest.raises(ValueError):
+            remindcloud.github_api_raw(method, path)
+    assert not calls

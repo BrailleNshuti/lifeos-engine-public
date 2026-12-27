@@ -17,13 +17,14 @@ MODES = ("solo", "with_friend", "optional_shared")
 CAPACITY = {"rest": 0, "micro": 30, "normal": 120, "stretch": 240}
 STATUSES = ("draft", "planned", "done", "skipped")
 REFLECTIONS = ("enjoyed", "adjust", "rested", "not_today")
-MANUAL_TITLES = ("Walk", "Museum idea", "Coffee or tea", "Read for pleasure", "Rest this week", "Creative activity", "Music or film", "Cooking", "Visit a public place")
+MANUAL_TITLES = ("Walk", "Museum idea", "Coffee or tea", "Read for pleasure", "Rest this week",
+                 "Creative activity", "Music or film", "Cooking", "Visit a public place")
 MANUAL_PLACES = ("", "Outdoors", "At home", "Public venue", "Nearby area")
 MAX_BYTES = 64_000
 TRUSTED_EVENT_HOSTS = frozenset({"bonn.de", "www.bonn.de", "stadt-koeln.de", "www.stadt-koeln.de", "koeln.de", "www.koeln.de"})
 
 
-def _now(now=None):
+def berlin_now(now=None):
     now = now or dt.datetime.now(dt.timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("An offset-aware clock is required.")
@@ -33,7 +34,7 @@ def _now(now=None):
         raise ValueError("Berlin timezone data is unavailable.") from None
 
 
-def _week(now):
+def berlin_week(now):
     day = now.date()
     return (day - dt.timedelta(days=day.weekday())).isoformat()
 
@@ -46,14 +47,14 @@ def _path(home):
     return path
 
 
-def _git_home(home):
+def is_git_home(home):
     root = Path(home).resolve()
     return any((p / ".git").exists() for p in (root, *root.parents))
 
 
-def _authority_home(home):
+def authority_home(home):
     root = Path(home)
-    if not _git_home(root):
+    if not is_git_home(root):
         return root
     # Explicit, locally provisioned non-Git chamber-only authority. Never fall back
     # to the main/telegram-logs checkout, or silently create a configured directory.
@@ -63,13 +64,13 @@ def _authority_home(home):
     candidate = Path(raw)
     marker = candidate / ".lifeos-beyond-authority"
     if (not candidate.is_absolute() or not candidate.is_dir() or candidate.resolve() != candidate.absolute()
-            or _git_home(candidate) or not marker.is_file() or marker.is_symlink()):
+            or is_git_home(candidate) or not marker.is_file() or marker.is_symlink()):
         raise ValueError("A separate private chamber authority is not available.")
     return candidate
 
 def _writable(home):
     # Never create tracked data or silently choose a competing Git checkout.
-    if _git_home(home):
+    if is_git_home(home):
         raise ValueError("Use a separate authoritative private home. Git-home sync is not configured.")
 
 
@@ -78,7 +79,7 @@ def _blank(week, revision=0, enabled=False, receipts=None, generation=None, sync
             "quest": None, "cards": [], "receipts": receipts or [], "sync_receipts": sync_receipts or []}
 
 
-def _unique_pairs(pairs):
+def unique_pairs(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
@@ -87,22 +88,24 @@ def _unique_pairs(pairs):
     return result
 
 
-def _read(home, now):
+def read_authority_record(home, now):
+    """Validated private record for local protocol internals only; never export or send it."""
     path = _path(home)
     try:
         with path.open("rb") as stream:
             raw = stream.read(MAX_BYTES + 1)
     except FileNotFoundError:
-        return _blank(_week(now))
+        return _blank(berlin_week(now))
     try:
         if len(raw) > MAX_BYTES:
             raise ValueError()
-        d = json.loads(raw, object_pairs_hook=_unique_pairs)
+        d = json.loads(raw, object_pairs_hook=unique_pairs)
         if (set(d) != {"schema", "week", "revision", "enabled", "quest", "cards", "receipts", "generation", "sync_receipts"}
                 or d["schema"] != 1 or type(d["revision"]) is not int or d["revision"] < 0
                 or not isinstance(d["generation"], str) or not re.fullmatch(r"[a-f0-9]{16}", d["generation"])
                 or type(d["enabled"]) is not bool or not isinstance(d["cards"], list)
-                or len(d["cards"]) > 3 or not isinstance(d["receipts"], list) or len(d["receipts"]) > 16 or not isinstance(d["sync_receipts"], list) or len(d["sync_receipts"]) > 256
+                or len(d["cards"]) > 3 or not isinstance(d["receipts"], list) or len(d["receipts"]) > 16
+                or not isinstance(d["sync_receipts"], list) or len(d["sync_receipts"]) > 256
                 or dt.date.fromisoformat(d["week"]).weekday()):
             raise ValueError()
         if d["quest"] is not None:
@@ -166,7 +169,9 @@ def _occurrence(card):
     return hashlib.sha256(json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()[:32]
 
 def _validate_quest(q, week):
-    if not isinstance(q, dict) or set(q) != {"status", "title", "mode", "capacity", "minutes", "budget_minor", "place", "scheduled_at", "reflection", "event_id", "next_step"}:
+    keys = {"status", "title", "mode", "capacity", "minutes", "budget_minor", "place",
+            "scheduled_at", "reflection", "event_id", "next_step"}
+    if not isinstance(q, dict) or set(q) != keys:
         raise ValueError("Invalid quest record.")
     if q["status"] not in STATUSES or q["mode"] not in MODES or q["capacity"] not in CAPACITY:
         raise ValueError("Choose a valid status, activity mode and capacity.")
@@ -182,7 +187,7 @@ def _validate_quest(q, week):
     if not isinstance(q["scheduled_at"], str) or not isinstance(q["reflection"], str) or not isinstance(q["next_step"], str):
         raise ValueError("Invalid quest field type.")
     if q["scheduled_at"]:
-        if _week(_now(_time(q["scheduled_at"]))) != week:
+        if berlin_week(berlin_now(_time(q["scheduled_at"]))) != week:
             raise ValueError("Choose a time within this Berlin week.")
     if q["status"] == "planned" and (not q["scheduled_at"] or not q["minutes"] or q["capacity"] == "rest"):
         raise ValueError("Choose a time and duration, or leave this as a draft.")
@@ -216,9 +221,9 @@ def _validate_card(card, now, check_fresh=True):
 
 
 def _visible(d, now):
-    retained = d["week"] != _week(now) and bool(d["quest"] or d["cards"])
-    if d["week"] != _week(now):
-        d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"], d["sync_receipts"])
+    retained = d["week"] != berlin_week(now) and bool(d["quest"] or d["cards"])
+    if d["week"] != berlin_week(now):
+        d = _blank(berlin_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"], d["sync_receipts"])
     cards = []
     for c in d["cards"]:
         state = ("expired" if _time(c["starts_at"]) <= now else c["availability"] if c["availability"] != "listed"
@@ -227,19 +232,20 @@ def _visible(d, now):
         cards.append({**c, "state": state})
     event_id = (d["quest"] or {}).get("event_id")
     event_state = next((c["state"] for c in cards if c["id"] == event_id), "missing") if event_id else ""
-    return {"week": d["week"], "revision": d["revision"], "enabled": d["enabled"], "generation": d["generation"], "quest": d["quest"], "cards": cards, "event_state": event_state,
+    return {"week": d["week"], "revision": d["revision"], "enabled": d["enabled"], "generation": d["generation"],
+            "quest": d["quest"], "cards": cards, "event_state": event_state,
             "sync": "single_private_home", "writable": True, "retained_prior_week": retained}
 
 
 def snapshot(home, now=None):
     """Live-only read; never embed in ordinary export or shared state payload."""
     try:
-        now = _now(now)
-        home = _authority_home(home)
-        out = _visible(_read(home, now), now)
+        now = berlin_now(now)
+        home = authority_home(home)
+        out = _visible(read_authority_record(home, now), now)
     except (ValueError, OSError):
         return {"unavailable": True, "sync": "single_private_home", "writable": False}
-    if _git_home(home):
+    if is_git_home(home):
         out["writable"] = False
     return out
 
@@ -260,10 +266,78 @@ def projection_facts(d, now):
     return {**facts, "binding": binding}
 
 
+def _apply_action(d, body, now):
+    """Validate and mutate only in memory; caller holds authority lock and commits once."""
+    action = body.get("action")
+    base = {"action", "week", "revision", "op"}
+    allowed = {"enable": {"enabled"}, "plan": {"quest"}, "finish": {"status", "reflection"}, "delete": set(),
+               "card_add": {"card"}, "card_remove": {"id"}}
+    if not isinstance(action, str) or action not in allowed or set(body) != base | allowed[action]:
+        raise ValueError("Invalid chamber action.")
+    if action == "enable":
+        if type(body["enabled"]) is not bool:
+            raise ValueError("Choose on or off.")
+        d["enabled"] = body["enabled"]
+    elif action == "delete":
+        d["quest"] = None; d["cards"] = []; d["receipts"] = []
+    elif not d["enabled"]:
+        raise ValueError("Turn on this chamber first.")
+    elif action == "plan":
+        q = body["quest"]
+        if not isinstance(q, dict) or q.get("status") not in ("draft", "planned") or q.get("reflection") != "":
+            raise ValueError("Save a draft or planned activity.")
+        if d["quest"] and d["quest"]["status"] in ("done", "skipped"):
+            raise ValueError("This week is closed; delete the private record to start over.")
+        q = dict(q)
+        if q.get("event_id"):
+            source = next((c for c in d["cards"] if c["id"] == q["event_id"]), None)
+            if not source:
+                raise ValueError("Choose a current curated event, or a generic activity.")
+            q["title"], q["place"] = source["title"], source["venue"]
+        _validate_quest(q, d["week"])
+        if q["status"] == "planned" and _time(q["scheduled_at"]) <= now:
+            raise ValueError("Choose a future time.")
+        if q["status"] == "planned" and q["event_id"]:
+            card = next((c for c in _visible(d, now)["cards"] if c["id"] == q["event_id"]), None)
+            if not card or card["state"] != "reviewed" or card["price_minor"] > q["budget_minor"] or _time(q["scheduled_at"]) != _time(card["starts_at"]):
+                raise ValueError("Review event time and exact price within budget before planning.")
+        d["quest"] = q
+    elif action == "finish":
+        status, reflection = body["status"], body["reflection"]
+        q = d["quest"]
+        if q is None and status == "skipped" and reflection in ("", *REFLECTIONS):
+            q = {"status": "draft", "title": "Rest this week", "mode": "solo", "capacity": "rest", "minutes": 0,
+                 "budget_minor": 0, "place": "", "scheduled_at": "", "reflection": "", "event_id": "", "next_step": "rest"}
+            d["quest"] = q
+        if not q or q["status"] not in ("draft", "planned") or status not in ("done", "skipped") or reflection not in ("", *REFLECTIONS):
+            raise ValueError("Choose an open quest and a valid outcome.")
+        if status == "done" and q["status"] != "planned":
+            raise ValueError("Plan the activity before marking it done.")
+        q.update(status=status, reflection=reflection)
+    elif action == "card_add":
+        card = body["card"]
+        keys = {"title", "venue", "starts_at", "source_url", "price_kind", "price_minor", "checked_at", "availability"}
+        if not isinstance(card, dict) or set(card) != keys or len(d["cards"]) >= 3:
+            raise ValueError("Keep at most three distinct event cards.")
+        card = dict(card)
+        card["title"] = _text(card["title"], "event", 100)
+        card["venue"] = _text(card["venue"], "venue", 100)
+        _url(card["source_url"])
+        card["id"] = _occurrence(card)
+        if any(c["id"] == card["id"] for c in d["cards"]):
+            raise ValueError("This event occurrence already exists.")
+        _validate_card(card, now)
+        d["cards"].append(card)
+    elif action == "card_remove":
+        if not isinstance(body["id"], str) or not any(c["id"] == body["id"] for c in d["cards"]):
+            raise ValueError("That event occurrence was not found.")
+        d["cards"] = [c for c in d["cards"] if c["id"] != body["id"]]
+
+
 def apply(home, body, now=None, *, sync_projection=None):
     """Shared mutation entry point. Exact revision + operation ID, atomic private write."""
-    now = _now(now); home = _authority_home(home); _writable(home)
-    if not isinstance(body, dict) or type(body.get("revision")) is not int or (sync_projection is None and body.get("week") != _week(now)):
+    now = berlin_now(now); home = authority_home(home); _writable(home)
+    if not isinstance(body, dict) or type(body.get("revision")) is not int or (sync_projection is None and body.get("week") != berlin_week(now)):
         if sync_projection is not None:
             raise SyncConflict("Expired generic intent.")
         raise ValueError("Refresh the current week before changing it.")
@@ -274,7 +348,7 @@ def apply(home, body, now=None, *, sync_projection=None):
         raise ValueError("Reserved synchronization operation ID.")
     digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     with store_lock(home):
-        d = _read(home, now)
+        d = read_authority_record(home, now)
         if sync_projection is not None:
             if sync_projection.get("generation") != d["generation"]:
                 raise SyncConflict("Authority generation changed.")
@@ -296,72 +370,9 @@ def apply(home, body, now=None, *, sync_projection=None):
             return {"revision": d["revision"], "duplicate": True}
         if body["revision"] != d["revision"]:
             raise ValueError("The quest changed; refresh before saving.")
-        if d["week"] != _week(now):
-            d = _blank(_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"], d["sync_receipts"])
-        action = body.get("action")
-        base = {"action", "week", "revision", "op"}
-        allowed = {"enable": {"enabled"}, "plan": {"quest"}, "finish": {"status", "reflection"}, "delete": set(),
-                   "card_add": {"card"}, "card_remove": {"id"}}
-        if not isinstance(action, str) or action not in allowed or set(body) != base | allowed[action]:
-            raise ValueError("Invalid chamber action.")
-        if action == "enable":
-            if type(body["enabled"]) is not bool:
-                raise ValueError("Choose on or off.")
-            d["enabled"] = body["enabled"]
-        elif action == "delete":
-            d["quest"] = None; d["cards"] = []; d["receipts"] = []
-        elif not d["enabled"]:
-            raise ValueError("Turn on this chamber first.")
-        elif action == "plan":
-            q = body["quest"]
-            if not isinstance(q, dict) or q.get("status") not in ("draft", "planned") or q.get("reflection") != "":
-                raise ValueError("Save a draft or planned activity.")
-            if d["quest"] and d["quest"]["status"] in ("done", "skipped"):
-                raise ValueError("This week is closed; delete the private record to start over.")
-            q = dict(q)
-            if q.get("event_id"):
-                source = next((c for c in d["cards"] if c["id"] == q["event_id"]), None)
-                if not source:
-                    raise ValueError("Choose a current curated event, or a generic activity.")
-                q["title"], q["place"] = source["title"], source["venue"]
-            _validate_quest(q, d["week"])
-            if q["status"] == "planned" and _time(q["scheduled_at"]) <= now:
-                raise ValueError("Choose a future time.")
-            if q["status"] == "planned" and q["event_id"]:
-                card = next((c for c in _visible(d, now)["cards"] if c["id"] == q["event_id"]), None)
-                if not card or card["state"] != "reviewed" or card["price_minor"] > q["budget_minor"] or _time(q["scheduled_at"]) != _time(card["starts_at"]):
-                    raise ValueError("Review event time and exact price within budget before planning.")
-            d["quest"] = q
-        elif action == "finish":
-            status, reflection = body["status"], body["reflection"]
-            q = d["quest"]
-            if q is None and status == "skipped" and reflection in ("", *REFLECTIONS):
-                q = {"status": "draft", "title": "Rest this week", "mode": "solo", "capacity": "rest", "minutes": 0,
-                     "budget_minor": 0, "place": "", "scheduled_at": "", "reflection": "", "event_id": "", "next_step": "rest"}
-                d["quest"] = q
-            if not q or q["status"] not in ("draft", "planned") or status not in ("done", "skipped") or reflection not in ("", *REFLECTIONS):
-                raise ValueError("Choose an open quest and a valid outcome.")
-            if status == "done" and q["status"] != "planned":
-                raise ValueError("Plan the activity before marking it done.")
-            q.update(status=status, reflection=reflection)
-        elif action == "card_add":
-            card = body["card"]
-            keys = {"title", "venue", "starts_at", "source_url", "price_kind", "price_minor", "checked_at", "availability"}
-            if not isinstance(card, dict) or set(card) != keys or len(d["cards"]) >= 3:
-                raise ValueError("Keep at most three distinct event cards.")
-            card = dict(card)
-            card["title"] = _text(card["title"], "event", 100)
-            card["venue"] = _text(card["venue"], "venue", 100)
-            _url(card["source_url"])
-            card["id"] = _occurrence(card)
-            if any(c["id"] == card["id"] for c in d["cards"]):
-                raise ValueError("This event occurrence already exists.")
-            _validate_card(card, now)
-            d["cards"].append(card)
-        elif action == "card_remove":
-            if not isinstance(body["id"], str) or not any(c["id"] == body["id"] for c in d["cards"]):
-                raise ValueError("That event occurrence was not found.")
-            d["cards"] = [c for c in d["cards"] if c["id"] != body["id"]]
+        if d["week"] != berlin_week(now):
+            d = _blank(berlin_week(now), d["revision"], d["enabled"], d["receipts"], d["generation"], d["sync_receipts"])
+        _apply_action(d, body, now)
         d["revision"] += 1
         d["receipts"] = (d["receipts"] + [{"op": op, "digest": digest}])[-16:]
         if sync_projection is not None:

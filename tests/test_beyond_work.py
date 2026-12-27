@@ -119,7 +119,7 @@ def test_telegram_generic_button_dedup_without_secrets(tmp_path):
 def test_static_export_excludes_private_record_and_live_api(tmp_path,monkeypatch):
     (tmp_path/"now.md").write_text("# Now\n",encoding="utf-8")
     real_now=dt.datetime.now(dt.timezone.utc)
-    day=beyond._now(real_now).date()
+    day=beyond.berlin_now(real_now).date()
     stamp=(real_now+dt.timedelta(minutes=5)).isoformat()
     # Save a draft, so a week boundary cannot invalidate future-time planning.
     s=beyond.snapshot(tmp_path,real_now)

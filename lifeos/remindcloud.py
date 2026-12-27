@@ -35,6 +35,16 @@ def _run(args, *, cwd=None, payload=None, missing_code=None):
     return result.stdout
 
 
+def github_api_raw(method, path, payload=None):
+    """Read/write one validated GitHub API repository path via the existing scoped client."""
+    if method not in ("GET", "POST", "PATCH") or not re.fullmatch(r"repos/[\w.-]+/[\w.-]+(?:/[\w./-]+)?", path):
+        raise ValueError("Invalid private synchronization API request.")
+    args = ["gh", "api", path, "--method", method]
+    if payload is not None:
+        args += ["--input", "-"]
+    return _run(args, payload=json.dumps(payload) if payload is not None else None)
+
+
 def active():
     return os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_WORKFLOW") == "telegram-hourly"
 

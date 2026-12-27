@@ -25,24 +25,22 @@ def _oid(value):
 
 
 def _api(method, path, payload=None):  # production call only after explicit configuration
-    args = ["gh", "api", path, "--method", method]
-    if payload is not None:
-        args += ["--input", "-"]
-    raw = remindcloud._run(args, payload=json.dumps(payload) if payload is not None else None)
-    return json.loads(raw, object_pairs_hook=beyond._unique_pairs)
+    raw = remindcloud.github_api_raw(method, path, payload)
+    return json.loads(raw, object_pairs_hook=beyond.unique_pairs)
 
 
 def _doc(data):
-    if not isinstance(data, dict) or set(data) != {"schema", "projection", "intents", "acks", "ack_prefix"} or type(data["schema"]) is not int or data["schema"] != 1:
+    if (not isinstance(data, dict) or set(data) != {"schema", "projection", "intents", "acks", "ack_prefix"}
+            or type(data["schema"]) is not int or data["schema"] != 1):
         raise ValueError("Invalid generic branch document.")
     if data["projection"] is not None:
-        sync._validate_projection(data["projection"])
-    sync._validate_rows(data["intents"])
+        sync.validate_projection(data["projection"])
+    sync.validate_rows(data["intents"])
     acks = data["acks"]
     if (not isinstance(acks, list) or len(acks) > len(data["intents"])
             or any(not isinstance(a, dict) or set(a) != {"op", "status"} or a["status"] not in ("applied", "not_applied") for a in acks)
             or [a["op"] for a in acks] != [r["op"] for r in data["intents"][:len(acks)]]
-            or data["ack_prefix"] != sync._digest(data["intents"][:len(acks)])):
+            or data["ack_prefix"] != sync.canonical_digest(data["intents"][:len(acks)])):
         raise ValueError("Invalid generic branch acknowledgment.")
     return data
 
@@ -84,7 +82,8 @@ class PrivateGitTransport:
         if listing.get("sha") != tree or listing.get("truncated") is not False or not isinstance(entries, list) or len(entries) != 1:
             raise ValueError("Generic branch must contain exactly one metadata file.")
         ent = entries[0]
-        if ent.get("path") != FILE or ent.get("type") != "blob" or ent.get("mode") != "100644" or type(ent.get("size")) is not int or not 1 <= ent["size"] <= MAX_DOC:
+        if (ent.get("path") != FILE or ent.get("type") != "blob" or ent.get("mode") != "100644"
+                or type(ent.get("size")) is not int or not 1 <= ent["size"] <= MAX_DOC):
             raise ValueError("Unexpected generic branch file.")
         oid = _oid(ent["sha"])
         self._checked()
@@ -94,7 +93,7 @@ class PrivateGitTransport:
         raw = base64.b64decode("".join(blob["content"].split()), validate=True)
         if len(raw) != ent["size"] or len(raw) > MAX_DOC or hashlib.sha1(f"blob {len(raw)}\0".encode() + raw).hexdigest() != oid:
             raise ValueError("Generic branch blob integrity failed.")
-        return head, _doc(json.loads(raw, object_pairs_hook=beyond._unique_pairs))
+        return head, _doc(json.loads(raw, object_pairs_hook=beyond.unique_pairs))
 
     def _write(self, expected, data):
         _doc(data)
@@ -141,14 +140,14 @@ class PrivateGitTransport:
         head, data = self._read()
         if head != version:
             return False
-        data["projection"] = sync._validate_projection(p)
+        data["projection"] = sync.validate_projection(p)
         return self._write(head, data)
 
     def cas_append(self, version, row, expected_projection_version):
         head, data = self._read()
         if head != version or head != expected_projection_version:
             return False
-        row = sync._validate_intent(row)
+        row = sync.validate_intent(row)
         if row["binding"] != (data["projection"] or {}).get("binding") or row in data["intents"]:
             return False
         data["intents"].append(row)
@@ -156,7 +155,7 @@ class PrivateGitTransport:
 
     def publish_ack(self, prefix, acks):
         head, data = self._read()
-        if data["acks"] != acks[:len(data["acks"])] or prefix != sync._digest(data["intents"][:len(acks)]):
+        if data["acks"] != acks[:len(data["acks"])] or prefix != sync.canonical_digest(data["intents"][:len(acks)]):
             return False
         if data["acks"] == acks and data["ack_prefix"] == prefix:
             return True
@@ -175,7 +174,7 @@ def main():  # explicit operator invocation only, never automatic
     parser.add_argument("--confirm-private-transport", action="store_true", required=True)
     args = parser.parse_args()
     try:
-        home = beyond._authority_home(args.home)
+        home = beyond.authority_home(args.home)
         t = PrivateGitTransport(args.repo, args.repo_id)
         if args.action == "publish":
             sync.publish(home, t)

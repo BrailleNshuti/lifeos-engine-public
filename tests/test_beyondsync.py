@@ -92,7 +92,7 @@ def test_cursor_write_failure_after_local_apply_replays_idempotently(tmp_path,mo
 def test_self_consistent_unpublished_binding_cannot_apply(tmp_path):
     t=ready(tmp_path)
     altered={**t.p,"actions":["done","skipped"]}
-    altered["binding"]=sync._digest({k:v for k,v in altered.items() if k!="binding"})[:24]
+    altered["binding"]=sync.canonical_digest({k:v for k,v in altered.items() if k!="binding"})[:24]
     t.rows=[sync._intent(altered,"skipped")]
     assert sync.reconcile(tmp_path,t,NOW)[0]["status"]=="not_applied"
     assert beyond.snapshot(tmp_path,NOW)["quest"] is None

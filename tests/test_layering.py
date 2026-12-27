@@ -7,6 +7,7 @@ PKG = Path(__file__).resolve().parent.parent / "lifeos"
 
 # A module may import only from a lower layer (a smaller number). Same layer = no import.
 LAYER = {
+    "beyondui": 0, "beyond": 1, "beyondsync": 2, "beyondtransport": 3, "tgbeyond": 3, "beyondbridge": 5,
     "weeklyhub": 1, "weeklyui": 0, "projectfocusui": 0, "priorityui": 0, "jobcontract": 3, "layoutui": 0, "learnui": 0,
     "skillproof": 2,
     "diag": -2, "storelock": -2, "restart": -2, "poolbank": 0, "paperweek": 0, "paperfile": 1, "mastery": 2, "coveredrecall": 2, "coveredscope": 1, "dbcheckpoint": 0, "store": -1, "mockcount": -1,
