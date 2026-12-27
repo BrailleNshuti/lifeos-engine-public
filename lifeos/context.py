@@ -2,6 +2,7 @@
 import ast
 import hashlib
 import re
+import stat
 import subprocess
 from pathlib import Path
 
@@ -66,6 +67,11 @@ ATTACH_MAX_TOKENS = 3000
 ATTACH_BLOCKED = ("logs", ".git", ".github")
 
 
+def _blocked_attachment(path):
+    top = path.split("/", 1)[0].casefold()
+    return top in ATTACH_BLOCKED or top.startswith(("logs.before-restore-", ".restore-", ".backup-incomplete-"))
+
+
 def _context_section(task_text):
     lines, inside = [], False
     for line in (task_text or "").replace("\r\n", "\n").splitlines():
@@ -89,15 +95,17 @@ def context_attachments(home, task_id):
         line = raw.strip().lstrip("-*+ ").strip().strip("`").lstrip("@").strip().replace("\\", "/")
         if not line or line.startswith("/") or ":" in line or ".." in line.split("/"):
             continue
-        if not line.lower().endswith(ATTACH_EXT) or line.split("/")[0].lower() in ATTACH_BLOCKED:
+        if not line.lower().endswith(ATTACH_EXT) or _blocked_attachment(line):
             continue
         path = home / line
         try:
             real = path.resolve(strict=True)
             rel = real.relative_to(home).as_posix()
+            info = real.stat()
         except (OSError, ValueError):
             continue
-        if not real.is_file() or rel in seen or rel.split("/")[0].lower() in ATTACH_BLOCKED or rel.lower() in {name.lower() for name in PRIORITY}:
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or rel in seen or _blocked_attachment(rel)
+                or rel.lower() in {name.lower() for name in PRIORITY}):
             continue
         seen.add(rel)
         text = read_text_retry(real, errors="replace")
@@ -113,7 +121,11 @@ def context_attachments(home, task_id):
 def _source_path(home, path):
     """Classify the canonical source, not a user-controlled pack heading."""
     try:
-        relative = path.resolve(strict=True).relative_to(home.resolve()).as_posix()
+        resolved = path.resolve(strict=True)
+        relative = resolved.relative_to(home.resolve()).as_posix()
+        info = resolved.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("Linked or non-regular core context source")
         logical = path.absolute().relative_to(home.absolute()).as_posix()
         if relative.casefold() != logical.casefold():
             raise ValueError("Linked core context sources are not allowed")
@@ -243,6 +255,10 @@ def render_explanation(info):
 COMMIT_META_FORMAT = "commit %H%nparents %P%nauthor_date %aI%ncommit_date %cI%n%n    %s%n"
 
 
+class _GitReviewInfo(dict):
+    """Internal Git-derived path inventory; plain caller dicts never suppress text parsing."""
+
+
 def inspect_repo_commit(repo_path, commit="HEAD"):
     """Resolve exact repository commit SHA, branch, tracked file list, and unified diff for blind review
     using an explicit identity-free format (no author/committer names or emails)."""
@@ -289,7 +305,7 @@ def inspect_repo_commit(repo_path, commit="HEAD"):
         f"--- commit summary ---\n{stat}\n\n"
         f"--- tracked files ({len(files.splitlines())}) ---\n{files}"
     )
-    return {
+    return _GitReviewInfo({
         "repo": repo,
         "branch": branch,
         "commit_sha": commit_sha,
@@ -297,7 +313,7 @@ def inspect_repo_commit(repo_path, commit="HEAD"):
         "tracked_paths": tuple(path for path in tracked_paths if path),
         "changed_paths": tuple(path for path in changed_paths if path),
         "diff_text": patch,
-    }
+    })
 
 
 def _review_path_tier(path):
@@ -340,7 +356,27 @@ def _diff_paths(diff):
 
     Real Git reviews use NUL-delimited tracked/changed paths instead.
     """
+    old_left = new_left = 0
     for line in diff.splitlines():
+        if old_left or new_left:
+            if line == r"\ No newline at end of file":
+                continue
+            if line.startswith((" ", "-", "+")):
+                old_left -= int(line[0] in " -")
+                new_left -= int(line[0] in " +")
+                if old_left < 0 or new_left < 0:
+                    yield None  # malformed hunk
+                    old_left = new_left = 0
+                continue  # hunk content is not file metadata
+            yield None  # hunk ended before its declared line counts
+            old_left = new_left = 0
+        if line.startswith("@@"):
+            hunk = re.match(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@(?:.*)$", line)
+            if hunk:
+                old_left, new_left = (int(count) if count is not None else 1 for count in hunk.groups())
+            else:
+                yield None
+            continue
         header = re.match(r"^(---|\+\+\+|rename from|rename to|copy from|copy to) (.*)$", line)
         if header:
             yield _unquote_diff_path(header.group(2), allow_timestamp=header.group(1) in ("---", "+++"))
@@ -362,6 +398,8 @@ def _diff_paths(diff):
             for sep in separators:
                 yield _unquote_diff_path(data[:sep.start()])
                 yield _unquote_diff_path(data[sep.end():])
+    if old_left or new_left:
+        yield None  # truncated/inconsistent hunk
 
 
 def _review_parts(home, task_id, repo_info, diff_text):
@@ -384,7 +422,7 @@ def _review_parts(home, task_id, repo_info, diff_text):
         if repo_info.get("diff_text", "").strip():
             parts.append((f"commit_diff ({repo_info['commit_sha'][:12]})", repo_info["diff_text"].strip()))
             tiers.append(classify_content(repo_info["diff_text"], "review/diff"))
-            if "changed_paths" not in repo_info:  # caller-supplied metadata has no trusted Git path list
+            if not isinstance(repo_info, _GitReviewInfo):  # only inspect_repo_commit constructs trusted path inventories
                 tiers.extend(_review_path_tier(path) for path in _diff_paths(repo_info["diff_text"]))
     if diff_text.strip():
         parts.append(("diff", diff_text.strip()))

@@ -16,7 +16,7 @@ from .ask import ADAPTERS, run_ask  # noqa: F401  (ADAPTERS is patched in tests)
 from .check import check_answer, task_check_inputs
 from .context import build_pack, task_file, visible_task
 from .policy import TIERS
-from .store import append_task_note, read_run_records, read_text_retry
+from .store import activity, append_task_note, read_run_records, read_text_retry
 
 pick = seats.pick  # tests and older callers: (model, reason) from the task text
 
@@ -72,7 +72,11 @@ def _mark_route(home, path, failed, winner, today, notes=()):
 
 def run_delegate(home, task_id, model=None, budget=6000, full=False, adapters=None, today=None, dry_run=False,
                  learned=False):
-    """Run the task on the best open seat. Returns model, reason, tried, failures, path and the answer."""
+    """Keep the live-operation lease across routing, fallback and terminal persistence."""
+    with activity(home if not dry_run else None):
+        return _run_delegate(home, task_id, model, budget, full, adapters, today, dry_run, learned)
+
+def _run_delegate(home, task_id, model, budget, full, adapters, today, dry_run, learned):
     adapters = adapters if adapters is not None else ADAPTERS
     path = task_file(home, task_id)
     if model and model not in adapters:
