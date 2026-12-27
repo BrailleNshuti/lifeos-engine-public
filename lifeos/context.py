@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .home import estimate_tokens
 from .store import read_text_retry
+from .policy import TIERS, classify_content, classify_path
 
 PRIORITY = ("rules.md", "TASK", "now.md", "me.md")
 TASK_FIRST = ("TASK", "rules.md", "now.md", "me.md")
@@ -51,6 +52,13 @@ def visible_task(text):
     body = "\n".join(kept).strip()
     return f"{body}\n" if body else ""
 
+def task_data_tier(path):
+    """Classify task facts for execution policy without considering prior model answers or route notes."""
+    raw = visible_task(Path(path).read_text(encoding="utf-8"))
+    facts = re.split(r"^## Result.*$", raw, maxsplit=1, flags=re.MULTILINE)[0]
+    return classify_content(facts, f"tasks/{Path(path).name}")
+
+
 ATTACH_EXT = (".md", ".txt")
 ATTACH_MAX_FILES = 4
 ATTACH_MAX_TOKENS = 3000
@@ -88,7 +96,7 @@ def context_attachments(home, task_id):
             rel = real.relative_to(home).as_posix()
         except (OSError, ValueError):
             continue
-        if not real.is_file() or rel in seen or rel.split("/")[0].lower() in ATTACH_BLOCKED or rel in PRIORITY:
+        if not real.is_file() or rel in seen or rel.split("/")[0].lower() in ATTACH_BLOCKED or rel.lower() in {name.lower() for name in PRIORITY}:
             continue
         seen.add(rel)
         text = read_text_retry(real, errors="replace")
@@ -101,7 +109,23 @@ def context_attachments(home, task_id):
     return out
 
 
-def build_pack(home, task_id=None, budget=6000, task_first=False, names=None, task_limit=None):
+def _source_path(home, path):
+    """Classify the canonical source, not a user-controlled pack heading."""
+    try:
+        relative = path.resolve(strict=True).relative_to(home.resolve()).as_posix()
+        logical = path.absolute().relative_to(home.absolute()).as_posix()
+        if relative.casefold() != logical.casefold():
+            raise ValueError("Linked core context sources are not allowed")
+        return relative
+    except (OSError, ValueError) as err:
+        raise ValueError("Context source must be an unaliased file inside the home") from err
+
+
+def _tier_for_source(text, *paths):
+    return max((classify_content(text, path) for path in paths), key=TIERS.index)
+
+
+def build_pack(home, task_id=None, budget=6000, task_first=False, names=None, task_limit=None, *, with_tier=False):
     """Return (pack_text, token_estimate). Files are added in priority order; the last ones are trimmed to fit."""
     _validate_budget(budget)
     home = Path(home)
@@ -112,18 +136,23 @@ def build_pack(home, task_id=None, budget=6000, task_first=False, names=None, ta
         if name == "TASK":
             if task_id:
                 path = task_file(home, task_id)
-                files.append((f"tasks/{path.name}", visible_task(read_text_retry(path)[:task_limit])))
+                label = f"tasks/{path.name}"
+                source = _source_path(home, path)
+                files.append((label, visible_task(read_text_retry(path)[:task_limit]), (label, source)))
         elif (home / name).exists():
-            files.append((name, read_text_retry(home / name)))
+            source = _source_path(home, home / name)
+            files.append((name, read_text_retry(home / name), (name, source)))
     if task_id:
-        files.extend(context_attachments(home, task_id))
+        files.extend((label, text, (label.removesuffix(" (attached)"),))
+                     for label, text in context_attachments(home, task_id))
 
-    blocks, used = [], 0
-    for name, text in files:
+    blocks, used, tier = [], 0, "PUBLIC"
+    for name, text, paths in files:
         block = f"=== {name} ===\n{text.strip()}\n"
         cost = estimate_tokens(block)
         if used + cost <= budget:
             blocks.append(block)
+            tier = max(tier, _tier_for_source(text, *paths), key=TIERS.index)
             used += cost
             continue
         room_chars = (budget - used) * 4 - 80
@@ -131,9 +160,11 @@ def build_pack(home, task_id=None, budget=6000, task_first=False, names=None, ta
             room_chars = max(room_chars, 200)
         if not blocks or room_chars > 400:
             blocks.append(f"=== {name} (trimmed to fit {budget} tokens) ===\n{text.strip()[:room_chars]}\n")
+            tier = max(tier, _tier_for_source(text, *paths), key=TIERS.index)
         break
     pack = "\n".join(blocks)
-    return pack, estimate_tokens(pack)
+    result = (pack, estimate_tokens(pack))
+    return (*result, tier) if with_tier else result
 
 
 def explain_pack(home, task_id=None, budget=6000, task_first=False, names=None, task_limit=None):
@@ -243,6 +274,7 @@ def inspect_repo_commit(repo_path, commit="HEAD"):
         stat = _git("show", "--root", "--stat", f"--format={COMMIT_META_FORMAT}", commit_sha)
         patch = _git("show", "--root", "--format=", commit_sha)
     files = _git("ls-tree", "--name-only", "-r", commit_sha)
+    tracked_paths = _git("ls-tree", "-z", "--name-only", "-r", commit_sha).split("\0")
     # The resolved path is retained in repo_info["repo"] for local worktree
     # operations only. It must never enter a review pack: absolute paths can
     # disclose the OS username or private directory names to a remote model.
@@ -258,33 +290,71 @@ def inspect_repo_commit(repo_path, commit="HEAD"):
         "branch": branch,
         "commit_sha": commit_sha,
         "meta_text": meta,
+        "tracked_paths": tuple(path for path in tracked_paths if path),
         "diff_text": patch,
     }
 
 
-def build_review_pack(home, task_id, budget=6000, diff_text="", repo_info=None):
+def _review_path_tier(path):
+    """Code filenames are not data files: tests/test_no_secret_in_output.py is a normal source path.
+
+    Still classify data-file paths, sensitive parent directories and credential-like source basenames.
+    Actual diff/metadata text is always content-classified separately.
+    """
+    normalized = str(path).replace("\\", "/")
+    parent, _, name = normalized.rpartition("/")
+    code_exts = {".py", ".js", ".ts", ".tsx", ".jsx", ".sql", ".html", ".css",
+                 ".go", ".rs", ".java", ".c", ".cpp", ".h", ".sh", ".ps1"}
+    if Path(name).suffix.lower() in code_exts and not name.lower().startswith(
+            (".env", "secret", "credentials", "id_rsa", "id_ed25519", "private-patterns")):
+        return classify_path(parent)
+    return classify_path(normalized)
+
+
+def _diff_paths(diff):
+    return re.findall(r"(?m)^(?:---|\+\+\+) (?:[ab]/)?([^\n\t]+)", diff)
+
+
+def build_review_pack(home, task_id, budget=6000, diff_text="", repo_info=None, *, with_tier=False):
     """Facts-only pack for blind review (rule 7): strips any appended '## Result · ...' blocks so reviewers never see prior answers,
     and reserves budget so repository metadata and commit diffs always reach reviewers within `budget` tokens."""
     _validate_budget(budget)
     has_diff = bool((repo_info and repo_info.get("diff_text", "").strip()) or diff_text.strip())
     home = Path(home)
     path = task_file(home, task_id)
+    source = _source_path(home, path)
     facts = re.split(r"\n## Result\s*·", visible_task(read_text_retry(path)), maxsplit=1)[0].strip()
     parts = [(f"tasks/{path.name} (facts only)", facts)]
+    tiers = [_tier_for_source(facts, f"tasks/{path.name}", source)]
     if (home / "rules.md").exists():
-        parts.append(("rules.md", read_text_retry(home / "rules.md").strip()))
+        rule_source = _source_path(home, home / "rules.md")
+        rules = read_text_retry(home / "rules.md").strip()
+        parts.append(("rules.md", rules))
+        tiers.append(_tier_for_source(rules, "rules.md", rule_source))
     if repo_info:
         parts.append((f"repo_commit ({repo_info['commit_sha'][:12]})", repo_info["meta_text"].strip()))
+        tiers.append(classify_content(repo_info["meta_text"], "review/commit"))
+        tiers.extend(_review_path_tier(path) for path in repo_info.get("tracked_paths", ()))
         if repo_info.get("diff_text", "").strip():
             parts.append((f"commit_diff ({repo_info['commit_sha'][:12]})", repo_info["diff_text"].strip()))
+            tiers.append(classify_content(repo_info["diff_text"], "review/diff"))
+            tiers.extend(_review_path_tier(path) for path in _diff_paths(repo_info["diff_text"]))
     if diff_text.strip():
         parts.append(("diff", diff_text.strip()))
+        tiers.append(classify_content(diff_text, "review/diff"))
+        for path in _diff_paths(diff_text):
+            tiers.append(_review_path_tier(path))
+    tier = max(tiers, key=TIERS.index)
+
+    def result(pack):
+        pair = (pack, estimate_tokens(pack))
+        return (*pair, tier) if with_tier else pair
 
     max_chars = budget * 4
     full_blocks = [f"=== {n} ===\n{t}\n" for n, t in parts]
     full_pack = "\n".join(full_blocks)
     if len(full_pack) <= max_chars:
-        return full_pack, estimate_tokens(full_pack)
+        return result(full_pack)
 
     min_content_chars = 12
     min_b_lens = []
@@ -327,4 +397,4 @@ def build_review_pack(home, task_id, budget=6000, diff_text="", repo_info=None):
     pack = "\n".join(blocks)
     if len(pack) > max_chars:
         pack = pack[:max_chars]
-    return pack, estimate_tokens(pack)
+    return result(pack)

@@ -601,8 +601,7 @@ def _attempt(home, meta, rnd, seat, prompt, adapters, tier, day):
         _record(home, meta, rnd, seat, None, day, "run", status=skip[0], error=skip[2], phase=skip[1])
         return "skipped", skip[2]
     try:
-        ask.check_text(prompt, "the debate prompt", "Nothing was sent.")
-        text = adapters[seat](prompt)
+        text = ask.call_provider(seat, adapters[seat], prompt, tier)
     except ask.Blocked as err:
         return _fail(home, meta, rnd, seat, day, prompt, "blocked", err, "outbound_context")
     except ask.ToolMissing as err:

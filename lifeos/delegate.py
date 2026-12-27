@@ -14,7 +14,8 @@ import re
 from . import ask, learn, seats
 from .ask import ADAPTERS, run_ask  # noqa: F401  (ADAPTERS is patched in tests)
 from .check import check_answer, task_check_inputs
-from .context import task_file, visible_task
+from .context import build_pack, task_file, visible_task
+from .policy import TIERS
 from .store import append_task_note, read_run_records, read_text_retry
 
 pick = seats.pick  # tests and older callers: (model, reason) from the task text
@@ -76,7 +77,10 @@ def run_delegate(home, task_id, model=None, budget=6000, full=False, adapters=No
     path = task_file(home, task_id)
     if model and model not in adapters:
         raise ValueError(f"Unknown model '{model}'. Choose one of: {', '.join(sorted(adapters))}.")
-    tier = ask.task_data_tier(path)
+    pack, _, pack_tier = build_pack(home, task_id, budget, task_first=True,
+                                 names=None if full else ask.MINIMAL, with_tier=True)
+    tier = ask.provider_prompt_tier(f"{ask.INSTRUCTION}\n\n{pack}",
+                                    max(ask.task_data_tier(path), pack_tier, key=TIERS.index))
     if tier == "SECRET":
         raise ask.Blocked("SECRET data cannot be sent to any model.")
     learned_note = None

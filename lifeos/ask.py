@@ -20,13 +20,13 @@ import urllib.parse
 import urllib.request
 
 from .check import check_answer, task_check_inputs
-from .context import build_pack, build_review_pack, explain_pack, inspect_repo_commit, pack_hash, task_file, visible_task
+from .context import build_pack, build_review_pack, explain_pack, inspect_repo_commit, pack_hash, task_file, task_data_tier
 from .seats import failure_kind, focus_error
 from .guard import (
     CARD_CANDIDATE, EMAIL, IBAN_CANDIDATE, ID_DOCUMENT, PHONE,
     SECRET_ASSIGNMENT, TOKEN_PATTERNS, iban_valid, luhn_valid, private_patterns, scan_text,
 )
-from .policy import check_provider_allowed, classify_content
+from .policy import TIERS, check_provider_allowed, provider_prompt_tier
 from .store import (
     RUN_SCHEMA_VERSION, append_run_record, get_run_record, has_run_id, is_valid_git_oid,
     model_call_note, new_run_id, record_result, run_lock, store_lock, utc_now_iso, validate_run_id,
@@ -67,17 +67,12 @@ class ToolMissing(FileNotFoundError):
         self.run_id = run_id
 
 
-def task_data_tier(path):
-    """Classify task facts for execution policy without considering prior model answers or route notes."""
-    raw = visible_task(Path(path).read_text(encoding="utf-8"))
-    facts = re.split(r"^## Result.*$", raw, maxsplit=1, flags=re.MULTILINE)[0]
-    return classify_content(facts, f"tasks/{Path(path).name}")
-
-
 def enforce_task_policy(path, model, full=False, tier=None):
     """Return the task tier or block a provider that is unsafe for that tier."""
     tier = task_data_tier(path) if tier is None else tier
-    if model not in PROVIDERS:  # injected test/private adapters have no declared locality contract
+    if model not in PROVIDERS:  # injected adapters have no verified local contract
+        if tier in ("SENSITIVE", "SECRET"):
+            raise Blocked("Provider policy blocked this task: unknown provider locality.")
         return tier
     allowed, reason = check_provider_allowed(tier, model, full=full)
     if not allowed:
@@ -534,6 +529,13 @@ def check_text(text, where, action):
         raise Blocked(f"{len(blocks)} high-confidence sensitive finding(s) in {where} ({kinds}). {action}")
 
 
+def call_provider(model, adapter, prompt, tier, *, full=False):
+    """Final common boundary: guard exact outbound bytes and enforce its computed tier."""
+    check_text(prompt, "the provider prompt", "Nothing was sent.")
+    enforce_task_policy(None, model, full=full, tier=provider_prompt_tier(prompt, tier))
+    return adapter(prompt)
+
+
 def write_result(home, task_id, who, text, today=None, note="written via lifeos mcp", run_id=None):
     """Append a result written by someone else (a chat, a person) to a task file. The guard checks it first."""
     who = " ".join(str(who).replace(",", " ").split())  # one line, no commas: a name can never add a ledger row or a heading
@@ -755,8 +757,8 @@ def run_ask(home, model, task_id, budget=6000, dry_run=False, adapters=None, tod
 
         with store_lock(home):
             started_iso = utc_now_iso()
-            pack, tokens = build_pack(home, task_id, budget, task_first=True, names=None if full else MINIMAL,
-                                      task_limit=task_limit)
+            pack, tokens, pack_tier = build_pack(home, task_id, budget, task_first=True, names=None if full else MINIMAL,
+                                                 task_limit=task_limit, with_tier=True)
             digest = pack_hash(pack)
             context_files = [
                 {"name": i["name"], "sha256": i["sha256"], "status": i["status"]}
@@ -765,7 +767,8 @@ def run_ask(home, model, task_id, budget=6000, dry_run=False, adapters=None, tod
                 if i["status"] in ("included", "trimmed")
             ]
             task_chars = task_limit if task_limit is not None else len(path.read_text(encoding="utf-8"))
-            data_tier = task_data_tier(path)
+            prompt = f"{INSTRUCTION}\n\n{pack}"
+            data_tier = provider_prompt_tier(prompt, max(task_data_tier(path), pack_tier, key=TIERS.index))
             check_inputs = task_check_inputs(path)
         locality = PROVIDERS.get(model, {}).get("locality", "remote")
         base_rec = {
@@ -776,7 +779,7 @@ def run_ask(home, model, task_id, budget=6000, dry_run=False, adapters=None, tod
             "context_files": context_files, "task_chars": task_chars,
         }
         try:
-            check_text(pack, "the context pack", "Nothing was sent.")
+            check_text(prompt, "the context pack", "Nothing was sent.")
         except Blocked as err:
             if not dry_run:
                 append_run_record(home, {
@@ -798,7 +801,7 @@ def run_ask(home, model, task_id, budget=6000, dry_run=False, adapters=None, tod
 
         started = time.monotonic()
         try:
-            text = adapters[model](f"{INSTRUCTION}\n\n{pack}")
+            text = call_provider(model, adapters[model], prompt, data_tier, full=full)
         except Blocked as err:
             elapsed_ms = int((time.monotonic() - started) * 1000)
             redacted = redact_error(err)
@@ -921,14 +924,15 @@ def run_review(home, task_id, reviewers=("codex", "claude"), budget=6000, dry_ru
                 raise AskError(redacted) from err
             raise
 
-        pack, tokens = build_review_pack(home, task_id, budget, diff_text=diff_text, repo_info=repo_info)
+        pack, tokens, pack_tier = build_review_pack(home, task_id, budget, diff_text=diff_text, repo_info=repo_info, with_tier=True)
         digest = pack_hash(pack)
         commit_sha = repo_info["commit_sha"] if repo_info else None
         repo_label = str(repo_info["repo"]) if repo_info else None
-        data_tier = task_data_tier(path)
+        prompt = f"{REVIEW_INSTRUCTION}\n\n{pack}"
+        data_tier = provider_prompt_tier(prompt, max(task_data_tier(path), pack_tier, key=TIERS.index))
 
         try:
-            check_text(pack, "the review pack", "Nothing was sent.")
+            check_text(prompt, "the review pack", "Nothing was sent.")
         except Blocked as err:
             if not dry_run:
                 append_run_record(home, {
@@ -944,11 +948,10 @@ def run_review(home, task_id, reviewers=("codex", "claude"), budget=6000, dry_ru
 
         blocked_reviewers = []
         for reviewer in cleaned:
-            if reviewer not in PROVIDERS:
-                continue
-            allowed, reason = check_provider_allowed(data_tier, reviewer, full=False)
-            if not allowed:
-                blocked_reviewers.append(f"{reviewer}: {reason}")
+            try:
+                enforce_task_policy(None, reviewer, tier=data_tier)
+            except Blocked as err:
+                blocked_reviewers.append(f"{reviewer}: {err}")
         if blocked_reviewers:
             err = Blocked("Provider policy blocked review: " + "; ".join(blocked_reviewers))
             if not dry_run:
@@ -1014,7 +1017,7 @@ def run_review(home, task_id, reviewers=("codex", "claude"), budget=6000, dry_ru
             try:
                 try:
                     with _isolated_git_worktree(repo_info):
-                        text = adapters[r](f"{REVIEW_INSTRUCTION}\n\n{pack}")
+                        text = call_provider(r, adapters[r], prompt, data_tier)
                 except Blocked:
                     phase = "provider_guard"
                     raise
