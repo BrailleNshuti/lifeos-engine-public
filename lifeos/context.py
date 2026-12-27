@@ -1,4 +1,5 @@
 """Context packs: the smallest set of LifeOS files a model needs, with a token estimate, provenance and a budget."""
+import ast
 import hashlib
 import re
 import subprocess
@@ -270,9 +271,12 @@ def inspect_repo_commit(repo_path, commit="HEAD"):
     if has_parent:
         stat = _git("show", "--first-parent", "-m", "--stat", f"--format={COMMIT_META_FORMAT}", commit_sha)
         patch = _git("diff", f"{commit_sha}^1", commit_sha)
+        # Disable rename detection here: the name-only list then contains both old and new paths.
+        changed_paths = _git("diff", "--no-renames", "--name-only", "-z", f"{commit_sha}^1", commit_sha).split("\0")
     else:
         stat = _git("show", "--root", "--stat", f"--format={COMMIT_META_FORMAT}", commit_sha)
         patch = _git("show", "--root", "--format=", commit_sha)
+        changed_paths = ()  # every root-commit file already appears in tracked_paths
     files = _git("ls-tree", "--name-only", "-r", commit_sha)
     tracked_paths = _git("ls-tree", "-z", "--name-only", "-r", commit_sha).split("\0")
     # The resolved path is retained in repo_info["repo"] for local worktree
@@ -291,6 +295,7 @@ def inspect_repo_commit(repo_path, commit="HEAD"):
         "commit_sha": commit_sha,
         "meta_text": meta,
         "tracked_paths": tuple(path for path in tracked_paths if path),
+        "changed_paths": tuple(path for path in changed_paths if path),
         "diff_text": patch,
     }
 
@@ -301,6 +306,8 @@ def _review_path_tier(path):
     Still classify data-file paths, sensitive parent directories and credential-like source basenames.
     Actual diff/metadata text is always content-classified separately.
     """
+    if path is None:  # an ambiguous/malformed explicit diff path must not downgrade its tier
+        return "SECRET"
     normalized = str(path).replace("\\", "/")
     parent, _, name = normalized.rpartition("/")
     code_exts = {".py", ".js", ".ts", ".tsx", ".jsx", ".sql", ".html", ".css",
@@ -311,8 +318,50 @@ def _review_path_tier(path):
     return classify_path(normalized)
 
 
+def _unquote_diff_path(raw, *, allow_timestamp=False):
+    """Git's quoted path syntax uses C escapes, including octal bytes."""
+    path = raw.split("\t", 1)[0] if allow_timestamp else raw
+    if "\t" in path:
+        return None
+    if path.startswith('"'):
+        if not re.fullmatch(r'"(?:\\(?:[abfnrtv"\\]|[0-3][0-7]{2})|[^"\\])*"', path):
+            return None
+        try:
+            path = ast.literal_eval(path)
+        except (ValueError, SyntaxError):
+            return None
+    if not isinstance(path, str) or not path or "\0" in path:
+        return None
+    return path
+
+
 def _diff_paths(diff):
-    return re.findall(r"(?m)^(?:---|\+\+\+) (?:[ab]/)?([^\n\t]+)", diff)
+    """Best-effort explicit-diff metadata parsing; uncertainty can only raise the tier.
+
+    Real Git reviews use NUL-delimited tracked/changed paths instead.
+    """
+    for line in diff.splitlines():
+        header = re.match(r"^(---|\+\+\+|rename from|rename to|copy from|copy to) (.*)$", line)
+        if header:
+            yield _unquote_diff_path(header.group(2), allow_timestamp=header.group(1) in ("---", "+++"))
+        elif line in ("rename from", "rename to", "copy from", "copy to"):
+            yield None
+        elif line.startswith("diff --git "):
+            data = line.removeprefix("diff --git ")
+            separators = list(re.finditer(r' (?="?b/)', data))
+            if not separators:
+                yield None
+            for sep in separators:
+                yield _unquote_diff_path(data[:sep.start()])
+                yield _unquote_diff_path(data[sep.end():])
+        elif line.startswith("Binary files ") and line.endswith(" differ"):
+            data = line.removeprefix("Binary files ").removesuffix(" differ")
+            separators = list(re.finditer(" and ", data))
+            if not separators:
+                yield None
+            for sep in separators:
+                yield _unquote_diff_path(data[:sep.start()])
+                yield _unquote_diff_path(data[sep.end():])
 
 
 def _review_parts(home, task_id, repo_info, diff_text):
@@ -331,10 +380,12 @@ def _review_parts(home, task_id, repo_info, diff_text):
         parts.append((f"repo_commit ({repo_info['commit_sha'][:12]})", repo_info["meta_text"].strip()))
         tiers.append(classify_content(repo_info["meta_text"], "review/commit"))
         tiers.extend(_review_path_tier(path) for path in repo_info.get("tracked_paths", ()))
+        tiers.extend(_review_path_tier(path) for path in repo_info.get("changed_paths", ()))
         if repo_info.get("diff_text", "").strip():
             parts.append((f"commit_diff ({repo_info['commit_sha'][:12]})", repo_info["diff_text"].strip()))
             tiers.append(classify_content(repo_info["diff_text"], "review/diff"))
-            tiers.extend(_review_path_tier(path) for path in _diff_paths(repo_info["diff_text"]))
+            if "changed_paths" not in repo_info:  # caller-supplied metadata has no trusted Git path list
+                tiers.extend(_review_path_tier(path) for path in _diff_paths(repo_info["diff_text"]))
     if diff_text.strip():
         parts.append(("diff", diff_text.strip()))
         tiers.append(classify_content(diff_text, "review/diff"))
