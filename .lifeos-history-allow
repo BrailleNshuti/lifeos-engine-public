@@ -9,3 +9,9 @@
 # New scoped exception: <full commit> <path> <added-line ordinal> | <kind>  # why
 # Reserved nonproduction hostname with placeholder credentials; the test asserts the link is rejected.
 b5d6f3e099a76af4c4e8efc78fe6f02c3e8cf9f3 tests/test_project_focus.py 23 | URL credentials  # synthetic unsafe-link fixture only
+# Reviewed Beyond fixtures and variable-only assignments: no actual credential values in these five added lines.
+0840cc141703f66578b0630d3d84c7eff7ff9e61 lifeos/beyondbridge.py 63 | Assigned secret  # runtime env lookup, not a literal value
+0840cc141703f66578b0630d3d84c7eff7ff9e61 lifeos/beyondbridge.py 64 | Assigned secret  # runtime env lookup, not a literal value
+0840cc141703f66578b0630d3d84c7eff7ff9e61 tests/test_beyondbridge.py 13 | Assigned secret  # visibly synthetic fixed attestation test fixture
+0840cc141703f66578b0630d3d84c7eff7ff9e61 tests/test_beyondbridge.py 51 | Assigned secret  # synthetic callback choice lookup, not a credential
+0b6ce4f11c5df7259f19fe31daa8baf0382aaa13 tests/test_beyondsync.py 55 | Assigned secret  # synthetic callback choice lookup, not a credential

@@ -60,16 +60,16 @@ def main():  # only an explicitly approved repository_dispatch workflow may invo
             or os.environ.get("GITHUB_REPOSITORY_ID") != str(args.repo_id)):
         parser.exit(1, error)
     chat = os.environ.get("TELEGRAM_CHAT_ID", "")
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-    secret = os.environ.get("BEYOND_ATTESTATION_SECRET", "")
+    telegram_bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    attestation_signing_key = os.environ.get("BEYOND_ATTESTATION_SECRET", "")
     raw = os.environ.get("LIFEOS_BEYOND_ATTESTATION", "")
-    if not re.fullmatch(r"[1-9]\d*", chat) or not token:
+    if not re.fullmatch(r"[1-9]\d*", chat) or not telegram_bot_token:
         parser.exit(1, error)
     try:
         # Verify before constructing the real Telegram client or private transport.
-        command = verify(raw, secret, args.repo_id)
+        command = verify(raw, attestation_signing_key, args.repo_id)
         from .telegram import TelegramApi
-        api = TelegramApi(token, chat)
+        api = TelegramApi(telegram_bot_token, chat)
         transport = beyondtransport.PrivateGitTransport(args.repo, args.repo_id)
         tgbeyond.handle_remote(api, command, transport, owner_verified=True)
     except (ValueError, OSError, KeyError, TypeError):

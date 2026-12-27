@@ -141,13 +141,13 @@ def test_remote_adapter_honest_queue_and_owner_gate(tmp_path):
     api=Api()
     assert tgbeyond.handle_remote(api,"/beyond",t,now=NOW) and api.messages==[]
     assert tgbeyond.handle_remote(api,"/beyond",t,owner_verified=True,now=NOW)
-    token=api.messages[-1][1][0][1]
-    assert tgbeyond.handle_remote(api,"/"+token,t,owner_verified=True,now=NOW)
+    callback_choice=api.messages[-1][1][0][1]
+    assert tgbeyond.handle_remote(api,"/"+callback_choice,t,owner_verified=True,now=NOW)
     assert "queued, awaiting Cockpit confirmation" in api.messages[-1][0]
     assert beyond.snapshot(tmp_path,NOW)["quest"] is None
     t.conflict=True
     # Duplicate durable intent can still be truthfully reported queued.
-    assert tgbeyond.handle_remote(api,"/"+token,t,owner_verified=True,now=NOW)
+    assert tgbeyond.handle_remote(api,"/"+callback_choice,t,owner_verified=True,now=NOW)
     assert len(t.rows)==1
 
 
