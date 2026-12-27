@@ -125,6 +125,10 @@ def run(runner, example=None):
                     argv += files
                 else:
                     argv.append(part.replace("{out}", str(root)))
+            # Even explicit-file commands must not accidentally acquire an
+            # activity lease against the caller's LIFEOS_HOME.
+            if argv[0] != "--home":
+                argv = ["--home", str(home)] + argv
             rows.append(_row(name, *_exec(runner, argv)))
         return rows + _debate(runner, home, root)
     finally:

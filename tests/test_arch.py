@@ -9,7 +9,7 @@ FILE = ROOT / "docs" / "ARCHITECTURE-GRAPH.md"
 
 def test_graph_lists_every_module_with_a_depth():
     g = arch.graph()
-    assert g["verify"]["depth"] == 0 and g["cli"]["depth"] == max(v["depth"] for v in g.values())
+    assert g["verify"]["depth"] == g["store"]["depth"] + 1 and g["cli"]["depth"] == max(v["depth"] for v in g.values())
     assert "ask" in g["delegate"]["imports"] and "cli" not in {i for v in g.values() for i in v["imports"]}
 
 
@@ -18,7 +18,7 @@ def test_cached_graph_results_cannot_be_mutated_by_a_caller():
     first["verify"]["depth"] = 999
     first["delegate"]["imports"].append("made-up")
     second = arch.graph()
-    assert second["verify"]["depth"] == 0
+    assert second["verify"]["depth"] == second["store"]["depth"] + 1
     assert "made-up" not in second["delegate"]["imports"]
 
 

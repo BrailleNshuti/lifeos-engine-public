@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import stat
+import tempfile
 import re
 import threading
 import time
@@ -176,6 +177,31 @@ def atomic_write_bytes(path, data):
             pass
 
 
+def fsync_parent_dir(path):
+    """Flush containing directory metadata where the OS supports it."""
+    _fsync_parent_dir(path)
+
+
+def private_atomic_write(path, data, temp_dir):
+    """Publish flushed 0600 bytes from trusted same-filesystem staging.
+    On Windows ACLs are inherited; this is not an ACL-hardening operation.
+    """
+    path = Path(path)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, filename = tempfile.mkstemp(prefix=".restore-write-", dir=temp_dir)
+    tmp = Path(filename)
+    try:
+        try:
+            _write_all(fd, data)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        _replace(tmp, path)
+        _fsync_parent_dir(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 _atomic_write_bytes = atomic_write_bytes
 
 
@@ -291,26 +317,113 @@ def _advisory_lock_file(lock_path, timeout=10.0):
         tlock.release()
 
 
+RESTORE_MARKER = ".restore-pending.json"
+
+
+def _regular_path(path, directory=False):
+    st = Path(path).lstat()
+    expected = stat.S_ISDIR if directory else stat.S_ISREG
+    if not expected(st.st_mode) or getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+        raise ValueError(f"Refused linked or non-regular store path: {Path(path).name}")
+
+
+def assert_no_restore(home):
+    if home is not None and os.path.lexists(Path(home) / "logs" / RESTORE_MARKER):
+        raise ValueError("Restore recovery required: run lifeos backup --recover before using this home.")
+
+
 @contextmanager
-def store_lock(home, timeout=10.0):
-    """Acquire an exclusive cross-process (OS advisory lock) and cross-thread lock on <home>/logs/.store.lock."""
-    if home is None or not (Path(home) / "logs").is_dir():
+def store_lock(home, timeout=10.0, *, allow_restore=False):
+    """Hold the persistent lock even when the logs directory did not yet exist."""
+    if home is None:
         yield
         return
-    with _advisory_lock_file(Path(home) / "logs" / ".store.lock", timeout=timeout):
+    logs = Path(home) / "logs"
+    # mkdir is atomic for competing first-use processes; restore never renames logs.
+    try:
+        logs.mkdir(mode=0o700, exist_ok=True)
+    except FileExistsError:
+        pass
+    _regular_path(logs, directory=True)
+    lock = logs / ".store.lock"
+    if os.path.lexists(lock):
+        _regular_path(lock)
+    with _advisory_lock_file(lock, timeout=timeout):
+        if not allow_restore:
+            assert_no_restore(home)
         yield
+
+
+
+def lock_held(home):
+    """True only while this thread owns the effective live store lock."""
+    if home is None:
+        return False
+    path = (Path(home) / "logs" / ".store.lock").resolve()
+    return bool(getattr(_LOCK_TLS, "held", {}).get(path))
+
+
+@contextmanager
+def publication_lock(path, timeout=10.0):
+    """Stable advisory lock for a separate, cooperating backup destination."""
+    path = Path(path)
+    if os.path.lexists(path):
+        _regular_path(path)
+    with _advisory_lock_file(path, timeout=timeout):
+        yield
+
+
+@contextmanager
+def activity(home):
+    """Register a live command/provider until it completes. Restore scans leases
+    under the same store lock; a live server or provider forces explicit refusal.
+    Lease paths are unique; no store/run lock is ever removed.
+    """
+    if home is None:
+        yield
+        return
+    logs = Path(home) / "logs"
+    lease = logs / f".activity.{uuid.uuid4().hex}.lock"
+    with store_lock(home):
+        ctx = _advisory_lock_file(lease, timeout=10)
+        ctx.__enter__()
+    try:
+        yield
+    finally:
+        ctx.__exit__(None, None, None)
+        try:
+            with store_lock(home, allow_restore=True):
+                lease.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            pass  # a dead lease is safe residue, not a failed completed command
+
+
+def require_quiescent(home):
+    """Call only inside store_lock. Dead leases may remain, but can't block restore."""
+    for lease in (Path(home) / "logs").glob(".activity.*.lock"):
+        _regular_path(lease)
+        if getattr(_LOCK_TLS, "held", {}).get(lease.resolve()):
+            raise ValueError("Restore refused: this operation is still active.")
+        try:
+            with _advisory_lock_file(lease, timeout=0.05):
+                pass
+        except TimeoutError as err:
+            raise ValueError("Restore refused: a LifeOS command, server or provider is still active; stop it and retry.") from err
 
 
 @contextmanager
 def run_lock(home, run_id, timeout=None):
-    """Serialize concurrent executions sharing the same `run_id` from initial lookup through terminal record commit.
-    Defaults to `timeout=None` (indefinite advisory-lock wait) so duplicate requests wait for slow provider runs."""
-    if not run_id or home is None or not (Path(home) / "logs").is_dir():
+    """Serialize same-ID executions and register a lease through terminal commit."""
+    if not run_id or home is None:
         yield
         return
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(run_id))[:64]
-    with _advisory_lock_file(Path(home) / "logs" / f".run.{safe}.lock", timeout=timeout):
-        yield
+    with activity(home):
+        path = Path(home) / "logs" / f".run.{safe}.lock"
+        if os.path.lexists(path):
+            _regular_path(path)
+        with _advisory_lock_file(path, timeout=timeout):
+            yield
 
 
 def _journal_path(home):
@@ -353,6 +466,11 @@ def _quarantine_journal(jpath):
 
 def recover_journal(home):
     """Replay any uncommitted multi-file commit left by an interrupted process after validating every target."""
+    with store_lock(home):
+        return _recover_journal_locked(home)
+
+
+def _recover_journal_locked(home):
     jpath = _journal_path(home)
     if jpath is None or not jpath.exists():
         return False
@@ -378,6 +496,11 @@ def recover_journal(home):
 
 def commit_transaction(home, operations):
     """Commit one or more (path, bytes) updates as a locked, crash-recoverable multi-file commit."""
+    with store_lock(home):
+        return _commit_transaction_locked(home, operations)
+
+
+def _commit_transaction_locked(home, operations):
     jpath = _journal_path(home)
     if jpath is not None and len(operations) > 1:
         journal_ops = []
@@ -587,10 +710,10 @@ def append_task_note(home, path, heading, body):
 def append_csv_row(path, values):
     """Atomically append one valid CSV row, repairing a missing final newline first."""
     path = Path(path)
-    if not path.exists():
-        return False
     home = path.parent.parent if path.parent.name == "logs" else None  # the store lock lives in <home>/logs
     with store_lock(home):  # read, add the row and replace as one step: two processes must not overwrite each other
+        if not path.exists():
+            return False
         atomic_write_bytes(path, _prepare_csv_row_bytes(path, values))
     return True
 
@@ -656,9 +779,10 @@ def append_run_record(home, record):
     if home is None:
         return None
     logs = Path(home) / "logs"
-    if not logs.is_dir():
-        return None
+    had_logs = logs.is_dir()
     with store_lock(home):
+        if not had_logs:
+            return None  # lock creation is not authorization to create a data log
         recover_journal(home)
         if _has_run_id_unlocked(home, record.get("run_id")):
             return logs / "runs.jsonl"
@@ -694,8 +818,13 @@ def read_csv_rows(path, required=()):
     A missing file is no rows. Rows that are short, have extra columns or lack a required field are skipped, and bytes
     that are not UTF-8 are replaced, so one bad line cannot take a whole command down.
     """
-    import csv
     p = Path(path)
+    home = p.parent.parent if p.parent.name == "logs" else None
+    with store_lock(home):
+        return _read_csv_rows_unlocked(p, required)
+
+
+def _read_csv_rows_unlocked(p, required):
     if not p.exists():
         return []
     rows = []

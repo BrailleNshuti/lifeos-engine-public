@@ -62,7 +62,7 @@ LONG_LINES = {
 
 # (file, qualified function name): length in lines, as of 2026-12-15. Too big to split safely in a ratchet commit.
 LONG_FUNCTIONS = {
-    ("cli.py", "build_parser"): 323,
+    ("cli.py", "build_parser"): 319,
     ("cockpit.py", "make_cockpit_handler"): 301,
     ("ask.py", "run_review"): 237,
     ("cockpit.py", "make_cockpit_handler.Handler.do_POST"): 160,
