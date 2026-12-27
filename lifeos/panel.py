@@ -10,7 +10,7 @@ import re
 
 from . import ask
 from .context import build_pack, pack_hash, task_file
-from .store import append_task_note, new_run_id
+from .store import activity, append_task_note, new_run_id
 
 STOP = frozenset("a an the to of in on at for with and or is are was be been it its this that these those as by from "
                  "we you i should will would can could may might also then so".split())
@@ -103,6 +103,11 @@ def render(models, report, pack_sha, failed=None, day=""):
 
 
 def run_panel(home, models, task_id, budget=6000, adapters=None, today=None, full=False):
+    """Keep one activity lease across every seat and the final comparison write."""
+    with activity(home):
+        return _run_panel(home, models, task_id, budget, adapters, today, full)
+
+def _run_panel(home, models, task_id, budget, adapters, today, full):
     adapters = adapters if adapters is not None else ask.ADAPTERS
     if not 2 <= len(models) <= 4:
         raise PanelError("A panel needs two to four models.")

@@ -63,7 +63,8 @@ def test_restore_gives_back_identical_bytes_and_keeps_what_it_replaced(home, tmp
     (home / "logs" / "ledger.csv").write_text("damaged", encoding="utf-8")
     (home / "logs" / "extra.csv").write_text("new", encoding="utf-8")
     aside = backup.restore(home, folder, now=dt.datetime(2026, 11, 28, 9, 0, 0))
-    assert {p.name: p.read_bytes() for p in (home / "logs").iterdir()} == original
+    assert {p.name: p.read_bytes() for p in (home / "logs").iterdir() if p.name != ".store.lock"} == original
+    assert (home / "logs" / ".store.lock").is_file()
     assert aside.name == "logs.before-restore-20261128-090000"
     assert (aside / "ledger.csv").read_text() == "damaged" and (aside / "extra.csv").exists()
 

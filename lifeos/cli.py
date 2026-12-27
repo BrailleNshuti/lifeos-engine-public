@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from . import __version__
+from . import __version__, store
 from . import skillproof
 from . import commandsdoc, dashdata, egress, nextup, ratewalk, selfcheck, sunday, taskclose, waiting
 from . import backup, bakeoff, calibrate, arch, canary, completion, console, debate, decision, demo, digest, earn, experiment, prove, savings, selftest, cockpit, drill, syllabus, exam, focus, forge, brain, telegram, export, governor, history, hooks, learn, lint, mistakes, pulse, numbers, panel, pipeline, redact, release, today, vocab, kaizen, lab, log, mcp, replay, router, runs, seats, schema, showcase, sortcsv, stale, timeline, study, verify
@@ -374,16 +374,20 @@ def cmd_backup(args):
             print(f"backup ok: {res['files']} file(s) match the manifest." if res["ok"]
                   else "backup BAD:\n" + "\n".join(res["errors"]))
             return 0 if res["ok"] else 1
+        if getattr(args, "recover", False):
+            aside = backup.recover(find_home(args.home))
+            print("Verified restored generation." + (f" Previous logs: {aside.name}." if aside else ""))
+            return 0
         if getattr(args, "restore", None):
             aside = backup.restore(find_home(args.home), args.restore)
             print("Restored the logs from the backup." + (f" The logs it replaced are kept in {aside.name}." if aside else ""))
             return 0
         if not args.out:
-            print("lifeos: give --out DIR, --check DIR or --restore DIR", file=sys.stderr)
+            print("lifeos: give --out DIR, --check DIR, --restore DIR or --recover", file=sys.stderr)
             return 2
         folder = backup.make(find_home(args.home), args.out)
         print(f"Backed up to {folder}. Check it any time: lifeos backup --check {folder}")
-    except backup.BackupError as err:
+    except (backup.BackupError, OSError, ValueError) as err:
         print(f"lifeos: {err}", file=sys.stderr)
         return 2
     return 0
@@ -756,6 +760,16 @@ def cmd_dash_export(args):
     return 0
 
 
+def _add_backup_parser(sub):
+    bk_p = sub.add_parser("backup", help="copy logs/ with a hash manifest; --check verifies a backup; --restore puts one back")
+    bk_args = bk_p.add_mutually_exclusive_group()
+    bk_args.add_argument("--out")
+    bk_args.add_argument("--check")
+    bk_args.add_argument("--restore", help="put a checked backup's logs back; previous data is retained; stop other LifeOS clients first")
+    bk_args.add_argument("--recover", action="store_true", help="complete interrupted restore from verified staging")
+    bk_p.set_defaults(func=cmd_backup)
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="lifeos", description="LifeOS Engine: tasks, weekly numbers, context packs, privacy guard.")
     parser.add_argument("--home", help="LifeOS data repo (default: LIFEOS_HOME or the current folder)")
@@ -885,11 +899,7 @@ def build_parser():
     dc_sub.add_parser("list")
     dc_sub.add_parser("due")
     dc_p.set_defaults(func=cmd_decide)
-    bk_p = sub.add_parser("backup", help="copy logs/ with a hash manifest; --check verifies a backup; --restore puts one back")
-    bk_p.add_argument("--out")
-    bk_p.add_argument("--check")
-    bk_p.add_argument("--restore", help="put a checked backup's logs back; the logs it replaces are moved aside, never deleted")
-    bk_p.set_defaults(func=cmd_backup)
+    _add_backup_parser(sub)
     rd_p = sub.add_parser("redact", help="write copies of files with guard-flagged lines replaced, for sharing")
     rd_p.add_argument("files", nargs="+")
     rd_p.add_argument("--out", required=True)
@@ -1085,8 +1095,23 @@ def main(argv=None):
     console.tolerate_encoding()
     args = build_parser().parse_args(argv)
     try:
-        return args.func(args)
-    except (HomeError, FileNotFoundError, ValueError) as error:
+        # These commands are explicitly home-independent (or manage their own
+        # lock/transaction). In particular selftest must not touch LIFEOS_HOME.
+        if args.command in {"backup", "selftest", "demo", "canary", "schema", "arch", "commands", "history-scan", "hook"}:
+            return args.func(args)
+        # Long-lived public commands (including Cockpit and MCP) prevent restore.
+        # Ordinary concurrent commands can run together.
+        try:
+            home = find_home(args.home)
+        except HomeError:
+            home = None
+        if args.command == "doctor" and home is not None:
+            # Coordination may create the logs directory; this must not turn a
+            # previously unavailable smoke-probe log into an optional write.
+            args._rest_record_enabled = (home / "logs").is_dir()
+        with store.activity(home):
+            return args.func(args)
+    except (HomeError, FileNotFoundError, TimeoutError, ValueError) as error:
         print(f"lifeos: {error}", file=sys.stderr)
         return 2
 

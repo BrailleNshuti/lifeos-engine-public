@@ -35,13 +35,13 @@ def check_tasks(home):
 
 def check_ratings(home):
     path = Path(home) / "logs" / "ratings.csv"
-    if not path.exists():
-        return []
     where = "logs/ratings.csv"
-    text = path.read_bytes().decode("utf-8", errors="replace").lstrip("﻿")
     try:
+        text = read_bytes_retry(path).decode("utf-8", errors="replace").lstrip("﻿")
         rows = list(csv.reader(io.StringIO(text, newline="")))
-    except csv.Error as err:
+    except FileNotFoundError:
+        return []
+    except (OSError, csv.Error) as err:
         return [_problem("ratings", where, f"the file cannot be read as CSV: {err}")]
     if not rows or [c.strip().lower() for c in rows[0][:4]] != RATING_HEAD:
         return [_problem("ratings", where, "the header should start with date,task,model,score")]

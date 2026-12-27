@@ -1,8 +1,11 @@
 """Scan the whole git history for class C data, not just today's files.
 
 A secret that was committed once and deleted later is still public if the repo is public. This walks every commit on
-every branch, checks only the lines each commit added, and reports commit, file and a masked excerpt (never the value).
+every branch, checks added text lines, authored merge changes, messages and textual patch destination paths.
+Reports use masked excerpts and mask recognised sensitive filenames. It is not a binary/object/ref scanner.
 """
+import ast
+import hashlib
 import re
 import subprocess
 from collections import Counter
@@ -37,33 +40,114 @@ def _allowed(repo):
     return legacy, scoped
 
 
-def scan(repo=".", max_commits=None):
-    cmd = ["git", "log", "--all", "-p", "--no-color", "--no-ext-diff", "-U0", "--format=commit %H"]
-    if max_commits:
-        cmd.append(f"-{int(max_commits)}")
-    proc = subprocess.run(cmd, cwd=repo, capture_output=True, check=True)
-    private = guard.private_patterns()
-    commits, findings, sha, name, added = 0, [], "", "", []
+_HUNK = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@")
 
-    def flush():
-        if sha and name and added:
+
+def _path(raw, prefix=False):
+    """Decode Git's quoted path without ever including bad raw paths in errors."""
+    raw = raw.rstrip("\t")
+    if raw.startswith('"'):
+        try:
+            raw = ast.literal_eval("b" + raw).decode("utf-8", "replace")
+        except (ValueError, SyntaxError, AttributeError):
+            raise ValueError("History scan could not decode a Git path.") from None
+    return raw.removeprefix("b/") if prefix else raw
+
+
+def _patch_files(patch):
+    """Yield destination path and added lines; hunk counts distinguish headers from content."""
+    name, added, old, new = "", [], 0, 0
+    for raw in patch.split("\n"):
+        if old or new:
+            if raw.startswith("+") and new:
+                added.append(raw[1:])
+                new -= 1
+            elif raw.startswith("-") and old:
+                old -= 1
+            elif raw.startswith(" ") and old and new:
+                old -= 1
+                new -= 1
+            elif not raw.startswith("\\ No newline at end of file"):
+                raise ValueError("History scan encountered an invalid patch hunk.")
+            continue
+        if raw.startswith("diff --git "):
+            if name:
+                yield name, added
+            name, added = "", []
+        elif raw.startswith(("rename to ", "copy to ")):
+            name = _path(raw.split(" ", 2)[2])
+        elif raw.startswith("+++ "):
+            destination = _path(raw[4:], prefix=True)
+            name = "" if destination == "/dev/null" else destination
+        elif match := _HUNK.match(raw):
+            old, new = (int(value) if value is not None else 1 for value in match.groups())
+    if old or new:
+        raise ValueError("History scan encountered a truncated patch hunk.")
+    if name:
+        yield name, added
+
+
+def _masked_path(name, private):
+    if guard.scan_text(name, private, allow_mark=False) or not name.isprintable():
+        ident = hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()[:12]
+        return f"<masked-path:{ident}>"
+    return name
+
+
+def _records(raw):
+    """NUL framing isolates commit messages from diff headers and line parsing."""
+    if not raw:
+        return
+    parts = raw.split(b"\0")
+    if parts[0] or (len(parts) - 1) % 3:
+        raise ValueError("History scan could not parse Git commit framing.")
+    for i in range(1, len(parts), 3):
+        sha, message, patch = (part.decode("utf-8", "replace") for part in parts[i:i+3])
+        if not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", sha):
+            raise ValueError("History scan could not parse a Git commit identity.")
+        yield sha, message, patch
+
+
+def _commit_findings(sha, message, patch, private):
+    paths_seen = set()
+    for line, sev, kind, excerpt in guard.scan_text(message, private, allow_mark=False):
+        if sev == "BLOCK":
+            yield (sha, "<commit-message>", line, kind), "message", excerpt
+    for name, added in _patch_files(patch):
+        if name not in paths_seen:
+            paths_seen.add(name)
+            for line, sev, kind, excerpt in guard.scan_text(name, private, allow_mark=False):
+                if sev == "BLOCK":
+                    yield (sha, name, line, "Path: " + kind), "path", excerpt
+        if added:
             for line, sev, kind, excerpt in guard.scan_text("\n".join(added), private):
                 if sev == "BLOCK":
-                    findings.append(((sha, name, line, kind),
-                                     {"commit": sha[:12], "file": name, "kind": kind, "excerpt": excerpt}))
+                    yield (sha, name, line, kind), "content", excerpt
 
-    for raw in proc.stdout.decode("utf-8", "replace").splitlines():
-        if raw.startswith("commit ") and len(raw) == 47:
-            flush()
-            commits, sha, name, added = commits + 1, raw[7:], "", []
-        elif raw.startswith("+++ "):
-            flush()
-            name, added = raw[4:].removeprefix("b/"), []
-        elif raw.startswith("+") and not raw.startswith("+++"):
-            added.append(raw[1:])
-    flush()
+
+def scan(repo=".", max_commits=None):
+    cmd = ["git", "-c", "core.quotePath=true", "log", "--all", "-p", "--no-color", "--no-ext-diff",
+           "--no-textconv", "-U0", "--diff-merges=remerge", "--format=%x00%H%x00%B%x00"]
+    if max_commits:
+        cmd.append(f"-{int(max_commits)}")
+    try:
+        proc = subprocess.run(cmd, cwd=repo, capture_output=True, check=True)
+    except subprocess.CalledProcessError:
+        # Never expose Git stderr (it may contain sensitive filenames).
+        raise ValueError("History scan needs a readable Git repository and Git 2.36+ with remerge support.") from None
+    private = guard.private_patterns()
+    commits, findings = 0, []
+    for sha, message, patch in _records(proc.stdout):
+        commits += 1
+        findings.extend(_commit_findings(sha, message, patch, private))
     legacy, scoped = _allowed(repo)
-    counts = Counter(key for key, _ in findings)
-    # Never let one scoped exception silently suppress multiple findings on the same added line.
-    return {"commits": commits, "findings": [f for key, f in findings
-            if (f["commit"], f["file"]) not in legacy and not (key in scoped and counts[key] == 1)]}
+    counts = Counter(key for key, _, _ in findings)
+    result = []
+    for key, source, excerpt in findings:
+        sha, name, _, kind = key
+        if source == "content" and (sha[:12], name) in legacy:
+            continue
+        if key in scoped and counts[key] == 1:
+            continue
+        result.append({"commit": sha[:12], "file": _masked_path(name, private), "kind": kind, "excerpt": excerpt})
+    return {"commits": commits, "findings": result}

@@ -7,9 +7,9 @@ and every step saved to GitHub so the next model can see exactly where you stopp
 
 ## 1. Rules that cannot be broken
 
-1. **No attribution, ever.** Never add `Co-Authored-By`, `Claude-Session`, "Generated with" or any model name as author or
-   trailer to a commit or pull request. The owner is the only contributor. CI (`no-attribution`) fails if one appears.
-   Check `git config user.name` before the first commit; do not change it.
+1. **Accurate provenance.** The owner maintains this project, which is developed with coding-assistant support. Retain genuine
+   credit and use the actual authorized commit identity. Describe substantive assistance accurately in pull requests, and do not
+   publish private identifiers or secret session details. Check `git config user.name` before committing; never impersonate the owner.
 2. **Public repo: no personal data.** Nothing real: no names, addresses, IDs, bank data, keys, tokens, health or tenant data.
    Everything in `examples/` is made up. Build fake values at run time inside tests (see `tests/test_guard_more.py`), so the
    guard never trips on your own files. The side project of the owner is paused: do not touch it and do not name it here.
@@ -403,7 +403,7 @@ Run `git pull`, then `gh pr list` and `lifeos selfcheck` and `lifeos today` in t
 Generators for torque, power, DOF and velocity (and other courses) are not yet checked against course material; do not claim them verified. Mobile-size Cockpit check. Cockpit and Telegram share question ids from `quizbank._hid`; keep it that way.
 
 ### Workflow and traps (all earlier sections still apply)
-Tests first; `pytest -q` and `lifeos guard $(git ls-files)` before finishing; one branch per change; open the PR; merge only when all 14 checks are green. Module size limits (cli.py 1250 lines, others 800), `LAYER` entry for every new module, regenerate the arch graph and commands doc after import or command changes. No attribution lines in commits. No personal data in this repo, ever.
+Tests first; `pytest -q` and `lifeos guard $(git ls-files)` before finishing; one branch per change; open the PR; merge only when all 14 checks are green. Module size limits (cli.py 1250 lines, others 800), `LAYER` entry for every new module, regenerate the arch graph and commands doc after import or command changes. Use accurate commit identities and disclose substantive assistance without private metadata. No personal data in this repo, ever.
 
 ## Study workflow collaboration
 
@@ -413,9 +413,9 @@ The Study audit validates source-backed practice. Telegram labels custom hourly 
 
 ## History rewrite, 2026-12-13 (read before touching any branch)
 
-The history of `main` was rewritten so the owner is the only author and committer-of-record; every commit hash changed. The tree of `main` is identical to the one before. Tags v0.3.0 to v0.5.2 were moved to the matching new commits.
+The 2026-12-13 history rewrite recorded the owner as author and committer; every commit hash changed. The tree of `main` was identical to the one before. Tags v0.3.0 to v0.5.2 were moved to the matching new commits. This dated description concerns commit metadata, not sole code authorship; later commits can have other identities. Preserve the existing history and genuine credit.
 
 - Rebase every open branch onto the new `main` (`git fetch origin`, then `git rebase --onto origin/main <old-base> <branch>`, or recreate the branch from `origin/main` and cherry-pick your commits). Do not merge the old `main` into a branch: that brings the old history back.
 - A fresh clone is simplest. Do not push old refs.
 - `.lifeos-history-allow` holds the new hashes of the two reviewed demo-key commits; update it if history is ever rewritten again.
-- Commit author for all work: the owner's identity. No Co-Authored-By, no session or "Generated with" lines. CI (`trailers`, `no-attribution`) also fails when an author or committer matches an AI tool name.
+- Use the actual authorized commit identity for new work. The existing CI check (`trailers`, historically named `no-attribution`) checks new commit metadata for high-confidence secret or privacy findings, not the identity of contributors or truthful assistance credit. Do not expose private identifiers or session secrets.

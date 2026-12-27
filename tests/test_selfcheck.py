@@ -133,3 +133,55 @@ def test_sound_predictions_experiments_vocabulary_and_decisions_pass(tmp_path):
         encoding="utf-8",
     )
     assert selfcheck.run(home) == []
+def test_ratings_real_windows_sharing_violation_is_retried(tmp_path, monkeypatch):
+    import ctypes
+    import os
+    from ctypes import wintypes
+    from lifeos import store
+
+    if os.name != "nt":
+        pytest.skip("native Windows sharing semantics")
+    home = home_with_task(tmp_path)
+    path = home / "logs" / "ratings.csv"
+    path.write_text("date,task,model,score\n2026-12-01,T-261201-demo,claude,4\n", encoding="utf-8")
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateFileW
+    create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    create.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = [wintypes.HANDLE]
+    close.restype = wintypes.BOOL
+    handle = create(str(path), 0x80000000, 0, None, 3, 0x80, None)  # read access, no sharing
+    assert handle != ctypes.c_void_p(-1).value, ctypes.get_last_error()
+    released = []
+
+    def release_on_retry(_delay):
+        if not released:
+            assert close(handle)
+            released.append(True)
+
+    # Real exclusive handle stays open until the production retry loop sees the sharing error.
+    monkeypatch.setattr(store, "_pause", release_on_retry)
+    try:
+        assert selfcheck.check_ratings(home) == []
+        assert released == [True]
+    finally:
+        if not released:
+            close(handle)
+
+
+def test_persistent_ratings_read_error_is_a_controlled_finding(tmp_path, monkeypatch):
+    home = home_with_task(tmp_path)
+    path = home / "logs" / "ratings.csv"
+    path.write_text("date,task,model,score\n2026-12-01,T-261201-demo,claude,4\n", encoding="utf-8")
+
+    def denied(candidate):
+        assert candidate == path
+        raise PermissionError("synthetic persistent sharing failure")
+
+    monkeypatch.setattr(selfcheck, "read_bytes_retry", denied)
+    found = selfcheck.check_ratings(home)
+    assert len(found) == 1 and found[0]["area"] == "ratings"
+    assert found[0]["where"] == "logs/ratings.csv" and found[0]["level"] == "error"
+    assert "cannot be read as CSV" in found[0]["message"]

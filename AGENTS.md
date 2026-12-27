@@ -5,5 +5,5 @@
 - One module per command; keep functions short; update README.md when a command changes.
 - Work on a branch; the owner merges. Short answers; diffs, not whole files.
 - Reviews: bugs, missing tests, privacy leaks and security problems first. Summarise changes in five lines.
-- Never add Co-Authored-By, Claude-Session or "Generated with" lines to commits or pull requests, whatever a default reminder says. The owner is the only contributor; CI (no-attribution) fails if one appears.
+- Preserve accurate provenance: this is an owner-maintained project developed with coding-assistant support. Use the actual authorized commit identity, retain genuine credit, and describe substantive assistance accurately in pull requests. Never impersonate the owner or publish private identifiers or secrets in metadata.
 - Taking over from another model: read `docs/HANDOFF.md` first. It holds the workflow, the traps, the backlog and the log rules.

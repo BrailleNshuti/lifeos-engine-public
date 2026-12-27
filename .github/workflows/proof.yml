@@ -20,9 +20,13 @@ jobs:
       - name: Demo on made-up data
         run: lifeos demo
       - name: Proof file and numbers page (made-up demo home only)
-        env:
-          LIFEOS_HOME: examples/demo-home
+        shell: bash
         run: |
+          # Keep the canonical demo fixture untouched while prove runs pytest
+          # under a live activity lease. Copy only the tracked synthetic data.
+          proof_home="$(mktemp -d "$RUNNER_TEMP/lifeos-proof.XXXXXX")"
+          git archive HEAD examples/demo-home | tar -xf - -C "$proof_home"
+          export LIFEOS_HOME="$proof_home/examples/demo-home"
           lifeos prove --out proof.md
           lifeos numbers --html numbers.html
       - name: Run and report the workbench journeys

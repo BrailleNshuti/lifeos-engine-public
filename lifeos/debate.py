@@ -18,7 +18,7 @@ from pathlib import Path
 from . import ask, debatestats, panel, seats, verify
 from .home import estimate_tokens
 from .policy import TIERS, check_provider_allowed, classify_content
-from .store import append_run_record, atomic_write_bytes, read_run_records, run_lock
+from .store import activity, append_run_record, atomic_write_bytes, read_run_records, run_lock
 
 ROUNDS = 3
 MIN_SEATS, MAX_SEATS = 2, 4
@@ -601,8 +601,7 @@ def _attempt(home, meta, rnd, seat, prompt, adapters, tier, day):
         _record(home, meta, rnd, seat, None, day, "run", status=skip[0], error=skip[2], phase=skip[1])
         return "skipped", skip[2]
     try:
-        ask.check_text(prompt, "the debate prompt", "Nothing was sent.")
-        text = adapters[seat](prompt)
+        text = ask.call_provider(seat, adapters[seat], prompt, tier)
     except ask.Blocked as err:
         return _fail(home, meta, rnd, seat, day, prompt, "blocked", err, "outbound_context")
     except ask.ToolMissing as err:
@@ -629,7 +628,12 @@ def _fail(home, meta, rnd, seat, day, prompt, status, err, phase):
 
 
 def run(home, did, execute=False, adapters=None, today=None, rounds=ROUNDS):
-    """Dry run unless execute: list who would be asked. With execute, run the rounds in order and skip seats that are down."""
+    """Execute with one live-operation lease across prompt creation and all provider records."""
+    with activity(home if execute else None):
+        return _run(home, did, execute, adapters, today, rounds)
+
+def _run(home, did, execute, adapters, today, rounds):
+    """Dry run unless execute; run rounds in order and skip unavailable seats."""
     adapters = ask.ADAPTERS if adapters is None else adapters
     meta, day = load(home, did), today or dt.date.today()
     tier = classify_content(meta["question"], "debates/question")

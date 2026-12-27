@@ -72,6 +72,11 @@ def classify_content(text, rel_path=""):
     return base
 
 
+def provider_prompt_tier(prompt, tier):
+    """Classify the immutable rendered text as well as trusted source provenance."""
+    return max(tier, classify_content(prompt), key=TIERS.index)
+
+
 def check_provider_allowed(tier, model, full=False):
     """Return (allowed: bool, reason: str) for sending data of `tier` to `model`.
 

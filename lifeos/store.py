@@ -14,23 +14,13 @@ import hashlib
 import json
 import os
 import stat
+import tempfile
 import re
-import threading
 import time
 import uuid
 from pathlib import Path
 
-from . import diag
-
-try:
-    import fcntl
-except ImportError:  # pragma: no cover - Windows
-    fcntl = None
-
-try:
-    import msvcrt
-except ImportError:  # pragma: no cover - POSIX
-    msvcrt = None
+from . import diag, storelock
 
 ASK_NOTE_PREFIX = "asked via lifeos ask"
 FLAGS_LABEL = "flags"
@@ -44,25 +34,12 @@ RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 RUN_SCHEMA_VERSION = 2
 TERMINAL_RUN_STATUSES = ("ok", "blocked", "failed", "timeout", "tool_missing", "partial")
 
-_LOCK_TLS = threading.local()
-_THREAD_LOCKS_GUARD = threading.Lock()
-_THREAD_LOCKS = {}
-
-
 def utc_now_iso():
     """Return current UTC timestamp in ISO-8601 format (YYYY-MM-DDTHH:MM:SSZ)."""
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _write_all(fd, data):
-    """Write every byte from `data` to `fd` via a memoryview loop, raising OSError on a zero-byte write."""
-    view = memoryview(data if isinstance(data, (bytes, bytearray, memoryview)) else bytes(data))
-    total = 0
-    while total < len(view):
-        written = os.write(fd, view[total:])
-        if written is None or written <= 0:
-            raise OSError("Short write returned 0 bytes")
-        total += written
+_write_all = storelock.write_all
 
 
 _SUPPORTS_DIR_FSYNC = os.name != "nt"
@@ -176,141 +153,145 @@ def atomic_write_bytes(path, data):
             pass
 
 
+def fsync_parent_dir(path):
+    """Flush containing directory metadata where the OS supports it."""
+    _fsync_parent_dir(path)
+
+
+def private_atomic_write(path, data, temp_dir):
+    """Publish flushed 0600 bytes from trusted same-filesystem staging.
+    On Windows ACLs are inherited; this is not an ACL-hardening operation.
+    """
+    path = Path(path)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, filename = tempfile.mkstemp(prefix=".restore-write-", dir=temp_dir)
+    tmp = Path(filename)
+    try:
+        try:
+            _write_all(fd, data)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        _replace(tmp, path)
+        _fsync_parent_dir(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 _atomic_write_bytes = atomic_write_bytes
 
 
-def _get_thread_lock(lock_path):
-    with _THREAD_LOCKS_GUARD:
-        tlock = _THREAD_LOCKS.get(lock_path)
-        if tlock is None:
-            tlock = threading.Lock()
-            _THREAD_LOCKS[lock_path] = tlock
-        return tlock
+# Existing internal alias also gives deterministic lock-test injection a stable seam.
+_advisory_lock_file = storelock.advisory_lock_file
 
 
-def _try_os_lock(fd):
-    """Attempt a non-blocking exclusive OS advisory lock on `fd` (byte 0 on Windows, flock on POSIX)."""
-    if msvcrt is not None:
-        try:
-            os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-            return True
-        except OSError:
-            return False
-    if fcntl is not None:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return True
-        except OSError:
-            return False
-    return True
+RESTORE_MARKER = ".restore-pending.json"
 
 
-def _os_unlock(fd):
-    """Release the OS advisory lock on `fd` before closing it."""
-    if msvcrt is not None:
-        try:
-            os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-        except OSError:
-            pass
-    elif fcntl is not None:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-        except OSError:
-            pass
+def _regular_path(path, directory=False):
+    st = Path(path).lstat()
+    expected = stat.S_ISDIR if directory else stat.S_ISREG
+    if not expected(st.st_mode) or getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+        raise ValueError(f"Refused linked or non-regular store path: {Path(path).name}")
+
+
+def assert_no_restore(home):
+    if home is not None and os.path.lexists(Path(home) / "logs" / RESTORE_MARKER):
+        raise ValueError("Restore recovery required: run lifeos backup --recover before using this home.")
 
 
 @contextmanager
-def _advisory_lock_file(lock_path, timeout=10.0):
-    """Acquire an exclusive cross-process (OS advisory lock) and cross-thread lock on `lock_path`,
-    holding the file descriptor on a persistent inode for the context lifetime. Pass `timeout=None` to wait indefinitely."""
-    lock_path = Path(lock_path).resolve()
-    held = getattr(_LOCK_TLS, "held", None)
-    if held is None:
-        held = {}
-        _LOCK_TLS.held = held
-    if held.get(lock_path, 0) > 0:
-        held[lock_path] += 1
-        try:
-            yield
-        finally:
-            held[lock_path] -= 1
+def store_lock(home, timeout=10.0, *, allow_restore=False):
+    """Hold the persistent lock even when the logs directory did not yet exist."""
+    if home is None:
+        yield
         return
-
-    owner_token = f"{os.getpid()}:{uuid.uuid4().hex}"
-    deadline = None if timeout is None else (time.monotonic() + timeout)
-    tlock = _get_thread_lock(lock_path)
-
-    while True:
-        if deadline is None:
-            if tlock.acquire(timeout=0.05):
-                break
-        else:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError(f"Timed out waiting for store lock: {lock_path}")
-            if tlock.acquire(timeout=min(remaining, 0.05)):
-                break
-
-    fd = None
+    logs = Path(home) / "logs"
+    # mkdir is atomic for competing first-use processes; restore never renames logs.
     try:
-        open_flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0)
-        while True:
-            try:
-                fd = os.open(str(lock_path), open_flags)
-            except OSError:
-                fd = None
-            if fd is not None and _try_os_lock(fd):
-                try:
-                    os.lseek(fd, 0, os.SEEK_SET)
-                    payload = f"{owner_token}\n{os.getpid()}\n{time.time()}\n".encode("ascii")
-                    _write_all(fd, payload)
-                    os.ftruncate(fd, len(payload))
-                except OSError:
-                    pass
-                break
-            if fd is not None:
-                os.close(fd)
-                fd = None
-            if deadline is not None and time.monotonic() >= deadline:
-                raise TimeoutError(f"Timed out waiting for store lock: {lock_path}")
-            time.sleep(0.01)
+        logs.mkdir(mode=0o700, exist_ok=True)
+    except FileExistsError:
+        pass
+    _regular_path(logs, directory=True)
+    lock = logs / ".store.lock"
+    if os.path.lexists(lock):
+        _regular_path(lock)
+    with _advisory_lock_file(lock, timeout=timeout):
+        if not allow_restore:
+            assert_no_restore(home)
+        yield
 
-        held[lock_path] = 1
-        try:
-            yield
-        finally:
-            held.pop(lock_path, None)
-    finally:
-        # Never unlink the lockfile: keeping a single persistent inode prevents two processes on POSIX from
-        # locking old and new inodes concurrently during lock handoff.
-        if fd is not None:
-            _os_unlock(fd)
-            os.close(fd)
-        tlock.release()
+
+
+def lock_held(home):
+    """True only while this thread owns the effective live store lock."""
+    if home is None:
+        return False
+    path = (Path(home) / "logs" / ".store.lock").resolve()
+    return storelock.lock_held(path)
 
 
 @contextmanager
-def store_lock(home, timeout=10.0):
-    """Acquire an exclusive cross-process (OS advisory lock) and cross-thread lock on <home>/logs/.store.lock."""
-    if home is None or not (Path(home) / "logs").is_dir():
+def publication_lock(path, timeout=10.0):
+    """Stable advisory lock for a separate, cooperating backup destination."""
+    path = Path(path)
+    if os.path.lexists(path):
+        _regular_path(path)
+    with _advisory_lock_file(path, timeout=timeout):
+        yield
+
+
+@contextmanager
+def activity(home):
+    """Register a live command/provider until it completes. Restore scans leases
+    under the same store lock; a live server or provider forces explicit refusal.
+    Lease paths are unique; no store/run lock is ever removed.
+    """
+    if home is None:
         yield
         return
-    with _advisory_lock_file(Path(home) / "logs" / ".store.lock", timeout=timeout):
+    logs = Path(home) / "logs"
+    lease = logs / f".activity.{uuid.uuid4().hex}.lock"
+    with store_lock(home):
+        ctx = _advisory_lock_file(lease, timeout=10)
+        ctx.__enter__()
+    try:
         yield
+    finally:
+        ctx.__exit__(None, None, None)
+        try:
+            with store_lock(home, allow_restore=True):
+                lease.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            pass  # a dead lease is safe residue, not a failed completed command
+
+
+def require_quiescent(home):
+    """Call only inside store_lock. Dead leases may remain, but can't block restore."""
+    for lease in (Path(home) / "logs").glob(".activity.*.lock"):
+        _regular_path(lease)
+        if storelock.lock_held(lease):
+            raise ValueError("Restore refused: this operation is still active.")
+        try:
+            with _advisory_lock_file(lease, timeout=0.05):
+                pass
+        except TimeoutError as err:
+            raise ValueError("Restore refused: a LifeOS command, server or provider is still active; stop it and retry.") from err
 
 
 @contextmanager
 def run_lock(home, run_id, timeout=None):
-    """Serialize concurrent executions sharing the same `run_id` from initial lookup through terminal record commit.
-    Defaults to `timeout=None` (indefinite advisory-lock wait) so duplicate requests wait for slow provider runs."""
-    if not run_id or home is None or not (Path(home) / "logs").is_dir():
+    """Serialize same-ID executions and register a lease through terminal commit."""
+    if not run_id or home is None:
         yield
         return
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(run_id))[:64]
-    with _advisory_lock_file(Path(home) / "logs" / f".run.{safe}.lock", timeout=timeout):
-        yield
+    with activity(home):
+        path = Path(home) / "logs" / f".run.{safe}.lock"
+        if os.path.lexists(path):
+            _regular_path(path)
+        with _advisory_lock_file(path, timeout=timeout):
+            yield
 
 
 def _journal_path(home):
@@ -353,6 +334,11 @@ def _quarantine_journal(jpath):
 
 def recover_journal(home):
     """Replay any uncommitted multi-file commit left by an interrupted process after validating every target."""
+    with store_lock(home):
+        return _recover_journal_locked(home)
+
+
+def _recover_journal_locked(home):
     jpath = _journal_path(home)
     if jpath is None or not jpath.exists():
         return False
@@ -378,6 +364,11 @@ def recover_journal(home):
 
 def commit_transaction(home, operations):
     """Commit one or more (path, bytes) updates as a locked, crash-recoverable multi-file commit."""
+    with store_lock(home):
+        return _commit_transaction_locked(home, operations)
+
+
+def _commit_transaction_locked(home, operations):
     jpath = _journal_path(home)
     if jpath is not None and len(operations) > 1:
         journal_ops = []
@@ -584,13 +575,30 @@ def append_task_note(home, path, heading, body):
     return path
 
 
+def _managed_log_home(path):
+    """Infer a managed logs parent without relying on Windows name spelling."""
+    parent = Path(path).parent
+    if parent.name == "logs":
+        return parent.parent
+    if os.name == "nt" and os.path.normcase(parent.name) == "logs":
+        canonical = parent.parent / "logs"
+        try:
+            if parent.samefile(canonical):
+                return parent.parent
+        except FileNotFoundError:
+            # First-use creation in a normally case-insensitive directory.
+            if not parent.exists() and not canonical.exists():
+                return parent.parent
+    return None
+
+
 def append_csv_row(path, values):
     """Atomically append one valid CSV row, repairing a missing final newline first."""
     path = Path(path)
-    if not path.exists():
-        return False
-    home = path.parent.parent if path.parent.name == "logs" else None  # the store lock lives in <home>/logs
+    home = _managed_log_home(path)  # the store lock lives in <home>/logs
     with store_lock(home):  # read, add the row and replace as one step: two processes must not overwrite each other
+        if not path.exists():
+            return False
         atomic_write_bytes(path, _prepare_csv_row_bytes(path, values))
     return True
 
@@ -599,7 +607,7 @@ def append_csv_row_creating(path, header, values):
     """Append one row; if the file does not exist yet, create it with its header first. The check, the creation and the
     append are one step under the store lock, so two writers meeting at a new file cannot lose a row or write the header twice."""
     path = Path(path)
-    home = path.parent.parent if path.parent.name == "logs" else None
+    home = _managed_log_home(path)
     with store_lock(home):
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -615,7 +623,7 @@ def append_ledger_row(ledger, today, task_id, model, note):
 def append_proof_row(proofs, date_str, area, proof, link, dedupe_token=None, home=None):
     """Under the store lock, deduplicate and append one row to logs/proofs.csv."""
     proofs = Path(proofs)
-    effective_home = Path(home) if home is not None else (proofs.parent.parent if proofs.parent.name == "logs" else None)
+    effective_home = Path(home) if home is not None else _managed_log_home(proofs)
     with store_lock(effective_home):
         recover_journal(effective_home)
         if not proofs.exists():
@@ -656,9 +664,10 @@ def append_run_record(home, record):
     if home is None:
         return None
     logs = Path(home) / "logs"
-    if not logs.is_dir():
-        return None
+    had_logs = logs.is_dir()
     with store_lock(home):
+        if not had_logs:
+            return None  # lock creation is not authorization to create a data log
         recover_journal(home)
         if _has_run_id_unlocked(home, record.get("run_id")):
             return logs / "runs.jsonl"
@@ -694,8 +703,13 @@ def read_csv_rows(path, required=()):
     A missing file is no rows. Rows that are short, have extra columns or lack a required field are skipped, and bytes
     that are not UTF-8 are replaced, so one bad line cannot take a whole command down.
     """
-    import csv
     p = Path(path)
+    home = _managed_log_home(p)
+    with store_lock(home):
+        return _read_csv_rows_unlocked(p, required)
+
+
+def _read_csv_rows_unlocked(p, required):
     if not p.exists():
         return []
     rows = []
