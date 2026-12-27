@@ -315,11 +315,7 @@ def _diff_paths(diff):
     return re.findall(r"(?m)^(?:---|\+\+\+) (?:[ab]/)?([^\n\t]+)", diff)
 
 
-def build_review_pack(home, task_id, budget=6000, diff_text="", repo_info=None, *, with_tier=False):
-    """Facts-only pack for blind review (rule 7): strips any appended '## Result · ...' blocks so reviewers never see prior answers,
-    and reserves budget so repository metadata and commit diffs always reach reviewers within `budget` tokens."""
-    _validate_budget(budget)
-    has_diff = bool((repo_info and repo_info.get("diff_text", "").strip()) or diff_text.strip())
+def _review_parts(home, task_id, repo_info, diff_text):
     home = Path(home)
     path = task_file(home, task_id)
     source = _source_path(home, path)
@@ -344,7 +340,15 @@ def build_review_pack(home, task_id, budget=6000, diff_text="", repo_info=None, 
         tiers.append(classify_content(diff_text, "review/diff"))
         for path in _diff_paths(diff_text):
             tiers.append(_review_path_tier(path))
-    tier = max(tiers, key=TIERS.index)
+    return parts, max(tiers, key=TIERS.index)
+
+
+def build_review_pack(home, task_id, budget=6000, diff_text="", repo_info=None, *, with_tier=False):
+    """Facts-only pack for blind review (rule 7): strips any appended '## Result · ...' blocks so reviewers never see prior answers,
+    and reserves budget so repository metadata and commit diffs always reach reviewers within `budget` tokens."""
+    _validate_budget(budget)
+    has_diff = bool((repo_info and repo_info.get("diff_text", "").strip()) or diff_text.strip())
+    parts, tier = _review_parts(home, task_id, repo_info, diff_text)
 
     def result(pack):
         pair = (pack, estimate_tokens(pack))

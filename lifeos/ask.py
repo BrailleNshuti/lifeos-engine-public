@@ -759,7 +759,6 @@ def run_ask(home, model, task_id, budget=6000, dry_run=False, adapters=None, tod
             started_iso = utc_now_iso()
             pack, tokens, pack_tier = build_pack(home, task_id, budget, task_first=True, names=None if full else MINIMAL,
                                                  task_limit=task_limit, with_tier=True)
-            digest = pack_hash(pack)
             context_files = [
                 {"name": i["name"], "sha256": i["sha256"], "status": i["status"]}
                 for i in explain_pack(home, task_id, budget, task_first=True, names=None if full else MINIMAL,
@@ -775,7 +774,7 @@ def run_ask(home, model, task_id, budget=6000, dry_run=False, adapters=None, tod
             "schema_version": RUN_SCHEMA_VERSION, "run_id": rid, "parent_run_id": parent_run_id,
             "date": day.isoformat(), "started_at": started_iso, "command": "ask",
             "task_id": path.stem, "model": expected_model, "locality": locality,
-            "context_sha256": digest, "tokens": tokens, "budget": budget, "full": bool(full), "terminal": True,
+            "context_sha256": pack_hash(pack), "tokens": tokens, "budget": budget, "full": bool(full), "terminal": True,
             "context_files": context_files, "task_chars": task_chars,
         }
         try:
