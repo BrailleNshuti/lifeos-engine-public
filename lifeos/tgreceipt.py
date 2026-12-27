@@ -132,7 +132,7 @@ def poll_updates(updates, offset, chat_id, tap_text, handle):
         text = None
         if (msg.get("chat") or {}).get("id") == chat_id:
             text = msg.get("text")
-        if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:(?:[\w.:-]{1,60}:)?\d|hint|skip", data):
+        if ((tap.get("message") or {}).get("chat") or {}).get("id") == chat_id and re.fullmatch(r"pick:(?:[\w.:-]{1,60}:)?\d|hint|skip|bw:\d{4}-\d{2}-\d{2}:\d{1,12}:(?:done|skipped)", data):
             text = tap_text(data)
         if text is not None and (retry is None or text.strip().lower() in ("/help", "/receipt", "/score")):
             try:

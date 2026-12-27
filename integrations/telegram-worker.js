@@ -42,8 +42,9 @@ export function tick(env, doFetch = fetch) {
 async function handleTap(update, tap, env, doFetch) {
   const chat = String(((tap.message || {}).chat || {}).id);
   const m = /^(?:pick:(?:([A-Za-z0-9_.:-]{1,60}):)?([1-9])|(hint|skip))$/.exec(String(tap.data));
-  if (chat !== String(env.TELEGRAM_CHAT_ID) || !m) return new Response("ok");
-  const text = m[2] ? (m[1] ? `/pick ${m[1]} ${m[2]}` : `/pick ${m[2]}`) : `/${m[3]}`;
+  const beyond = /^bw:\d{4}-\d{2}-\d{2}:\d{1,12}:(?:done|skipped)$/.test(String(tap.data));
+  if (chat !== String(env.TELEGRAM_CHAT_ID) || (!m && !beyond)) return new Response("ok");
+  const text = beyond ? `/${tap.data}` : m[2] ? (m[1] ? `/pick ${m[1]} ${m[2]}` : `/pick ${m[2]}`) : `/${m[3]}`;
   const ok = await dispatch(env, { event_type: "telegram-update", client_payload: { text, update_id: update.update_id } }, doFetch);
   if (ok && env.TELEGRAM_BOT_TOKEN && tap.id) {
     try {

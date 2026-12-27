@@ -913,7 +913,7 @@ function renderView(){
   document.querySelectorAll('.nav').forEach(b => { const on = b.dataset.group ? b.dataset.group === groupOf(state.tab) : b.dataset.tab === state.tab; b.classList.toggle('on', on); if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if(!['today','life','projects','tasks','study','recall','practice','drill','goals','applications','radar','mock','exam','mastery','career','build','system','agents','reflection','loops','communications','reply','learning'].includes(state.tab)) state.tab = 'today';
   if(state.tab === 'today') el.innerHTML = renderToday();
-  else if(state.tab === 'life') el.innerHTML = renderLife();
+  else if(state.tab === 'life') { el.innerHTML = beyondPanel() + renderLife(); mountBeyond(); }
   else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
   else if(state.tab === 'study') el.innerHTML = renderStudy();
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();

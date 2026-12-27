@@ -59,6 +59,14 @@ await handle(post(tap(99, "pick:3")), env, fakeFetch);
 await handle(post(tap(42, "evil:3")), env, fakeFetch);
 await handle(post(tap(42, "pick:33")), env, fakeFetch);
 assert.equal(calls.length, 0, "a stranger's tap, an unknown button or a long value is never forwarded");
+calls.length = 0;
+await handle(post(tap(42, "bw:2027-01-04:2:done")), env, fakeFetch);
+assert.equal(JSON.parse(calls[0].init.body).client_payload.text, "/bw:2027-01-04:2:done");
+calls.length = 0;
+await handle(post(tap(99, "bw:2027-01-04:2:done")), env, fakeFetch);
+await handle(post(tap(42, "bw:2027-01-04:2:invite")), env, fakeFetch);
+assert.equal(calls.length, 0, "Beyond Work requires owner chat and a bounded status action");
+
 // With a bot token the Worker also tells Telegram the tap arrived, so the button stops spinning; it never blocks the forward.
 calls.length = 0;
 await handle(post(tap(42, "pick:2")), { ...env, TELEGRAM_BOT_TOKEN: "bot" }, fakeFetch);

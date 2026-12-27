@@ -1,5 +1,5 @@
 """What the Cockpit may write into the owner's private home, and the private data it reads back for the page."""
-from . import captures, goals, life, weeklyhub
+from . import beyond, captures, goals, life, weeklyhub
 from .store import store_lock
 
 
@@ -16,7 +16,7 @@ def _life_add(home, body):
 
 
 WRITES = {"/api/goals/edit": _locked(goals.apply), "/api/life/add": _locked(_life_add), "/api/capture": _locked(captures.apply),
-          "/api/weekly": weeklyhub.apply}
+          "/api/weekly": weeklyhub.apply, "/api/beyond": beyond.apply}
 
 
 def private_state(home, today):
