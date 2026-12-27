@@ -5,6 +5,7 @@ an anchor: save `lifeos verify` head hash somewhere outside the file (a commit m
 with `--anchor`. Records written before the chain existed are counted as legacy, not as errors.
 """
 import hashlib
+import os
 import json
 from pathlib import Path
 
@@ -79,6 +80,11 @@ def line_hash(line):
 
 def verify_chain(home, anchor=None):
     """Verify a live home under its store lock; use backup.check for immutable snapshots."""
+    # Legacy snapshot callers must not create a lock inside an immutable backup.
+    # An ambiguous manifest-bearing path is refused, never read without a lock.
+    if os.path.lexists(Path(home) / "MANIFEST.json"):
+        store.assert_no_restore(home)
+        raise ValueError("Manifest-bearing path: use backup.check(folder, anchor=...) for an immutable backup.")
     with store.store_lock(home):
         return _verify_chain_unlocked(home, anchor)
 

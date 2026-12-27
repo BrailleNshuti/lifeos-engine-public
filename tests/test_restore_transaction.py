@@ -393,3 +393,153 @@ def test_logless_optional_run_record_does_not_save_data(tmp_path):
     assert store.append_run_record(home, {"run_id": "fictional", "status": "ok"}) is None
     assert (home / "logs" / ".store.lock").exists()
     assert not (home / "logs" / "runs.jsonl").exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Native case-insensitive Windows fixture")
+def test_windows_case_equivalent_csv_paths_refuse_pending(generations):
+    home, folder = generations
+    if not (home / "LOGS").samefile(home / "logs"):
+        pytest.skip("Case-sensitive logs directory")
+    assert _exit_at(home, folder, 2).returncode == 79
+    before = backup._inventory(home)
+    for spelling in ("logs", "LOGS", "LoGs"):
+        base = home / spelling
+        with pytest.raises(ValueError, match="recovery required"):
+            store.read_csv_rows(base / "ledger.csv")
+        with pytest.raises(ValueError, match="recovery required"):
+            store.append_csv_row(base / "ledger.csv", ["2026-01-01","BAD","fake","0","fiction"])
+        with pytest.raises(ValueError, match="recovery required"):
+            store.append_csv_row_creating(base / "new.csv", ["id"], ["fiction"])
+        with pytest.raises(ValueError, match="recovery required"):
+            store.append_proof_row(base / "proofs.csv", "2026-01-01","study","fiction","https://example.org")
+    assert backup._inventory(home) == before
+    assert cli(home, "backup", "--recover").returncode == 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Native case-insensitive Windows Fixture")
+def test_windows_case_equivalent_csv_paths_serialize(generations, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    home, _ = generations
+    if not (home / "LOGS").samefile(home / "logs"):
+        pytest.skip("Case-sensitive logs directory")
+    attempted = Event()
+    def writer():
+        attempted.set()
+        return store.append_csv_row(home/"LOGS"/"ledger.csv", ["2026-01-01","AFTER","fake","0","fiction"])
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with store.store_lock(home):
+            future = pool.submit(writer)
+            assert attempted.wait(2)
+            time.sleep(.1)
+            assert not future.done()
+        assert future.result(timeout=3)
+    assert any(r["task"] == "AFTER" for r in store.read_csv_rows(home/"LoGs"/"ledger.csv"))
+    generic = tmp_path / "generic.csv"
+    assert store.append_csv_row_creating(generic, ["id"], ["fiction"])
+    assert store.read_csv_rows(generic) == [{"id": "fiction"}]
+    assert not (tmp_path / "logs").exists()
+
+
+def test_recovery_rejects_malformed_marker_and_missing_or_damaged_retention(generations):
+    home, folder = generations
+    assert _exit_at(home, folder, 1).returncode == 79
+    marker = home/"logs"/store.RESTORE_MARKER
+    original = json.loads(marker.read_text())
+    aside = home / original["aside"]
+    stamp = aside.name.removeprefix("logs.before-restore-")
+    sidecar = home / f".restore-retained-manifest-{stamp}.json"
+    data = backup._inventory(home)
+    for bad in ([], 1, {k:v for k,v in original.items() if k != "old_files"},
+                {k:v for k,v in original.items() if k != "aside"},
+                {**original,"old_files":[]}, {**original,"aside":None},
+                {**original,"manifest":[]}, {**original,"aside":"logs.before-restore-20000101-000000"}):
+        marker.write_text(json.dumps(bad))
+        result = cli(home,"backup","--recover")
+        assert result.returncode != 0 and "Traceback" not in result.stderr
+        assert marker.exists() and backup._inventory(home) == data
+    marker.write_text(json.dumps(original))
+    retained = aside/"A-only.txt"
+    old = retained.read_bytes()
+    retained.unlink()
+    assert cli(home,"backup","--recover").returncode != 0
+    assert marker.exists() and backup._inventory(home) == data
+    retained.write_bytes(b"damage")
+    assert cli(home,"backup","--recover").returncode != 0
+    assert marker.exists() and backup._inventory(home) == data
+    retained.write_bytes(old)
+    manifest = sidecar.read_bytes()
+    sidecar.write_text("{}")
+    assert cli(home,"backup","--recover").returncode != 0
+    assert marker.exists() and backup._inventory(home) == data
+    sidecar.write_bytes(manifest)
+    assert cli(home,"backup","--recover").returncode == 0
+    assert not marker.exists() and aside.is_dir()
+
+
+def test_recovery_fresh_home_has_no_fake_retained_generation(generations,tmp_path):
+    _, folder = generations
+    fresh = tmp_path/"fresh"
+    fresh.mkdir()
+    (fresh/"now.md").write_text("# fresh synthetic")
+    assert _exit_at(fresh, folder, 1).returncode == 79
+    marker = fresh/"logs"/store.RESTORE_MARKER
+    payload = json.loads(marker.read_text())
+    assert payload["aside"] is None and payload["old_files"] == {}
+    assert cli(fresh,"backup","--recover").returncode == 0
+    assert not marker.exists()
+    assert not list(fresh.glob("logs.before-restore-*"))
+    assert backup._inventory(fresh) == backup._read_manifest(folder)["files"]
+
+
+def test_legacy_verify_on_backup_refuses_without_invalidating_it(generations):
+    home, folder = generations
+    checked = backup.check(folder)
+    assert checked["ok"]
+    before = backup._inventory(folder,runtime=True)
+    with pytest.raises(ValueError, match="backup.check"):
+        verify.verify_chain(folder,checked["head"])
+    assert backup._inventory(folder,runtime=True)==before
+    assert backup.check(folder,anchor=checked["head"])["ok"]
+    assert cli(home,"backup","--restore",str(folder)).returncode == 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Native Windows read-only attribute")
+def test_windows_readonly_old_and_replaced_files_recover(generations):
+    import stat
+    home, folder = generations
+    for name in ("A-only.txt","ledger.csv"):
+        path = home/"logs"/name
+        os.chmod(path,stat.S_IREAD)
+        assert not path.stat().st_mode & stat.S_IWRITE
+    assert _exit_at(home,folder,1).returncode == 79
+    result = cli(home,"backup","--recover")
+    assert result.returncode == 0, result.stderr
+    assert not (home/"logs"/store.RESTORE_MARKER).exists()
+    assert backup._inventory(home)==backup._read_manifest(folder)["files"]
+    aside = next(home.glob("logs.before-restore-*"))
+    assert (aside/"A-only.txt").read_text()=="old"
+    assert "A," in (aside/"ledger.csv").read_text()
+
+
+def test_same_process_activity_lease_refuses_without_deadlock(generations):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    home, folder = generations
+    entered, finish = Event(), Event()
+    def active():
+        with store.activity(home):
+            entered.set()
+            assert finish.wait(5)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(active)
+        assert entered.wait(2)
+        try:
+            before=time.monotonic()
+            with pytest.raises(ValueError, match="still active"):
+                backup.restore(home,folder)
+            assert time.monotonic()-before < 3
+        finally:
+            finish.set()
+        future.result(timeout=3)
+    assert backup.restore(home,folder).is_dir()

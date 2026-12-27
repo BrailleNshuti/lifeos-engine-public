@@ -260,6 +260,68 @@ def _private_write(path, data, temp_dir):
     store.private_atomic_write(path, data, temp_dir)
 
 
+def _make_replaceable(path):
+    """Only Windows regular data files may need their read-only bit cleared."""
+    if os.name != "nt" or not os.path.lexists(path):
+        return
+    info = _safe_stat(path)
+    if stat.S_ISREG(info.st_mode) and not info.st_mode & stat.S_IWRITE:
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+
+
+def _validate_old_files(files):
+    if not isinstance(files, dict):
+        raise BackupError("Invalid old generation inventory; preserve recovery marker.")
+    seen = set()
+    for rel, digest in files.items():
+        if not _canonical(rel) or rel.casefold() in seen:
+            raise BackupError("Invalid or ambiguous retained path; preserve recovery marker.")
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise BackupError("Invalid retained digest; preserve recovery marker.")
+        seen.add(rel.casefold())
+
+
+def _retained_inventory(root):
+    if not stat.S_ISDIR(_safe_stat(root).st_mode):
+        raise BackupError("Retained generation is not a directory.")
+    files = {}
+    def fail(error):
+        raise error
+    for current, dirs, names in os.walk(root, followlinks=False, onerror=fail):
+        for name in dirs + names:
+            path = Path(current) / name
+            if stat.S_ISREG(_safe_stat(path).st_mode):
+                files["logs/" + path.relative_to(root).as_posix()] = _sha(path)
+    return files
+
+
+def _validate_retained(home, payload):
+    if not isinstance(payload, dict) or set(payload) != {"stage", "aside", "manifest", "old_files"}:
+        raise BackupError("Invalid recovery marker object or fields; preserve all recovery artifacts.")
+    name, aside, old = payload["stage"], payload["aside"], payload["old_files"]
+    if not isinstance(name, str) or not re.fullmatch(r"\.restore-generation-[a-zA-Z0-9_-]+", name):
+        raise BackupError("Invalid recovery source; preserve marker and seek help.")
+    if not isinstance(payload["manifest"], dict):
+        raise BackupError("Invalid staged manifest in marker.")
+    _validate_old_files(old)
+    if aside is None:
+        if old:
+            raise BackupError("Old files recorded without a retained generation.")
+        return None
+    if not isinstance(aside, str) or not re.fullmatch(r"logs\.before-restore-\d{8}-\d{6}", aside):
+        raise BackupError("Invalid previous generation name; preserve marker.")
+    root = home / aside
+    stamp = aside.removeprefix("logs.before-restore-")
+    old_manifest = home / f".restore-retained-manifest-{stamp}.json"
+    _safe_stat(old_manifest)
+    data = json.loads(old_manifest.read_text(encoding="utf-8"), object_pairs_hook=_pairs)
+    if data != {"aside": aside, "files": old}:
+        raise BackupError("Retained generation manifest differs from recovery marker.")
+    if _retained_inventory(root) != old:
+        raise BackupError("Retained generation bytes differ from recovery marker.")
+    return root
+
+
 def _publish(home, stage, man):
     # Caller holds publication lock and has already persisted recovery marker.
     wanted = man["files"]
@@ -268,6 +330,7 @@ def _publish(home, stage, man):
     # accommodates directory-to-file and file-to-directory transitions.
     for rel in sorted(_inventory(home).keys() - wanted.keys()):
         path = home / Path(rel)
+        _make_replaceable(path)
         path.unlink()
         store.fsync_parent_dir(path)
     # Empty directories are not backed-up data. Remove stale empty paths to
@@ -286,6 +349,7 @@ def _publish(home, stage, man):
             for current, dirs, names in os.walk(target, topdown=False):
                 # Any residue which isn't an empty directory blocks safely.
                 Path(current).rmdir()
+        _make_replaceable(target)
         _private_write(target, data, stage)
     _sync_tree(home / "logs")
     if _inventory(home) != wanted:
@@ -326,6 +390,7 @@ def restore(home, folder, now=None):
             _write_manifest(stage, man)
             _verify_generation(stage, man)
             old = _inventory(home)
+            _validate_old_files(old)
             if existed or old:
                 stamp = (now or dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
                 aside = home / f"logs.before-restore-{stamp}"
@@ -361,6 +426,7 @@ def restore(home, folder, now=None):
             # generation survive any process interruption from this point.
             payload = {"stage": stage.name, "aside": aside.name if aside else None, "manifest": man,
                        "old_files": old}
+            _validate_retained(home, payload)
             _private_write(marker, json.dumps(payload, sort_keys=True).encode("utf-8"), stage)
             _publish(home, stage, man)
         finally:
@@ -382,16 +448,11 @@ def recover(home):
             raise BackupError("No interrupted restore is pending.")
         _safe_stat(marker)
         payload = json.loads(marker.read_text(encoding="utf-8"), object_pairs_hook=_pairs)
-        name = payload.get("stage")
-        aside = payload.get("aside")
-        if not isinstance(name, str) or not re.fullmatch(r"\.restore-generation-[a-zA-Z0-9_-]+", name):
-            raise BackupError("Invalid recovery source; preserve marker and seek help.")
-        if aside is not None and (not isinstance(aside, str) or not re.fullmatch(r"logs\.before-restore-\d{8}-\d{6}", aside)):
-            raise BackupError("Invalid previous generation name; preserve marker.")
-        stage = home / name
+        aside = _validate_retained(home, payload)
+        stage = home / payload["stage"]
         _safe_stat(stage)
         man = _read_manifest(stage)
-        if man != payload.get("manifest"):
+        if man != payload["manifest"]:
             raise BackupError("Staged manifest no longer matches recovery marker.")
         _publish(home, stage, man)
-        return home / aside if aside else None
+        return aside

@@ -10,7 +10,9 @@ backup from a cooperating invocation. Check it with `lifeos backup --check <date
 
 The Python live-home API `verify.verify_chain(home)` always takes the store lock.
 For a completed immutable backup, use `backup.check(folder, anchor=...)` instead;
-it verifies the backup without creating or changing any lock files in it.
+it verifies the backup without creating or changing any lock files in it. The legacy
+live verifier explicitly refuses a manifest-bearing path instead of modifying a
+backup or guessing whether an ambiguous path is a live home.
 
 Backups include regular files below `logs/`, not operational lock files, the
 pending journal or recovery marker. Empty inventories and ambiguous paths are
@@ -50,7 +52,10 @@ Only after both copies are complete does restore atomically write and flush
 `logs/.restore-pending.json`. Then it replaces/deletes managed files in place;
 it never renames `logs/` or replaces store/run lock files. It checks the complete
 live file inventory and the run-ledger head against the staged generation
-before removing the marker. Saved external anchors can cease to match after
+before removing the marker. On Windows, ordinary read-only attributes on data files
+being removed or replaced are cleared only after retained data and its manifest
+have been verified and the recovery marker is durable. This does not bypass ACLs.
+Saved external anchors can cease to match after
 an intentional historical restore; this is expected, not a proof of
 tamper-proof auditing.
 
@@ -63,8 +68,9 @@ before or after replacing some files.
 
 `lifeos --home <home> backup --recover`
 
-This reads the marker, verifies its exact staged manifest and content, then
-repeats publication and verifies the entire live generation. If recovery is
+This validates the marker schema and exact staged manifest and content, as well as
+the retained generation file inventory and retained manifest if one was recorded,
+then repeats publication and verifies the entire live generation. If recovery is
 interrupted, repeat it; the marker and verified source are retained until
 completion. If recovery reports missing or corrupt staging, preserve all
 artifacts and seek help rather than guessing which files to move. A second

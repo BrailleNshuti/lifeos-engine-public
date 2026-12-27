@@ -707,10 +707,27 @@ def append_task_note(home, path, heading, body):
     return path
 
 
+def _managed_log_home(path):
+    """Infer a managed logs parent without relying on Windows name spelling."""
+    parent = Path(path).parent
+    if parent.name == "logs":
+        return parent.parent
+    if os.name == "nt" and os.path.normcase(parent.name) == "logs":
+        canonical = parent.parent / "logs"
+        try:
+            if parent.samefile(canonical):
+                return parent.parent
+        except FileNotFoundError:
+            # First-use creation in a normally case-insensitive directory.
+            if not parent.exists() and not canonical.exists():
+                return parent.parent
+    return None
+
+
 def append_csv_row(path, values):
     """Atomically append one valid CSV row, repairing a missing final newline first."""
     path = Path(path)
-    home = path.parent.parent if path.parent.name == "logs" else None  # the store lock lives in <home>/logs
+    home = _managed_log_home(path)  # the store lock lives in <home>/logs
     with store_lock(home):  # read, add the row and replace as one step: two processes must not overwrite each other
         if not path.exists():
             return False
@@ -722,7 +739,7 @@ def append_csv_row_creating(path, header, values):
     """Append one row; if the file does not exist yet, create it with its header first. The check, the creation and the
     append are one step under the store lock, so two writers meeting at a new file cannot lose a row or write the header twice."""
     path = Path(path)
-    home = path.parent.parent if path.parent.name == "logs" else None
+    home = _managed_log_home(path)
     with store_lock(home):
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -738,7 +755,7 @@ def append_ledger_row(ledger, today, task_id, model, note):
 def append_proof_row(proofs, date_str, area, proof, link, dedupe_token=None, home=None):
     """Under the store lock, deduplicate and append one row to logs/proofs.csv."""
     proofs = Path(proofs)
-    effective_home = Path(home) if home is not None else (proofs.parent.parent if proofs.parent.name == "logs" else None)
+    effective_home = Path(home) if home is not None else _managed_log_home(proofs)
     with store_lock(effective_home):
         recover_journal(effective_home)
         if not proofs.exists():
@@ -819,7 +836,7 @@ def read_csv_rows(path, required=()):
     that are not UTF-8 are replaced, so one bad line cannot take a whole command down.
     """
     p = Path(path)
-    home = p.parent.parent if p.parent.name == "logs" else None
+    home = _managed_log_home(p)
     with store_lock(home):
         return _read_csv_rows_unlocked(p, required)
 
