@@ -4,7 +4,7 @@ version = "0.5.3"
 description = "The machinery of a personal AI operating system: task files, weekly numbers, context packs and a privacy guard."
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["tzdata>=2025.2; sys_platform == 'win32'"]
 
 [project.scripts]
 lifeos = "lifeos.cli:main"

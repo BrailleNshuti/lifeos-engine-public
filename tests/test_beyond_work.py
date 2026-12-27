@@ -271,3 +271,38 @@ def test_poll_requires_private_positive_sender(tmp_path):
         tap={"update_id":2,"callback_query":{"message":{"chat":{"id":chat,"type":kind}},"from":{"id":sender},"data":"bw:2027-01-04:2:done"}}
         tgreceipt.poll_updates([m,tap],0,chat,telegram._tap_text,run)
     assert forwarded==[]
+
+def test_berlin_summer_and_dst_boundary(tmp_path):
+    z = dt.timezone.utc
+    # Same Sunday UTC instant crosses the Berlin week one hour earlier in summer.
+    assert beyond.snapshot(tmp_path, dt.datetime(2027, 7, 4, 21, 59, tzinfo=z))["week"] == "2027-06-28"
+    assert beyond.snapshot(tmp_path, dt.datetime(2027, 7, 4, 22, tzinfo=z))["week"] == "2027-07-05"
+    spring_before = beyond.berlin_now(dt.datetime(2027, 3, 28, 0, 59, tzinfo=z))
+    spring_after = beyond.berlin_now(dt.datetime(2027, 3, 28, 1, tzinfo=z))
+    assert (spring_before.hour, spring_before.utcoffset()) == (1, dt.timedelta(hours=1))
+    assert (spring_after.hour, spring_after.utcoffset()) == (3, dt.timedelta(hours=2))
+    autumn_before = beyond.berlin_now(dt.datetime(2027, 10, 31, 0, 59, tzinfo=z))
+    autumn_after = beyond.berlin_now(dt.datetime(2027, 10, 31, 1, tzinfo=z))
+    assert (autumn_before.hour, autumn_before.utcoffset(), autumn_before.fold) == (2, dt.timedelta(hours=2), 0)
+    assert (autumn_after.hour, autumn_after.utcoffset(), autumn_after.fold) == (2, dt.timedelta(hours=1), 1)
+
+
+def test_missing_timezone_data_fails_closed(tmp_path, monkeypatch):
+    action(tmp_path, "enable", "on", enabled=True)
+    path = tmp_path / beyond.FILENAME
+    old = path.read_bytes()
+    def missing(_name):
+        raise beyond.ZoneInfoNotFoundError("synthetic missing timezone database")
+    monkeypatch.setattr(beyond, "ZoneInfo", missing)
+    assert beyond.snapshot(tmp_path, NOW) == {"unavailable": True, "sync": "single_private_home", "writable": False}
+    with pytest.raises(ValueError, match="Berlin timezone data is unavailable"):
+        beyond.apply(tmp_path, {"action":"finish", "week":WEEK, "revision":1, "op":"rest",
+                                "status":"skipped", "reflection":""}, NOW)
+    assert path.read_bytes() == old
+
+
+def test_windows_tzdata_is_only_runtime_package():
+    from pathlib import Path
+    # The source declaration is portable to Python 3.10 (where tomllib is absent).
+    project = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'dependencies = ["tzdata>=2025.2; sys_platform == \'win32\'"]' in project
