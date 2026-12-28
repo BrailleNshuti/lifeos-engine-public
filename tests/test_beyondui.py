@@ -143,7 +143,7 @@ const cards=[
 bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,cards};
 (async()=>{
  let html=bwActive(bwState,{},false);
- assert.match(html,/Plan this/);assert.match(html,/Price unknown/);
+ assert.match(html,/Tentative plan/);assert.match(html,/Price unknown/);
  assert.match(html,/Needs a fresh check/);assert.match(html,/&lt;b&gt;Fictional/);
  assert.doesNotMatch(html,/data-bw-choose="stale"|data-bw-choose="unknown"/);
  assert(html.indexOf('This week around you')<html.indexOf('Make my own plan'));
@@ -158,6 +158,36 @@ bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,card
  assert.equal(posts[1].quest.status,'draft');assert.equal(posts[1].quest.budget_minor,0);
  bwState.quest={status:'done'};bwQuickIdea();assert.equal(posts.length,2);
  assert.doesNotMatch(bwActive(bwState,bwState.quest,true),/data-bw-choose|data-bw-idea/);
+})().catch(err=>{console.error(err);process.exitCode=1;});
+"""
+    _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
+
+@NODE
+def test_saved_listing_conflict_notice_and_tentative_duration():
+    script = r"""
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+let WRITE_NONCE='invented';
+const posts=[];
+async function apiPost(uri,body){posts.push(body);return null;}
+const base={id:'saved',title:'Fictional ceramics',venue:'Imaginary studio',
+  starts_at:'2027-01-09T14:00:00+01:00',checked_at:'2027-01-08T14:00:00+01:00',
+  state:'reviewed',price_kind:'free',price_minor:0,source_url:'https://www.bonn.de/demo',
+  source_caveat:'Registration required',quick_minutes:180};
+bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,cards:[base]};
+(async()=>{
+ assert.match(bwCards([base],false),/Tentative plan · 180 min/);
+ assert.match(bwCards([base],false),/Registration required/);
+ bwQuickEvent(base.id); await new Promise(r=>setImmediate(r));
+ assert.equal(posts[0].quest.minutes,180);assert.equal(posts[0].quest.capacity,'stretch');
+ const changed={...base,state:'source_changed',source_conflict:'Recheck source'};
+ bwState.cards=[changed];
+ assert.match(bwCards([changed],false),/Recheck source/);
+ assert.doesNotMatch(bwCards([changed],false),/data-bw-choose/);
+ bwQuickEvent(changed.id);assert.equal(posts.length,1);
+ bwState.cards=[{...base,quick_minutes:null}];
+ assert.doesNotMatch(bwCards(bwState.cards,false),/data-bw-choose/);
+ bwQuickEvent(base.id);assert.equal(posts.length,1);
 })().catch(err=>{console.error(err);process.exitCode=1;});
 """
     _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")

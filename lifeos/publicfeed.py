@@ -25,8 +25,14 @@ def validated_directory(root):
     """Validate an explicit owner-provisioned standalone directory."""
     root = Path(root)
     if (not root.is_absolute() or not root.is_dir() or root.resolve() != root.absolute()
-            or beyond.is_git_home(root) or (root / ".lifeos-beyond-authority").exists()):
+            or beyond.is_git_home(root)):
         raise ValueError("Invalid public discovery directory.")
+    for ancestor in (root, *root.parents):
+        try:
+            (ancestor / ".lifeos-beyond-authority").lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError("Public discovery cannot be inside a private authority.")
     marker = root / MARKER
     if marker.is_symlink() or not stat.S_ISREG(marker.stat().st_mode):
         raise ValueError("Missing discovery marker.")
@@ -147,7 +153,7 @@ def _visible(row, now):
     return row
 
 
-def parse_feed(raw, now=None):
+def parse_feed(raw, now=None, *, include_evidence=False):
     """Validate whole dated public-only payload, then compute freshness/visible windows."""
     now = beyond.berlin_now(now)
     if len(raw) > MAX_BYTES:
@@ -166,11 +172,15 @@ def parse_feed(raw, now=None):
     if len(set(occurrences)) != len(occurrences):
         raise ValueError("Duplicate public listing occurrence.")
     visible = [item for row in rows if (item := _visible(row, now)) is not None]
-    return {"status": "ready" if visible else "empty", "generated_at": generated.isoformat(),
-            "revision": hashlib.sha256(raw).hexdigest(), "items": visible}
+    result = {"status": "ready" if visible else "empty", "generated_at": generated.isoformat(),
+              "revision": hashlib.sha256(raw).hexdigest(), "items": visible}
+    if include_evidence:
+        # Keep expired source facts for conflict detection only, never render them.
+        result["evidence"] = rows
+    return result
 
 
-def snapshot(now=None):
+def snapshot(now=None, *, include_evidence=False):
     """No feed by default; malformed, missing or unavailable feed never blocks the quest."""
     try:
         file = _feed_path()
@@ -178,6 +188,61 @@ def snapshot(now=None):
             return {"status": "off", "items": []}
         with file.open("rb") as stream:
             raw = stream.read(MAX_BYTES + 1)
-        return parse_feed(raw, now)
+        return parse_feed(raw, now, include_evidence=include_evidence)
     except (OSError, ValueError, UnicodeError, TypeError, RecursionError, OverflowError):
         return {"status": "unavailable", "items": []}
+
+
+def _identity(card):
+    return card["title"].casefold(), card["venue"].casefold(), card["source_url"]
+
+
+def _same_day(left, right):
+    return beyond.berlin_now(left).date() == beyond.berlin_now(right).date()
+
+
+def _saved_context(card, rows):
+    """Compare only matching public identity/occurrence, not unrelated listings."""
+    start = _stamp(card["starts_at"])
+    same = [row for row in rows if _identity(row) == _identity(card)]
+    exact = [row for row in same if any(_stamp(w["starts_at"]) == start for w in row["windows"])]
+    # A different same-day time on the same listing might be a revised event or
+    # another session. Treat as uncertain, not as proof the organizer moved it.
+    related = [row for row in same if any(_same_day(_stamp(w["starts_at"]), start) for w in row["windows"])]
+    checked = _stamp(card["checked_at"])
+    newer = [row for row in exact if _stamp(row["checked_at"]) > checked]
+    if not exact and any(_stamp(row["checked_at"]) > checked for row in related):
+        return {"source_conflict": "A newer listing shows a different time. Recheck before planning."}
+    if any(row["availability"] != "listed" or row["timing"] != "fixed"
+           or row["price_kind"] != card["price_kind"] or row["price_minor"] != card["price_minor"] for row in newer):
+        return {"source_conflict": "Newer listing details differ. Recheck time, price and availability before planning."}
+    if not exact:
+        return {}
+    latest = max(exact, key=lambda row: _stamp(row["checked_at"]))
+    if _stamp(latest["checked_at"]) < checked:
+        return {}
+    context = {"source_caveat": latest["caveat"]}
+    if latest["timing"] == "fixed":
+        end = _stamp(latest["windows"][0]["ends_at"])
+        minutes = (end - start).total_seconds() / 60
+        context["quick_minutes"] = int(minutes) if minutes.is_integer() and 0 < minutes <= 240 else None
+    return context
+
+
+def display_state(state, guide):
+    """Advisory overlay on the authenticated response, no persisted or automatic edits."""
+    rows = guide.get("evidence", guide.get("items", []))
+    visible_guide = {key: value for key, value in guide.items() if key != "evidence"}
+    result = {**state, "discovery": visible_guide}
+    cards = []
+    for card in state.get("cards", []):
+        merged = {**card, **_saved_context(card, rows)}
+        if merged.get("source_conflict"):
+            merged["state"] = "source_changed"
+        cards.append(merged)
+    if "cards" in state:
+        result["cards"] = cards
+    linked = (state.get("quest") or {}).get("event_id")
+    if linked and any(card["id"] == linked and card["state"] == "source_changed" for card in cards):
+        result["event_state"] = "source_changed"
+    return result

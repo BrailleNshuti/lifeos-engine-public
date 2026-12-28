@@ -66,16 +66,19 @@ function bwCards(cards,closed){
   const options=cards.filter(c=>bwFilter==='all'||(bwFilter==='free'&&c.price_kind==='free')||
     (bwFilter==='weekend'&&bwWeekend(c)&&bwCurrentWeek(c)));
   return options.map((c,i)=>{
-    const ready=c.state==='reviewed'&&bwCurrentWeek(c)&&!closed&&c.title.length<=80&&c.venue.length<=80;
+    const ready=c.state==='reviewed'&&bwCurrentWeek(c)&&!closed&&c.title.length<=80&&c.venue.length<=80&&c.quick_minutes!==null;
     const label={reviewed:'Checked listing',stale:'Needs a fresh check',expired:'Past event',cancelled:'Cancelled',
-      sold_out:'Sold out',unknown_price:'Price not confirmed',minimum_price:'Minimum price only',unknown:'Availability unknown'}[c.state]||'Not confirmed';
+      sold_out:'Sold out',unknown_price:'Price not confirmed',minimum_price:'Minimum price only',
+      source_changed:'Listing changed · recheck',unknown:'Availability unknown'}[c.state]||'Not confirmed';
     return `<article class="bw-event"><div class="bw-event-art bw-art-${i%3}" aria-hidden="true">${['✦','◒','↗'][i%3]}</div>
       <div class="bw-event-body"><span class="bw-tag">${label}</span><h3>${esc(c.title)}</h3>
       <p>${esc(bwDate(c.starts_at))} · ${esc(c.venue)}</p><strong>${esc(bwPrice(c))}</strong>
       <small>Checked ${esc(bwDate(c.checked_at))} (Berlin)</small>
       <div class="bw-actions"><a href="${esc(c.source_url)}" rel="noopener noreferrer" target="_blank">See source ↗</a>
-      ${ready?`<button class="bw-primary" data-bw-choose="${esc(c.id)}">Plan this · 1h</button>`:''}</div>
-      ${!ready&&c.state==='reviewed'&&!closed?'<small>Outside this week or needs manual planning.</small>':''}
+      ${ready?`<button class="bw-primary" data-bw-choose="${esc(c.id)}">Tentative plan · ${c.quick_minutes??60} min</button>`:''}</div>
+      ${!ready&&c.state==='reviewed'&&!closed?'<small>Outside this week or choose duration manually.</small>':''}
+      ${c.source_conflict?`<p role="status">${esc(c.source_conflict)}</p>`:c.source_caveat?`<small>${esc(c.source_caveat)}</small>`:''}
+      <small>Plans are tentative. Check source, registration and availability.</small>
       <details class="bw-card-more"><summary>More options</summary>
       <button class="bw-quiet" data-bw-remove="${esc(c.id)}">Remove listing</button></details></div></article>`;
   }).join('') || '<div class="bw-empty"><b>No checked listings match yet.</b><p>Try the official city calendars below, or pick a little idea.</p>' +
@@ -190,7 +193,8 @@ function bwActive(d,q,closed){
     `<p role="status">Linked listing needs recheck: ${esc(d.event_state.replaceAll('_',' '))}. Nothing has been replaced.</p>`:'';
   return `${bwDiscovery(d,closed)}
     <div class="bw-myplan" id="bw-myplan"><span class="bw-kicker">YOUR LITTLE PLAN</span><h3>${esc(q.title||'Nothing pencilled in yet')}</h3>
-    <p>${esc(q.status||'Pick an idea, or make your own.')}${q.scheduled_at?' · '+esc(bwDate(q.scheduled_at)):''}</p>${notice}
+    <p>${esc(q.status==='planned'?'Tentative plan':q.status||'Pick an idea, or make your own.')}
+      ${q.scheduled_at?' · '+esc(bwDate(q.scheduled_at)):''}</p>${notice}
     ${closed?`<p>${esc(q.reflection||'')}</p>`:
       `<details class="bw-manual"><summary>${q.status?'Edit my plan':'Make my own plan'}</summary>${bwForm(q,d.cards)}</details>
       <details class="bw-manual"><summary>Invite someone (optional)</summary>
@@ -210,8 +214,9 @@ function bwQuickIdea(){
 }
 function bwQuickEvent(id){
   const c=bwState.cards.find(x=>x.id===id);
-  if(!c||c.state!=='reviewed'||!bwCurrentWeek(c)||c.title.length>80||c.venue.length>80||!bwCanReplace())return;
-  bwAct('plan',{quest:{status:'planned',title:c.title,mode:bwMode,capacity:'normal',minutes:60,budget_minor:c.price_minor,
+  if(!c||c.state!=='reviewed'||!bwCurrentWeek(c)||c.title.length>80||c.venue.length>80||c.quick_minutes===null||!bwCanReplace())return;
+  const minutes=c.quick_minutes??60,capacity=minutes>120?'stretch':'normal';
+  bwAct('plan',{quest:{status:'planned',title:c.title,mode:bwMode,capacity,minutes,budget_minor:c.price_minor,
     place:c.venue,scheduled_at:c.starts_at,reflection:'',event_id:c.id,next_step:'check_source'}});
 }
 async function bwCopyInvite(){
@@ -269,6 +274,9 @@ async function bwAct(action,extra={}){
   if(d)await mountBeyond();
 }
 function bwSave(status){
+  if(status==='planned'&&bwVal('event')&&bwState.cards.find(c=>c.id===bwVal('event'))?.state!=='reviewed'){
+    toast('Recheck the listing or choose a different idea before planning.');return;
+  }
   bwAct('plan',{quest:{status,title:bwVal('title'),mode:bwVal('mode'),capacity:bwVal('capacity'),minutes:Number(bwVal('minutes')),
     budget_minor:Math.round(Number(bwVal('budget'))*100),place:bwVal('place'),scheduled_at:bwVal('when'),reflection:'',
     event_id:bwVal('event'),next_step:bwVal('step')}});

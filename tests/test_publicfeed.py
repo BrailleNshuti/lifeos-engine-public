@@ -158,3 +158,121 @@ def test_writer_atomic_cas_and_readback(tmp_path):
     with pytest.raises(FileExistsError):
         update(root, first, newrev, NOW)
     assert file.read_bytes() == second and lock.exists()
+
+def test_discovery_directory_cannot_be_nested_under_private_authority(tmp_path, monkeypatch):
+    authority = tmp_path / "authority"
+    authority.mkdir()
+    (authority/".lifeos-beyond-authority").touch()
+    feed = authority/"nested"/"feed"
+    feed.mkdir(parents=True)
+    (feed/publicfeed.MARKER).write_bytes(b"public-discovery-v1\n")
+    (feed/publicfeed.FILENAME).write_bytes(raw(row()))
+    monkeypatch.setenv("LIFEOS_DISCOVERY_FEED_DIR", str(feed))
+    assert publicfeed.snapshot(NOW)["status"] == "unavailable"
+    with pytest.raises(ValueError):
+        publicfeed.validated_directory(feed)
+
+
+def _saved_view():
+    card = publicfeed.parse_feed(raw(row()), NOW)["items"][0]["save_card"]
+    card |= {"id": "invented-saved-card", "state": "reviewed"}
+    return {"cards": [card], "quest": {"event_id": card["id"]}, "event_state": "reviewed"}
+
+
+@pytest.mark.parametrize("changes", [
+    {"availability": "cancelled"}, {"availability": "sold_out"}, {"availability": "unknown"},
+    {"price_kind": "fixed", "price_minor": 500},
+    {"windows": [dict(starts_at="2027-01-05T12:00:00+01:00", ends_at="2027-01-05T13:00:00+01:00")]},
+])
+def test_newer_correction_blocks_matching_pick_without_mutation(changes):
+    original = _saved_view()
+    newer = NOW+dt.timedelta(minutes=5)
+    guide = publicfeed.parse_feed(raw(row(checked_at=newer.isoformat(), **changes), generated=newer),
+                                  newer, include_evidence=True)
+    result = publicfeed.display_state(original, guide)
+    assert result["cards"][0]["state"] == "source_changed"
+    assert result["event_state"] == "source_changed"
+    assert original["cards"][0]["state"] == "reviewed"
+    assert "evidence" not in result["discovery"]
+
+
+def test_unchanged_unrelated_multiple_sessions_and_rechecked_pick_remain_usable():
+    original = _saved_view()
+    newer = NOW+dt.timedelta(minutes=5)
+    def revised(**kw):
+        return row(checked_at=newer.isoformat(), **kw)
+    guides = [
+        raw(revised(), generated=newer),
+        raw(revised(title="Different fictional listing", availability="cancelled"), generated=newer),
+        raw(revised(availability="sold_out", windows=[
+            dict(starts_at="2027-01-06T13:00:00+01:00", ends_at="2027-01-06T14:00:00+01:00")]), generated=newer),
+        raw(revised(), revised(availability="sold_out", windows=[
+            dict(starts_at="2027-01-05T16:00:00+01:00", ends_at="2027-01-05T17:00:00+01:00")]), generated=newer),
+    ]
+    for payload in guides:
+        view = publicfeed.display_state(original, publicfeed.parse_feed(payload, newer, include_evidence=True))
+        assert view["cards"][0]["state"] == "reviewed"
+    result = publicfeed.display_state(original, publicfeed.parse_feed(guides[0], newer, include_evidence=True))
+    assert result["cards"][0]["source_caveat"] == row()["caveat"]
+    assert result["cards"][0]["quick_minutes"] == 60
+    # Owner explicitly rechecked after the older conflicting guide.
+    original["cards"][0]["checked_at"] = (newer+dt.timedelta(minutes=1)).isoformat()
+    conflict = raw(revised(price_kind="fixed", price_minor=500), generated=newer)
+    result = publicfeed.display_state(original, publicfeed.parse_feed(conflict, newer, include_evidence=True))
+    assert result["cards"][0]["state"] == "reviewed"
+
+
+def test_changed_time_already_past_still_reveals_conflict_without_rendering_expired():
+    original = _saved_view()
+    later = dt.datetime(2027, 1, 5, 11, 30, tzinfo=dt.timezone.utc)
+    payload = raw(row(checked_at=later.isoformat(), windows=[
+        dict(starts_at="2027-01-05T10:00:00+01:00", ends_at="2027-01-05T11:00:00+01:00")]), generated=later)
+    guide = publicfeed.parse_feed(payload, later, include_evidence=True)
+    assert guide["items"] == []
+    result = publicfeed.display_state(original, guide)
+    assert result["cards"][0]["state"] == "source_changed"
+    assert result["discovery"]["items"] == [] and "evidence" not in result["discovery"]
+
+
+def test_live_plan_conflict_refused_before_authority_mutation(tmp_path, monkeypatch):
+    import lifeos.publicfeed as feed
+    now = dt.datetime.now(dt.timezone.utc)
+    home = tmp_path/"home"
+    home.mkdir()
+    (home/"now.md").write_text("# Now", encoding="utf-8")
+    first = row(checked_at=(now-dt.timedelta(minutes=30)).isoformat(),
+                windows=[dict(starts_at=(now+dt.timedelta(minutes=10)).isoformat(),
+                              ends_at=(now+dt.timedelta(minutes=40)).isoformat())])
+    state = beyond.snapshot(home, now)
+    beyond.apply(home, dict(action="enable", enabled=True, op="feed_on",
+                            revision=state["revision"], week=state["week"]), now)
+    card = {k: first[k] for k in ("title", "venue", "checked_at", "price_kind", "price_minor", "source_url", "availability")}
+    card["starts_at"] = first["windows"][0]["starts_at"]
+    state = beyond.snapshot(home, now)
+    beyond.apply(home, dict(action="card_add", card=card, op="feed_pick",
+                            revision=state["revision"], week=state["week"]), now)
+    state = beyond.snapshot(home, now)
+    card_id = state["cards"][0]["id"]
+    payload = raw(first | {"checked_at": now.isoformat(), "availability": "cancelled"}, generated=now)
+    monkeypatch.setattr(feed, "snapshot", lambda **kw: feed.parse_feed(payload, now, include_evidence=True))
+    previous = (home/beyond.FILENAME).read_bytes()
+    handler = cockpit.make_cockpit_handler(home)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        live = json.loads(urllib.request.urlopen(base+"/api/beyond").read())
+        assert live["cards"][0]["state"] == "source_changed"
+        quest = dict(status="planned", title=card["title"], mode="solo", capacity="normal", minutes=30,
+                     budget_minor=0, place=card["venue"], scheduled_at=card["starts_at"], reflection="",
+                     event_id=card_id, next_step="check_source")
+        request = urllib.request.Request(base+"/api/beyond",
+            data=json.dumps(dict(action="plan", week=live["week"], revision=live["revision"], op="try_plan", quest=quest)).encode(),
+            headers={"Content-Type": "application/json", "X-LifeOS-Nonce": handler.lifeos_write_nonce})
+        with pytest.raises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(request)
+        assert err.value.code == 400
+        assert (home/beyond.FILENAME).read_bytes() == previous
+    finally:
+        srv.shutdown()
+        srv.server_close()

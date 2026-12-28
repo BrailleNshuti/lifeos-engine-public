@@ -361,7 +361,17 @@ def _send_beyond_read(handler, home, owner):
     if handler._tailnet() and not owner:
         handler._send_json(403, {"error": "Verified owner required for the private chamber."})
     else:
-        handler._send_guarded({**beyond.snapshot(home), "discovery": publicfeed.snapshot()})
+        handler._send_guarded(publicfeed.display_state(beyond.snapshot(home), publicfeed.snapshot(include_evidence=True)))
+
+
+def _apply_beyond(home, body):
+    quest = body.get("quest")
+    if (body.get("action") == "plan" and isinstance(quest, dict)
+            and quest.get("status") == "planned" and quest.get("event_id")):
+        view = publicfeed.display_state(beyond.snapshot(home), publicfeed.snapshot(include_evidence=True))
+        if any(c["id"] == quest["event_id"] and c.get("source_conflict") for c in view.get("cards", [])):
+            raise ValueError("A newer public listing differs. Recheck and choose the current event before planning.")
+    return beyond.apply(home, body)
 
 
 def _post_authorized(handler, owner):
@@ -540,7 +550,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     self._send_json(200, {"ok": True, "line": line})
                     return
                 if parsed.path == "/api/beyond":
-                    self._send_json(200, {"ok": True, "result": beyond.apply(home, body)})
+                    self._send_json(200, {"ok": True, "result": _apply_beyond(home, body)})
                     return
                 if parsed.path in WRITES:
                     self._send_json(200, {"ok": True, "result": WRITES[parsed.path](home, body)})

@@ -72,3 +72,22 @@ revision conflict or lock held, stop and inspect before a fresh retry; do not fo
 authorized UI. Note missing/invalid feed or laptop unavailable without claiming refreshed. Update at least daily while
 wanted, where fresh public sources exist. If nothing is verified, use an empty items array with actual curation time.
 Any status change should replace the old facts; no stale item becomes eligible simply because the guide was republished.
+
+## Conflicting listings and recovery
+
+A newer matching public listing can show changed price, time or availability. The live guide overlays a recheck-only
+warning on the saved pick and linked tentative plan. It never silently edits a plan or saved pick. A different same-day
+time for the same listing is uncertain (possibly another session); recheck the organizer before choosing a current card.
+Current-week planning through the live Cockpit rejects a matching saved pick with a newer conflicting listing.
+Curators should retain known corrections or cancellations in the public feed through the relevant occurrence date,
+so a refresh does not erase the warning prematurely. If feed evidence is removed or unavailable, automatic conflict
+detection cannot establish the latest source; recheck manually.
+If no matching feed exists, keep existing manual verification behavior: always check source, registration and availability.
+Fixed duration is shown only when supported by a matching checked listing; otherwise the quick plan is a proposed
+one-hour allocation, not an event duration. For a known longer event, choose duration manually or browse the source.
+
+If the current file is malformed, the writer safely refuses rather than overwriting unknown bytes. For owner-approved
+recovery only: stop all feed writers, record the exact existing file SHA256, move that single public feed file to a
+separate owner-approved quarantine copy, verify the preserved bytes and that the feed filename is absent, revalidate the
+fresh reviewed payload, then use --expect absent. Never automatically delete a stale lock, overwrite a malformed
+predecessor, or touch the private authority. The guide stays unavailable while recovery is pending.
