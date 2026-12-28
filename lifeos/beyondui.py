@@ -1,6 +1,26 @@
 """Private-only Life Beyond Work UI, no state in static HTML or browser storage."""
 
 BEYOND_JS = r"""
+let bwLifeView='overview';
+function bwLifeNavigation(){
+  return `<div class="bw-life-switch" role="group" aria-label="Life sections">
+    <button id="bw-life-overview" aria-controls="bw-life-section" aria-pressed="${bwLifeView==='overview'}"
+      onclick="bwShowLife('overview')">Overview</button>
+    <button id="bw-life-discover" aria-controls="bw-life-section" aria-pressed="${bwLifeView==='discover'}"
+      onclick="bwShowLife('discover')">Discover ✦</button></div>`;
+}
+function bwShowLife(view){
+  if(!['overview','discover'].includes(view)||view===bwLifeView)return;
+  bwLifeView=view;if(view==='overview')bwState=null;
+  render();document.getElementById('bw-life-'+view)?.focus({preventScroll:true});
+}
+function bwResetLife(){bwLifeView='overview';bwState=null;}
+function bwRenderLife(el){
+  const discovering=bwLifeView==='discover';
+  el.innerHTML=bwLifeNavigation()+`<div id="bw-life-section" role="region" aria-labelledby="bw-life-${bwLifeView}">
+    ${discovering?beyondPanel():renderLife()}</div>`;
+  if(discovering)mountBeyond();
+}
 function beyondPanel(){
   const initial=typeof WRITE_NONCE !== 'undefined' && WRITE_NONCE ? 'Opening your guide...' :
     'Open the live private Cockpit to use this chamber. No plans are embedded in saved exports.';
@@ -293,6 +313,13 @@ function bwAddCard(){
 """
 
 BEYOND_CSS = r"""
+.bw-life-switch{display:flex;gap:4px;border:1px solid var(--line);border-radius:14px;background:var(--paper);
+  padding:4px;margin:0 0 12px;width:max-content;max-width:100%}
+.bw-life-switch button{min-height:44px;min-width:116px;border:1px solid transparent;border-radius:10px;
+  background:transparent;color:var(--text);font:650 .9rem var(--font-sans);padding:8px 18px;cursor:pointer}
+.bw-life-switch button[aria-pressed=true]{background:#315f49;color:#fff}
+.bw-life-switch button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:480px){.bw-life-switch{width:100%;margin-bottom:8px}.bw-life-switch button{flex:1;min-width:0;padding:7px 10px}}
 .bw{margin-bottom:20px;--bw-accent:#315f49;--bw-pale:#eaf3dd;--bw-ink:#19392d;--bw-warm:#f9df9e}
 .bw-hero{position:relative;display:grid;grid-template-columns:1fr 110px;gap:14px;align-items:center;
   padding:clamp(18px,4vw,36px);background:#dceccd;color:#19392d;border-radius:20px;overflow:hidden}

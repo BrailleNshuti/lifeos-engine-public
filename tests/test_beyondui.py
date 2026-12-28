@@ -212,3 +212,32 @@ bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,card
 })().catch(err=>{console.error(err);process.exitCode=1;});
 """
     _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
+
+@NODE
+def test_life_default_overview_and_discover_are_independent_views():
+    script = r"""
+const assert = require('node:assert/strict');
+let WRITE_NONCE='invented';
+let rendered=0,mounted=0,focused='';
+const el={innerHTML:''};
+function renderLife(){return '<div class="lf">Existing routines, meals, groceries</div>';}
+function render(){rendered++;bwRenderLife(el);}
+const document={getElementById:id=>({focus:()=>{focused=id;}})};
+mountBeyond=()=>{mounted++;};
+bwRenderLife(el);
+assert.match(el.innerHTML,/Existing routines, meals, groceries/);
+assert.match(el.innerHTML,/id="bw-life-overview"[^>]+aria-pressed="true"/);
+assert.doesNotMatch(el.innerHTML,/id="bw-content"/);
+assert.equal(mounted,0);
+bwShowLife('discover');
+assert.match(el.innerHTML,/id="bw-content"/);
+assert.match(el.innerHTML,/id="bw-life-discover"[^>]+aria-pressed="true"/);
+assert.doesNotMatch(el.innerHTML,/Existing routines/);
+assert.equal(mounted,1);assert.equal(rendered,1);assert.equal(focused,'bw-life-discover');
+bwState={quest:{title:'Private synthetic plan'}};bwShowLife('overview');
+assert.equal(bwState,null);
+assert.match(el.innerHTML,/Existing routines, meals, groceries/);
+assert.equal(mounted,1);assert.equal(rendered,2);assert.equal(focused,'bw-life-overview');
+bwShowLife('invalid');assert.equal(rendered,2);
+"""
+    _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
