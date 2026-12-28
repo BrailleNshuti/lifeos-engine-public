@@ -30,6 +30,8 @@ from . import applications, appplan, itemstats, surecal, bothealth, drill, exams
 from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
+from .beyondui import BEYOND_JS, BEYOND_CSS
+from . import beyond
 from .mockui import MOCK_JS, NAV_BUTTON as MOCK_NAV
 from .liveui import LIVE_JS
 from .navui import NAV_CSS, NAV_HTML, NAV_JS; from .projectfocusui import PROJECT_FOCUS_JS
@@ -293,9 +295,9 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
             .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
             .replace("__LIFEOS_RADAR_NAV__", RADAR_NAV)
             .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV + MOCK_NAV)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + PROJECT_FOCUS_JS + PRIORITY_JS + WEEKLY_JS + LEARN_JS)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + BEYOND_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + PROJECT_FOCUS_JS + PRIORITY_JS + WEEKLY_JS + LEARN_JS)
             .replace("__LIFEOS_LIVE_JS__", LIVE_JS)
-            .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LAYOUT_CSS + LEARN_CSS)
+            .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LAYOUT_CSS + LEARN_CSS + BEYOND_CSS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
             .replace("__LIFEOS_WRITE_NONCE__", write_nonce))
 
@@ -336,6 +338,40 @@ PROXY_HEADERS = ("Tailscale-User-Login", "Tailscale-User-Name", "Tailscale-Heade
 def _synced_versions(home):
     coveredrecall.sync(home)
     return versions(home)
+
+
+def _write_log(home, body):
+    act = body.get("action")
+    if act == "hours":
+        line = log_hours(home, body.get("area", ""), body.get("hours", ""), note=body.get("note", ""))
+    elif act == "health":
+        line = log_health(home, body.get("sleep", ""), body.get("gym", ""), body.get("energy", ""), note=body.get("note", ""))
+    elif act == "pulse":
+        line = log_pulse(home, body.get("answer", ""))
+    elif act == "proof":
+        line = log_proof(home, body.get("area", ""), body.get("proof", ""), body.get("link", ""))
+    elif act == "ledger":
+        line = log_ledger(home, body.get("task", ""), body.get("model", ""), body.get("minutes", ""), body.get("note", ""))
+    else:
+        raise ValueError(f"Unknown log action '{act}'.")
+    return line
+
+
+def _send_beyond_read(handler, home, owner):
+    if handler._tailnet() and not owner:
+        handler._send_json(403, {"error": "Verified owner required for the private chamber."})
+    else:
+        handler._send_guarded(beyond.snapshot(home))
+
+
+def _post_authorized(handler, owner):
+    if not handler._trusted_host() or not handler._authorized_write() or not handler._person_ok() or not handler._has_session():
+        handler._send_json(403, {"error": "Local cockpit authorization required."})
+        return False
+    if urlparse(handler.path).path == "/api/beyond" and handler._tailnet() and not owner:
+        handler._send_json(403, {"error": "Verified owner required for the private chamber."})
+        return False
+    return True
 
 
 def make_cockpit_handler(home, allow_hosts=(), owner=""):
@@ -443,6 +479,9 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             if parsed.path == "/api/version":
                 self._send_json(200, _synced_versions(home))
                 return
+            if parsed.path == "/api/beyond":
+                _send_beyond_read(self, home, owner)
+                return
             if parsed.path == "/api/state":
                 stamp = versions(home)
                 self._send_guarded({**build_cockpit_data(home), "live_version": stamp})
@@ -477,8 +516,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             self._send_html(page.encode("utf-8"))
 
         def do_POST(self):
-            if not self._trusted_host() or not self._authorized_write() or not self._person_ok() or not self._has_session():
-                self._send_json(403, {"error": "Local cockpit authorization required."})
+            if not _post_authorized(self, owner):
                 return
             parsed = urlparse(self.path)
             if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
@@ -494,24 +532,15 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 return
             try:
                 raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
-                body = json.loads(raw)
+                body = json.loads(raw, object_pairs_hook=beyond.unique_pairs) if parsed.path == "/api/beyond" else json.loads(raw)
                 if not isinstance(body, dict):
                     raise ValueError("JSON object required")
                 if parsed.path == "/api/log":
-                    act = body.get("action")
-                    if act == "hours":
-                        line = log_hours(home, body.get("area", ""), body.get("hours", ""), note=body.get("note", ""))
-                    elif act == "health":
-                        line = log_health(home, body.get("sleep", ""), body.get("gym", ""), body.get("energy", ""), note=body.get("note", ""))
-                    elif act == "pulse":
-                        line = log_pulse(home, body.get("answer", ""))
-                    elif act == "proof":
-                        line = log_proof(home, body.get("area", ""), body.get("proof", ""), body.get("link", ""))
-                    elif act == "ledger":
-                        line = log_ledger(home, body.get("task", ""), body.get("model", ""), body.get("minutes", ""), body.get("note", ""))
-                    else:
-                        raise ValueError(f"Unknown log action '{act}'.")
+                    line = _write_log(home, body)
                     self._send_json(200, {"ok": True, "line": line})
+                    return
+                if parsed.path == "/api/beyond":
+                    self._send_json(200, {"ok": True, "result": beyond.apply(home, body)})
                     return
                 if parsed.path in WRITES:
                     self._send_json(200, {"ok": True, "result": WRITES[parsed.path](home, body)})

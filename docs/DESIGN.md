@@ -3,7 +3,7 @@
 Why the engine is built the way it is. Each decision names what it costs.
 
 ## Standard library only
-No dependency means no supply chain to audit, no version to pin, and an install that works offline. The cost: some code a library would have done in a line (CSV, JSON lines, argument parsing) is written and tested here. Any new dependency needs a written reason in its pull request.
+The engine imports only the standard library. Avoiding external packages reduces the supply chain and supports offline installation. The narrow Windows-only exception is the CPython-maintained `tzdata` data package: Windows typically lacks an IANA timezone database, and the Beyond chamber must use Europe/Berlin ISO weeks and daylight-saving transitions, not a guessed host timezone. Python's [zoneinfo data-source guidance](https://docs.python.org/3.12/library/zoneinfo.html#data-sources) recommends this cross-platform dependency. Linux/macOS retain the system database; offline Windows installation requires a previously obtained wheel. Without valid zone data, the chamber fails closed. Any additional dependency still requires explicit justification.
 
 ## The guard blocks, it does not warn
 A warning is read once and then ignored. High-confidence patterns (checksum-valid IBANs and card numbers, key formats, assigned secrets) stop the command or the commit. Weak signals (emails, phone numbers) only warn. The cost: false alarms happen, so a line can be marked `lifeos-guard: allow`. `lifeos canary` measures both sides on generated identifiers: how many it blocks and how many harmless texts it wrongly flags. `lifeos history-scan` checks every past commit, because a secret deleted later is still public.

@@ -119,13 +119,15 @@ Eight portable skills (open Agent Skills format, read by Claude, Codex and Gemin
 ## Quick start (Windows PowerShell or any shell)
 
 ```
-pip install -e .                      # from this folder; standard library only
+pip install -e .                      # Windows also installs official IANA timezone data
 $env:LIFEOS_HOME = "C:\path\to\lifeos" # bash: export LIFEOS_HOME=~/lifeos
 lifeos doctor
 lifeos task new "Draft the demo checklist"
 lifeos week
 lifeos context T-261116 --budget 4000
 ```
+
+The Python engine uses the standard library. Windows installation declares Python's first-party `tzdata` data package for accurate Europe/Berlin time and daylight saving; Linux/macOS use the system IANA database. For offline Windows installs, prepare the data wheel in advance. The private chamber refuses changes if timezone data is unavailable rather than guessing local time.
 
 Install the skills for Claude Code, Codex and Antigravity/Gemini: `scripts/install-skills.ps1` (or `scripts/install-skills.sh`).
 Install the privacy guard as a pre-commit hook in the data repo: `scripts/install-hook.ps1 C:\path\to\lifeos` (or `scripts/install-hook.sh C:/path/to/lifeos` in Git Bash).

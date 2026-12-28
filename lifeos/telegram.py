@@ -740,6 +740,9 @@ def _reply_body(home, api, text, now, update_id=None):
 
 
 def _dispatch_reply(home, api, text, now, update_id=None):
+    from . import tgbeyond
+    if tgbeyond.handle_telegram(home, api, text, now, update_id):
+        return
     if coveredrecall.enabled(home):
         word = " ".join(str(text or "").lower().split())
         if tgcovered.handle(home, api, now, word, read_events=read_events, pending_question=_pending, open_drill=_open_drill,

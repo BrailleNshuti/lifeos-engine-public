@@ -13,7 +13,7 @@ and every step saved to GitHub so the next model can see exactly where you stopp
 2. **Public repo: no personal data.** Nothing real: no names, addresses, IDs, bank data, keys, tokens, health or tenant data.
    Everything in `examples/` is made up. Build fake values at run time inside tests (see `tests/test_guard_more.py`), so the
    guard never trips on your own files. The side project of the owner is paused: do not touch it and do not name it here.
-3. **Python 3.10+, standard library only.** No new dependency.
+3. **Python 3.10+, standard library only.** No external code imports. The sole Windows packaging exception is the CPython-maintained IANA `tzdata` data package, documented in DESIGN; no additional dependencies without explicit owner approval.
 4. **Tests first.** Write the test, run it, see it fail, then change the code. For a fix, the test must fail before the fix.
 5. **Never without the owner:** send, buy, pay, subscribe, post, delete data, share personal data, change account or
    security settings, force-push, rewrite history, change branch protection. If a task seems to need one of these, stop and
