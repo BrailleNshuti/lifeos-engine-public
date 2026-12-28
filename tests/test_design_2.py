@@ -165,3 +165,23 @@ def test_today_uses_the_shape_and_offers_a_way_back():
     page = cockpit_page_text()
     assert "todayShape(state.checkin)" in page and "shape.moves" in page and "shape.week" in page
     assert "Gentle day" in page and "saveCheckin('100%')" in page
+
+def test_beyond_fields_never_enter_shared_drafts_and_only_legacy_prefix_is_purged():
+    pre = """
+const store={'lifeos_drafts_v1':JSON.stringify({'bw-when':'old time','bw-title':'old title','study-note':'keep me'}),
+             'unrelated-key':'preserve'};
+globalThis.sessionStorage={getItem:k=>k in store?store[k]:null,setItem:(k,v)=>{store[k]=v}};
+"""
+    out = nav("""
+const loaded={...state.drafts};
+draftSave({id:'bw-place',value:'new private text',tagName:'INPUT',type:'text'});
+draftSave({id:'free-note',dataset:{draftKey:'bw-alias'},value:'private alias',tagName:'TEXTAREA',type:'textarea'});
+draftSave({id:'life-note',value:'new overview draft',tagName:'INPUT',type:'text'});
+state.drafts['bw-legacy']='private synthetic';
+clearBeyondDrafts();
+console.log(JSON.stringify({loaded,state:state.drafts,stored:JSON.parse(store['lifeos_drafts_v1']),other:store['unrelated-key']}));
+""", pre)
+    got = json.loads(out)
+    assert got["loaded"] == {"study-note": "keep me"}
+    assert got["state"] == got["stored"] == {"study-note": "keep me", "life-note": "new overview draft"}
+    assert got["other"] == "preserve"

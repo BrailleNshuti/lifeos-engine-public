@@ -129,6 +129,7 @@ async function apiPost(path, payload, preserveDrafts=false){
 }
 
 function showTab(tab){
+  if(tab!==state.tab && (tab==='life'||state.tab==='life')) bwResetLife();
   state.tab = tab;
     render(); window.scrollTo(0, 0);
   const h = document.querySelector('#view h1'); if(h){ h.setAttribute('tabindex', '-1'); h.focus({preventScroll:true}); }
@@ -913,7 +914,7 @@ function renderView(){
   document.querySelectorAll('.nav').forEach(b => { const on = b.dataset.group ? b.dataset.group === groupOf(state.tab) : b.dataset.tab === state.tab; b.classList.toggle('on', on); if(on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if(!['today','life','projects','tasks','study','recall','practice','drill','goals','applications','radar','mock','exam','mastery','career','build','system','agents','reflection','loops','communications','reply','learning'].includes(state.tab)) state.tab = 'today';
   if(state.tab === 'today') el.innerHTML = renderToday();
-  else if(state.tab === 'life') { el.innerHTML = beyondPanel() + renderLife(); mountBeyond(); }
+  else if(state.tab === 'life') bwRenderLife(el);
   else if(state.tab === 'projects' || state.tab === 'tasks') el.innerHTML = renderTasks();
   else if(state.tab === 'study') el.innerHTML = renderStudy();
   else if(state.tab === 'recall' || state.tab === 'practice') el.innerHTML = renderPractice();
