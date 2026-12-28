@@ -7,7 +7,7 @@ from pathlib import Path
 import stat
 import tempfile
 
-from lifeos import publicfeed
+from . import publicfeed
 
 
 def _read(file):

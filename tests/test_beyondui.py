@@ -276,3 +276,15 @@ function toast(message){toasts.push(message);}
 })().catch(err=>{console.error(err);process.exitCode=1;});
 """
     _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
+
+@NODE
+def test_event_week_boundaries_use_berlin_calendar_dates():
+    script = r"""
+const assert=require('node:assert/strict');
+bwState={week:'2027-03-22'};
+assert.equal(bwCurrentWeek({starts_at:'2027-03-21T23:00:00Z'}),true);
+assert.equal(bwCurrentWeek({starts_at:'2027-03-28T21:59:59Z'}),true);
+assert.equal(bwCurrentWeek({starts_at:'2027-03-28T22:00:00Z'}),false);
+assert.equal(bwCurrentWeek({starts_at:'2027-03-21T22:59:59Z'}),false);
+"""
+    _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")

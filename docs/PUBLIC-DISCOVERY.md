@@ -49,8 +49,7 @@ Use timing "opening_window" for flexible visits and enumerate only independently
 opening time with a bookable event. Use EUR cents: free=0, fixed/from positive, unknown=null. Availability one of listed,
 unknown, cancelled, sold_out. Listed means organizer published the listing, not verified seat availability.
 Plain text title/venue up to100, hook160, caveat320 characters; no markup, private data, tracking parameters or free-text user
-records. URL must be canonical HTTPS without parameters, fragment or credentials on an exact reviewed public origin (Bonn,
-Cologne city, Kunstmuseum Bonn, board-game venue). Additional domains require source validation and code review.
+records. URL must be canonical HTTPS without parameters, fragment or credentials on an exact reviewed public municipal or venue origin. Additional domains require source validation and code review.
 Generated revision is SHA256 of exact file bytes; check freshness max24h and do not invent missing price/date/access.
 Unverified contradictory time windows must not be presented as confirmed; use caveat or omit until rechecked. Past fixed
 events disappear when started; expired opening windows disappear after closing. Stale/unknown/cancelled/sold-out rows remain
@@ -63,7 +62,7 @@ the exact version-1 JSON as a separate review payload, not in the live directory
 2. Run from the reviewed engine checkout (so the validator is the exact current version), with its Python executable:
 
 ```text
-python -m scripts.update_public_discovery --directory <approved-local-dir> --payload <reviewed-json> --expect <old-SHA256-or-absent>
+python -m lifeos.publicfeedwrite --directory <approved-local-dir> --payload <reviewed-json> --expect <old-SHA256-or-absent>
 ```
 
 The writer revalidates the directory marker, whole file, UTF-8/size, exact schema, freshness, trusted origin, strict revision,

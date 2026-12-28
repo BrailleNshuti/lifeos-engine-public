@@ -6,7 +6,7 @@ import threading
 import urllib.request
 
 import pytest
-from lifeos import beyond, cockpit, guard, publicfeed
+from lifeos import beyond, cockpit, guard, publicfeed, publicfeedwrite
 
 NOW = dt.datetime(2027, 1, 4, 10, tzinfo=dt.timezone.utc)
 
@@ -135,7 +135,7 @@ def test_live_only_guide_excluded_from_shared_and_static(tmp_path, monkeypatch):
         srv.server_close()
 
 def test_writer_atomic_cas_and_readback(tmp_path):
-    from scripts.update_public_discovery import update
+    update = publicfeedwrite.update
     root = tmp_path / "feed"
     root.mkdir()
     (root/publicfeed.MARKER).write_bytes(b"public-discovery-v1\n")
@@ -276,3 +276,12 @@ def test_live_plan_conflict_refused_before_authority_mutation(tmp_path, monkeypa
     finally:
         srv.shutdown()
         srv.server_close()
+
+def test_timestamp_z_and_explicit_offset_are_equivalent():
+    z = row(windows=[dict(starts_at="2027-01-05T12:00:00Z", ends_at="2027-01-05T13:00:00Z")])
+    result = publicfeed.parse_feed(raw(z), NOW)["items"][0]
+    explicit = publicfeed.parse_feed(raw(row()), NOW)["items"][0]
+    assert result["id"] == explicit["id"] and result["windows"] == explicit["windows"]
+    assert result["save_card"] == explicit["save_card"]
+    with pytest.raises(ValueError):
+        publicfeed.parse_feed(raw(row(checked_at="2027-01-04T10:00:00")), NOW)

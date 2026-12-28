@@ -80,12 +80,16 @@ function bwWeekend(c){
   const date=new Date(c.starts_at), day=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',weekday:'short'}).format(date);
   return day==='Sat'||day==='Sun';
 }
-function bwCurrentWeek(c){
-  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(c.starts_at));
+function bwDayKey(date,zone){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
   const get=type=>parts.find(p=>p.type===type)?.value;
-  const day=`${get('year')}-${get('month')}-${get('day')}`;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+function bwCurrentWeek(c){
+  const eventDay=bwDayKey(new Date(c.starts_at),'Europe/Berlin');
+  // The week is a date-only calendar value. Move seven whole dates, not seven local elapsed days.
   const end=new Date(bwState.week+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+7);
-  return day>=bwState.week&&day<end.toISOString().slice(0,10);
+  return eventDay>=bwState.week&&eventDay<bwDayKey(end,'UTC');
 }
 function bwCards(cards,closed){
   const options=cards.filter(c=>bwFilter==='all'||(bwFilter==='free'&&c.price_kind==='free')||
@@ -190,8 +194,8 @@ function bwDiscovery(d,closed){
     <div class="bw-pills" aria-label="Company preference">${picks(modes,bwMode,'mode')}</div>
     ${bwFeed(d,closed)}
     ${d.cards.length?`<div class="bw-heading"><h3>My saved picks (${d.cards.length}/3)</h3></div><div class="bw-list">${bwCards(d.cards,closed)}</div>`:""}
-    <div class="bw-sources"><a href="https://www.bonn.de/veranstaltungskalender" target="_blank" rel="noopener noreferrer">Explore Bonn ↗</a>
-      <a href="https://www.stadt-koeln.de/leben-in-koeln/freizeit-natur-sport" target="_blank" rel="noopener noreferrer">Explore Cologne ↗</a></div>
+    <div class="bw-sources"><a href="https://www.bonn.de/veranstaltungskalender" target="_blank" rel="noopener noreferrer">City calendar ↗</a>
+      <a href="https://www.stadt-koeln.de/leben-in-koeln/freizeit-natur-sport" target="_blank" rel="noopener noreferrer">Regional events ↗</a></div>
     ${closed?'':`<div class="bw-idea"><div class="bw-idea-symbol" aria-hidden="true">${idea.icon}</div>
       <div><span class="bw-kicker">LITTLE IDEA · NOT A LISTING</span><h3>${idea.label}</h3><p>${idea.sub}</p>
       <div class="bw-actions"><button class="bw-primary" data-bw-idea>Try this</button>
@@ -272,7 +276,7 @@ function bwWeekLabel(week){
 function bwRender(el,d){
   const q=d.quest||{}, closed=['done','skipped'].includes(q.status);
   const retained=d.retained_prior_week?'<p role="status">Previous week data remains locally until you save or delete this week.</p>':'';
-  el.innerHTML=`<div class="bw-top"><span>Bonn &amp; Cologne · ${esc(bwWeekLabel(d.week))}</span>
+  el.innerHTML=`<div class="bw-top"><span>Local guide · ${esc(bwWeekLabel(d.week))}</span>
     ${d.enabled?(q.status?'<button class="bw-quiet" data-bw-jump>My little plan ↓</button>':''):
       '<button class="bw-primary" data-bw-enable="true">Turn on</button>'}</div>${retained}
     ${d.enabled?bwActive(d,q,closed):'<div class="bw-empty"><h3>A little room for joy.</h3><p>Turn this on whenever you feel like exploring.</p>' +

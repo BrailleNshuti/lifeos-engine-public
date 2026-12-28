@@ -77,7 +77,7 @@ def _url(value):
 def _stamp(value):
     if not isinstance(value, str) or len(value) > 40:
         raise ValueError("Invalid timestamp.")
-    stamp = dt.datetime.fromisoformat(value)
+    stamp = dt.datetime.fromisoformat(value[:-1] + '+00:00' if value.endswith('Z') else value)
     if stamp.tzinfo is None or stamp.utcoffset() is None:
         raise ValueError("Offset-aware timestamp required.")
     return stamp.astimezone(dt.timezone.utc)
