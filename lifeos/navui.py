@@ -258,10 +258,22 @@ function subnavHtml(tab){
 }
 state.drafts = state.drafts || {};
 const DRAFT_KEY = 'lifeos_drafts_v1';
-function draftOk(f){ return !!(f && f.id && (f.tagName === 'TEXTAREA' || f.tagName === 'INPUT') && !['password','hidden','checkbox','radio','button','file','submit'].includes(f.type)); }
+function draftOk(f){ return !!(f && f.id && !f.id.startsWith('bw-') && !String(draftKey(f)).startsWith('bw-') &&
+  (f.tagName === 'TEXTAREA' || f.tagName === 'INPUT') && !['password','hidden','checkbox','radio','button','file','submit'].includes(f.type)); }
 function draftStore(){ try{ return typeof sessionStorage !== 'undefined' ? sessionStorage : null; }catch(e){ return null; } }
-function draftPersist(){ const s = draftStore(); if(s){ try{ s.setItem(DRAFT_KEY, JSON.stringify(state.drafts)); }catch(e){} } }
-function draftsLoad(){ const s = draftStore(); if(!s) return; try{ Object.assign(state.drafts, JSON.parse(s.getItem(DRAFT_KEY) || '{}')); }catch(e){} }
+function dropBeyondDraftKeys(){
+  let removed=false;
+  for(const key of Object.keys(state.drafts)){if(key.startsWith('bw-')){delete state.drafts[key];removed=true;}}
+  return removed;
+}
+function draftPersist(){ dropBeyondDraftKeys(); const s = draftStore(); if(s){ try{ s.setItem(DRAFT_KEY, JSON.stringify(state.drafts)); }catch(e){} } }
+function clearBeyondDrafts(){if(dropBeyondDraftKeys())draftPersist();}
+function draftsLoad(){
+  const s = draftStore();
+  if(s){try{Object.assign(state.drafts, JSON.parse(s.getItem(DRAFT_KEY) || '{}'));}
+    catch(e){dropBeyondDraftKeys();return;}}
+  clearBeyondDrafts();
+}
 function draftKey(f){ return f.dataset?.draftKey || f.id; }
 function draftSave(f){ if(!draftOk(f)) return; const k=draftKey(f); if(f.value) state.drafts[k] = f.value; else delete state.drafts[k]; draftPersist(); }
 function clearDraft(id){ delete state.drafts[id]; draftPersist(); }

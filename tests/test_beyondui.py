@@ -146,7 +146,7 @@ bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,card
  assert.match(html,/Tentative plan/);assert.match(html,/Price unknown/);
  assert.match(html,/Needs a fresh check/);assert.match(html,/&lt;b&gt;Fictional/);
  assert.doesNotMatch(html,/data-bw-choose="stale"|data-bw-choose="unknown"/);
- assert(html.indexOf('This week around you')<html.indexOf('Make my own plan'));
+ assert(html.indexOf('Upcoming near you')<html.indexOf('Make my own plan'));
  bwFilter='free';assert.doesNotMatch(bwCards(cards,false),/Fictional concert|Price unknown/);
  bwFilter='weekend';assert.doesNotMatch(bwCards(cards,false),/Price unknown/);
  bwMode='with_friend';bwQuickEvent('free');await new Promise(r=>setImmediate(r));
@@ -239,5 +239,40 @@ assert.equal(bwState,null);
 assert.match(el.innerHTML,/Existing routines, meals, groceries/);
 assert.equal(mounted,1);assert.equal(rendered,2);assert.equal(focused,'bw-life-overview');
 bwShowLife('invalid');assert.equal(rendered,2);
+"""
+    _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
+
+@NODE
+def test_pending_feed_recheck_cannot_save_after_leaving_discover():
+    script = r"""
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+let WRITE_NONCE='invented';
+let panel={name:'first'},pending,pendingJson,posts=[],toasts=[];
+const item={id:'listing',state:'listed',save_card:{title:'Fictional ceramics'}};
+const initial={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,cards:[],discovery:{items:[item]}};
+const document={contains:el=>el===panel,getElementById:id=>id==='bw-content'?panel:{focus(){}}};
+function render(){panel=bwLifeView==='discover'?{name:'new'}:null;}
+async function fetch(){return new Promise(resolve=>{pending=resolve;});}
+async function apiPost(uri,body){posts.push(body);return null;}
+function toast(message){toasts.push(message);}
+(async()=>{
+ bwLifeView='discover';bwState=initial;
+ let saved=bwSaveFeed(item.id);await new Promise(r=>setImmediate(r));
+ bwShowLife('overview');assert.equal(bwState,null);
+ pending({ok:true,json:async()=>initial});await saved;
+ assert.equal(bwState,null);assert.equal(posts.length,0);assert.equal(toasts.length,0);
+ bwShowLife('discover');bwState=initial;
+ saved=bwSaveFeed(item.id);await new Promise(r=>setImmediate(r));
+ bwShowLife('overview');bwShowLife('discover');
+ const current={...initial,revision:9};bwState=current;
+ pending({ok:true,json:async()=>initial});await saved;
+ assert.equal(bwState,current);assert.equal(posts.length,0);assert.equal(toasts.length,0);
+ saved=bwSaveFeed(item.id);await new Promise(r=>setImmediate(r));
+ pending({ok:true,json:()=>new Promise(resolve=>{pendingJson=resolve;})});
+ await new Promise(r=>setImmediate(r));
+ bwShowLife('overview');pendingJson(initial);await saved;
+ assert.equal(bwState,null);assert.equal(posts.length,0);assert.equal(toasts.length,0);
+})().catch(err=>{console.error(err);process.exitCode=1;});
 """
     _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")

@@ -1,7 +1,7 @@
 """Private-only Life Beyond Work UI, no state in static HTML or browser storage."""
 
 BEYOND_JS = r"""
-let bwLifeView='overview';
+let bwLifeView='overview',bwLifeEpoch=0;
 function bwLifeNavigation(){
   return `<div class="bw-life-switch" role="group" aria-label="Life sections">
     <button id="bw-life-overview" aria-controls="bw-life-section" aria-pressed="${bwLifeView==='overview'}"
@@ -11,10 +11,14 @@ function bwLifeNavigation(){
 }
 function bwShowLife(view){
   if(!['overview','discover'].includes(view)||view===bwLifeView)return;
-  bwLifeView=view;if(view==='overview')bwState=null;
+  bwLifeView=view;bwLifeEpoch++;
+  if(view==='overview'){bwState=null;if(typeof clearBeyondDrafts==='function')clearBeyondDrafts();}
   render();document.getElementById('bw-life-'+view)?.focus({preventScroll:true});
 }
-function bwResetLife(){bwLifeView='overview';bwState=null;}
+function bwResetLife(){
+  bwLifeView='overview';bwLifeEpoch++;bwState=null;
+  if(typeof clearBeyondDrafts==='function')clearBeyondDrafts();
+}
 function bwRenderLife(el){
   const discovering=bwLifeView==='discover';
   el.innerHTML=bwLifeNavigation()+`<div id="bw-life-section" role="region" aria-labelledby="bw-life-${bwLifeView}">
@@ -154,20 +158,25 @@ function bwFeed(d,closed){
     `<div class="bw-empty"><b>${notices[guide.status]||'No suggestions match this filter.'}</b></div>`}</div>`;
 }
 async function bwSaveFeed(id){
+  const panel=document.getElementById('bw-content'),epoch=bwLifeEpoch;
+  const stillHere=()=>bwLifeView==='discover'&&epoch===bwLifeEpoch&&panel&&
+    document.getElementById('bw-content')===panel&&document.contains(panel);
   const c=bwState?.discovery?.items.find(row=>row.id===id);
-  if(!c||!c.save_card||c.state!=='listed'||!bwState.enabled||bwFeedMatch(c,bwState)||
+  if(!stillHere()||!c||!c.save_card||c.state!=='listed'||!bwState.enabled||bwFeedMatch(c,bwState)||
     bwState.cards.length>=3||['done','skipped'].includes(bwState.quest?.status))return;
   try{
     const response=await fetch('/api/beyond',{cache:'no-store'});
+    if(!stillHere())return;
     if(!response.ok)throw Error('Refresh unavailable');
     const fresh=await response.json(), latest=fresh.discovery?.items.find(row=>row.id===id);
+    if(!stillHere())return;
     if(!fresh.enabled||!fresh.writable||!latest?.save_card||
       JSON.stringify(latest.save_card)!==JSON.stringify(c.save_card)||
       fresh.cards.length>=3||bwFeedMatch(latest,fresh)||['done','skipped'].includes(fresh.quest?.status)){
-      await mountBeyond();toast('The guide or your picks changed. Recheck before saving.');return;
+      await mountBeyond();if(stillHere())toast('The guide or your picks changed. Recheck before saving.');return;
     }
     bwState=fresh;bwAct('card_add',{card:latest.save_card});
-  }catch{toast('Could not recheck the listing. Nothing saved.');}
+  }catch{if(stillHere())toast('Could not recheck the listing. Nothing saved.');}
 }
 function bwDiscovery(d,closed){
   const filters=[['all','All options'],['free','Free'],['weekend','This weekend']];
@@ -175,7 +184,7 @@ function bwDiscovery(d,closed){
   const idea=bwIdeas[bwSurprise%bwIdeas.length];
   const picks=(values,selected,kind)=>values.map(([k,label])=>`<button class="bw-pill" aria-pressed="${selected===k}" data-bw-${kind}="${k}">
     ${label}</button>`).join('');
-  return `<div class="bw-heading"><div><span class="bw-kicker">GET OUT & EXPLORE</span><h3>This week around you</h3></div>
+  return `<div class="bw-heading"><div><span class="bw-kicker">GET OUT & EXPLORE</span><h3>Upcoming near you</h3></div>
     <button class="bw-quiet" data-bw-refresh>Refresh ideas</button></div>
     <div class="bw-pills" aria-label="Listing filters">${picks(filters,bwFilter,'filter')}</div>
     <div class="bw-pills" aria-label="Company preference">${picks(modes,bwMode,'mode')}</div>

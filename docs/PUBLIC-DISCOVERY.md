@@ -1,7 +1,9 @@
 # Local public discovery guide
 
 The guide is an optional **public-only, read-only** extension under Life → Discover.
-Life opens on Overview by default; the original routines, meals, groceries and evidence controls remain there. It does not search the web itself.
+Life opens on Overview by default; the original routines, meals, groceries and evidence controls remain there.
+Discover form drafts stay in the open form only, not shared browser draft storage. Leaving Discover clears its
+view state and abandons an unfinished pre-save recheck (already dispatched explicit saves may still complete). It does not search the web itself.
 A separately authorized curator (human or scheduled assistant) may verify public organizer listings and update a local feed.
 The browser's Refresh ideas button reloads the feed. No appointments, reservations, outreach, personal data or automatic purchase.
 
