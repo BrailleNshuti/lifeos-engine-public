@@ -4,8 +4,8 @@ BEYOND_JS = r"""
 function beyondPanel(){
   const initial=typeof WRITE_NONCE !== 'undefined' && WRITE_NONCE ? 'Opening your guide...' :
     'Open the live private Cockpit to use this chamber. No plans are embedded in saved exports.';
-  return `<section class="card bw"><div class="bw-hero"><div><span class="bw-kicker">LIFE BEYOND WORK · YOUR LITTLE CITY GUIDE</span>
-    <h2>Let's go somewhere.</h2><p>More small adventures, less overthinking. Find something worth stepping out for.</p></div>
+  return `<section class="card bw"><div class="bw-hero"><div><span class="bw-kicker">LIFE BEYOND WORK</span>
+    <h2>Let's go somewhere.</h2><p>A little adventure close to home.</p></div>
     <div class="bw-sun" aria-hidden="true"><span>✳</span><i></i><b></b></div></div>
     <div id="bw-content" aria-live="polite">${initial}</div></section>`;
 }
@@ -41,7 +41,8 @@ function bwPrice(c){
 let bwFilter='all', bwMode='solo', bwSurprise=0;
 const bwIdeas=[
   {title:'Walk',place:'Outdoors',icon:'↗',label:'Take the scenic route',sub:'Pick a new street or riverside view. 15 min · free'},
-  {title:'Museum idea',place:'Public venue',icon:'✦',label:'Find something beautiful',sub:'Look for a free exhibit before heading out. 15 min to explore options'},
+  {title:'Museum idea',place:'Public venue',icon:'✦',label:'Find something beautiful',
+    sub:'Look for a free exhibit before heading out. 15 min to explore options'},
   {title:'Creative activity',place:'At home',icon:'✳',label:'Make something just for fun',sub:'A little drawing, playlist or photo walk. 15 min · free'},
   {title:'Read for pleasure',place:'At home',icon:'◐',label:'Switch off with a story',sub:'A few pages, no assignment attached. 15 min · free'}
 ];
@@ -66,7 +67,7 @@ function bwCards(cards,closed){
     (bwFilter==='weekend'&&bwWeekend(c)&&bwCurrentWeek(c)));
   return options.map((c,i)=>{
     const ready=c.state==='reviewed'&&bwCurrentWeek(c)&&!closed&&c.title.length<=80&&c.venue.length<=80;
-    const label={reviewed:'Checked listing · recheck before going',stale:'Needs a fresh check',expired:'Past event',cancelled:'Cancelled',
+    const label={reviewed:'Checked listing',stale:'Needs a fresh check',expired:'Past event',cancelled:'Cancelled',
       sold_out:'Sold out',unknown_price:'Price not confirmed',minimum_price:'Minimum price only',unknown:'Availability unknown'}[c.state]||'Not confirmed';
     return `<article class="bw-event"><div class="bw-event-art bw-art-${i%3}" aria-hidden="true">${['✦','◒','↗'][i%3]}</div>
       <div class="bw-event-body"><span class="bw-tag">${label}</span><h3>${esc(c.title)}</h3>
@@ -75,24 +76,93 @@ function bwCards(cards,closed){
       <div class="bw-actions"><a href="${esc(c.source_url)}" rel="noopener noreferrer" target="_blank">See source ↗</a>
       ${ready?`<button class="bw-primary" data-bw-choose="${esc(c.id)}">Plan this · 1h</button>`:''}</div>
       ${!ready&&c.state==='reviewed'&&!closed?'<small>Outside this week or needs manual planning.</small>':''}
-      <button class="bw-quiet" data-bw-remove="${esc(c.id)}">Remove listing</button></div></article>`;
-  }).join('') || '<div class="bw-empty"><b>No checked listings match yet.</b><p>Try the official city calendars below, or pick a little idea. No live search is connected.</p></div>';
+      <details class="bw-card-more"><summary>More options</summary>
+      <button class="bw-quiet" data-bw-remove="${esc(c.id)}">Remove listing</button></details></div></article>`;
+  }).join('') || '<div class="bw-empty"><b>No checked listings match yet.</b><p>Try the official city calendars below, or pick a little idea.</p>' +
+    '<p>No live search is connected.</p></div>';
+}
+function bwFeedMatch(c,d){
+  return d.cards.find(saved=>saved.title===c.title&&saved.venue===c.venue&&saved.source_url===c.source_url&&
+    new Date(saved.starts_at).valueOf()===new Date(c.windows[0].starts_at).valueOf());
+}
+function bwFeedWeekend(c){
+  return c.windows.some(w=>{
+    const start={starts_at:w.starts_at}, end={starts_at:new Date(new Date(w.ends_at).valueOf()-1).toISOString()};
+    return [start,end].some(x=>bwWeekend(x)&&bwCurrentWeek(x));
+  });
+}
+function bwFeedOptions(d){
+  return (d.discovery?.items||[]).filter(c=>bwFilter==='all'||(bwFilter==='free'&&c.price_kind==='free')||
+    (bwFilter==='weekend'&&bwFeedWeekend(c)));
+}
+function bwWindowLabel(w){
+  const day=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',weekday:'short',day:'numeric',month:'short'});
+  const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit'});
+  const start=new Date(w.starts_at), end=new Date(w.ends_at);
+  return day.format(start)===day.format(end)?day.format(start)+' · '+clock.format(start)+'–'+clock.format(end):
+    bwDate(w.starts_at)+' – '+bwDate(w.ends_at);
+}
+function bwFeedCard(c,i,d,closed){
+  const saved=bwFeedMatch(c,d);
+  const label={listed:'Checked listing',stale:'Needs a fresh check',cancelled:'Cancelled',
+    sold_out:'Sold out at last check',unknown:'Availability unknown'}[c.state]||'Not confirmed';
+  const times=c.windows.map(w=>`<li>${esc(bwWindowLabel(w))}</li>`).join('');
+  const canSave=c.save_card&&!saved&&!closed&&d.cards.length<3;
+  return `<article class="bw-event"><div class="bw-event-art bw-art-${i%3}" aria-hidden="true">${['✦','◒','↗'][i%3]}</div>
+    <div class="bw-event-body"><span class="bw-tag">${label}</span><h3>${esc(c.title)}</h3>
+    <strong>${esc(bwPrice(c))}</strong><p class="bw-hook">${esc(c.hook)}</p>
+    <p>${esc(c.venue)} · ${c.timing==='fixed'?'Event time':'Opening windows'}</p><ul class="bw-times">${times}</ul>
+    <div class="bw-actions"><a href="${esc(c.source_url)}" target="_blank" rel="noopener noreferrer">See source ↗</a>
+      ${canSave?`<button class="bw-primary" data-bw-feed-save="${esc(c.id)}">Save to my picks</button>`:''}</div>
+    <p class="bw-caveat">${esc(c.caveat)} · Availability not guaranteed.</p><small>Checked ${esc(bwDate(c.checked_at))} (Berlin)
+      ${c.freshness==='stale'&&c.state!=='stale'?' · needs recheck':''}</small>
+    ${saved?'<small>Already in your picks below.</small>':canSave?'':c.save_card&&!closed&&d.cards.length>=3?
+      '<small>Your three picks are full; nothing has been removed.</small>':'<small>Explore only · check details at the source.</small>'}</div></article>`;
+}
+function bwFeed(d,closed){
+  const guide=d.discovery||{status:'off',items:[]};
+  const cards=bwFeedOptions(d);
+  const notices={off:'No curated feed configured. Browse the official sources or add your own listing.',
+    unavailable:'Curated guide unavailable. Your saved picks and ideas are unchanged.',
+    empty:'No upcoming curated listings. New suggestions can appear when the guide is refreshed.'};
+  const description=guide.generated_at?`<p class="bw-feed-note">Updated ${esc(bwDate(guide.generated_at))} · curated, not live.</p>`:'';
+  return `${description}<div class="bw-list">${cards.map((c,i)=>bwFeedCard(c,i,d,closed)).join('')||
+    `<div class="bw-empty"><b>${notices[guide.status]||'No suggestions match this filter.'}</b></div>`}</div>`;
+}
+async function bwSaveFeed(id){
+  const c=bwState?.discovery?.items.find(row=>row.id===id);
+  if(!c||!c.save_card||c.state!=='listed'||!bwState.enabled||bwFeedMatch(c,bwState)||
+    bwState.cards.length>=3||['done','skipped'].includes(bwState.quest?.status))return;
+  try{
+    const response=await fetch('/api/beyond',{cache:'no-store'});
+    if(!response.ok)throw Error('Refresh unavailable');
+    const fresh=await response.json(), latest=fresh.discovery?.items.find(row=>row.id===id);
+    if(!fresh.enabled||!fresh.writable||!latest?.save_card||
+      JSON.stringify(latest.save_card)!==JSON.stringify(c.save_card)||
+      fresh.cards.length>=3||bwFeedMatch(latest,fresh)||['done','skipped'].includes(fresh.quest?.status)){
+      await mountBeyond();toast('The guide or your picks changed. Recheck before saving.');return;
+    }
+    bwState=fresh;bwAct('card_add',{card:latest.save_card});
+  }catch{toast('Could not recheck the listing. Nothing saved.');}
 }
 function bwDiscovery(d,closed){
   const filters=[['all','All options'],['free','Free'],['weekend','This weekend']];
   const modes=[['solo','Just me'],['with_friend','With a friend'],['optional_shared','Open to company']];
   const idea=bwIdeas[bwSurprise%bwIdeas.length];
-  const picks=(values,selected,kind)=>values.map(([k,label])=>`<button class="bw-pill" aria-pressed="${selected===k}" data-bw-${kind}="${k}">${label}</button>`).join('');
-  return `<div class="bw-heading"><div><span class="bw-kicker">GET OUT & EXPLORE</span><h3>Something to look forward to</h3></div>
-    <button class="bw-quiet" data-bw-refresh>Refresh saved cards</button></div>
+  const picks=(values,selected,kind)=>values.map(([k,label])=>`<button class="bw-pill" aria-pressed="${selected===k}" data-bw-${kind}="${k}">
+    ${label}</button>`).join('');
+  return `<div class="bw-heading"><div><span class="bw-kicker">GET OUT & EXPLORE</span><h3>This week around you</h3></div>
+    <button class="bw-quiet" data-bw-refresh>Refresh ideas</button></div>
     <div class="bw-pills" aria-label="Listing filters">${picks(filters,bwFilter,'filter')}</div>
     <div class="bw-pills" aria-label="Company preference">${picks(modes,bwMode,'mode')}</div>
-    <div class="bw-list">${bwCards(d.cards,closed)}</div>
+    ${bwFeed(d,closed)}
+    ${d.cards.length?`<div class="bw-heading"><h3>My saved picks (${d.cards.length}/3)</h3></div><div class="bw-list">${bwCards(d.cards,closed)}</div>`:""}
     <div class="bw-sources"><a href="https://www.bonn.de/veranstaltungskalender" target="_blank" rel="noopener noreferrer">Explore Bonn ↗</a>
       <a href="https://www.stadt-koeln.de/leben-in-koeln/freizeit-natur-sport" target="_blank" rel="noopener noreferrer">Explore Cologne ↗</a></div>
     ${closed?'':`<div class="bw-idea"><div class="bw-idea-symbol" aria-hidden="true">${idea.icon}</div>
       <div><span class="bw-kicker">LITTLE IDEA · NOT A LISTING</span><h3>${idea.label}</h3><p>${idea.sub}</p>
-      <div class="bw-actions"><button class="bw-primary" data-bw-idea>Try this</button><button class="bw-quiet" data-bw-surprise>Surprise me ↻</button></div></div></div>`}
+      <div class="bw-actions"><button class="bw-primary" data-bw-idea>Try this</button>
+      <button class="bw-quiet" data-bw-surprise>Surprise me ↻</button></div></div></div>`}
     <div class="bw-manage">${d.cards.length<3?bwCardForm():''}</div>`;
 }
 function bwCardForm(){
@@ -119,7 +189,7 @@ function bwActive(d,q,closed){
   const notice=d.event_state&&d.event_state!=='reviewed'?
     `<p role="status">Linked listing needs recheck: ${esc(d.event_state.replaceAll('_',' '))}. Nothing has been replaced.</p>`:'';
   return `${bwDiscovery(d,closed)}
-    <div class="bw-myplan"><span class="bw-kicker">YOUR LITTLE PLAN</span><h3>${esc(q.title||'Nothing pencilled in yet')}</h3>
+    <div class="bw-myplan" id="bw-myplan"><span class="bw-kicker">YOUR LITTLE PLAN</span><h3>${esc(q.title||'Nothing pencilled in yet')}</h3>
     <p>${esc(q.status||'Pick an idea, or make your own.')}${q.scheduled_at?' · '+esc(bwDate(q.scheduled_at)):''}</p>${notice}
     ${closed?`<p>${esc(q.reflection||'')}</p>`:
       `<details class="bw-manual"><summary>${q.status?'Edit my plan':'Make my own plan'}</summary>${bwForm(q,d.cards)}</details>
@@ -146,23 +216,34 @@ function bwQuickEvent(id){
 }
 async function bwCopyInvite(){
   const out=document.getElementById('bw-copy-status');
-  try{await navigator.clipboard.writeText('Hey, fancy doing something fun this week? I found a little idea we could try!');out.textContent='Copied. Send it yourself whenever you like.';}
+  try{await navigator.clipboard.writeText('Hey, fancy doing something fun this week? I found a little idea we could try!');
+    out.textContent='Copied. Send it yourself whenever you like.';}
   catch{out.textContent='Copy this: Hey, fancy doing something fun this week?';}
 }
 function bwBind(el){
   const bind=(attr,fn)=>el.querySelectorAll('[data-bw-'+attr+']').forEach(b=>b.onclick=()=>fn(b.getAttribute('data-bw-'+attr)));
-  bind('remove',id=>bwAct('card_remove',{id}));bind('choose',bwQuickEvent);
+  bind('remove',id=>bwAct('card_remove',{id}));bind('choose',bwQuickEvent);bind('feed-save',bwSaveFeed);
   bind('filter',k=>{bwFilter=k;bwRender(el,bwState);});bind('mode',k=>{bwMode=k;bwRender(el,bwState);});
   bind('refresh',mountBeyond);bind('idea',bwQuickIdea);bind('surprise',()=>{bwSurprise++;bwRender(el,bwState);});
-  bind('copy',bwCopyInvite);
+  bind('copy',bwCopyInvite);bind('enable',value=>bwAct('enable',{enabled:value==='true'}));
+  bind('jump',()=>document.getElementById('bw-myplan')?.scrollIntoView());
+}
+function bwWeekLabel(week){
+  const first=new Date(week+'T00:00:00Z'), last=new Date(first);
+  last.setUTCDate(last.getUTCDate()+6);
+  const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
+  return fmt.format(first)+' – '+fmt.format(last);
 }
 function bwRender(el,d){
   const q=d.quest||{}, closed=['done','skipped'].includes(q.status);
   const retained=d.retained_prior_week?'<p role="status">Previous week data remains locally until you save or delete this week.</p>':'';
-  el.innerHTML=`<div class="bw-top"><span>Week of ${esc(d.week)} · private on this home</span>
-    <button class="bw-quiet" onclick="bwAct('enable',{enabled:${!d.enabled}})">${d.enabled?'Turn off':'Turn on'}</button></div>${retained}
-    ${d.enabled?bwActive(d,q,closed):'<div class="bw-empty"><h3>A little room for joy.</h3><p>Turn this on whenever you feel like exploring. No automatic reminders or invites.</p></div>'}
+  el.innerHTML=`<div class="bw-top"><span>Bonn &amp; Cologne · ${esc(bwWeekLabel(d.week))}</span>
+    ${d.enabled?(q.status?'<button class="bw-quiet" data-bw-jump>My little plan ↓</button>':''):
+      '<button class="bw-primary" data-bw-enable="true">Turn on</button>'}</div>${retained}
+    ${d.enabled?bwActive(d,q,closed):'<div class="bw-empty"><h3>A little room for joy.</h3><p>Turn this on whenever you feel like exploring.</p>' +
+      '<p>No automatic reminders or invites.</p></div>'}
     <details class="bw-settings"><summary>Privacy & controls</summary><p>No cross-device sync or automatic reminders in this view.</p>
+    ${d.enabled?'<button class="bw-quiet" data-bw-enable="false">Turn off</button>':''}
     <button class="bw-quiet" onclick="bwDelete()">Delete private week and listings</button></details>`;
   bwBind(el);
 }
@@ -206,7 +287,8 @@ BEYOND_CSS = r"""
 .bw{margin-bottom:20px;--bw-accent:#315f49;--bw-pale:#eaf3dd;--bw-ink:#19392d;--bw-warm:#f9df9e}
 .bw-hero{position:relative;display:grid;grid-template-columns:1fr 110px;gap:14px;align-items:center;
   padding:clamp(18px,4vw,36px);background:#dceccd;color:#19392d;border-radius:20px;overflow:hidden}
-.card.bw .bw-hero h2{font-size:clamp(1.9rem,4vw,3.8rem)!important;font-weight:740!important;line-height:1.02!important;letter-spacing:-.045em;max-width:20ch;margin:10px 0;color:#19392d}
+.card.bw .bw-hero h2{font-size:clamp(1.9rem,4vw,3.8rem)!important;font-weight:740!important;line-height:1.02!important;
+  letter-spacing:-.045em;max-width:20ch;margin:10px 0;color:#19392d}
 .bw-hero p{margin:0;max-width:42ch;font-size:1rem}.bw-kicker{display:block;font-size:.67rem;font-weight:800;letter-spacing:.13em}
 .bw-sun{position:relative;display:grid;place-items:center;width:108px;height:108px;border-radius:50%;background:#f8cc71;
   color:#325f4a;transform:rotate(-12deg)}.bw-sun span{font-size:72px;line-height:1}.bw-sun i,.bw-sun b{position:absolute;
@@ -218,12 +300,14 @@ BEYOND_CSS = r"""
 .bw-primary,.bw-pill[aria-pressed=true]{background:var(--bw-accent);color:#fff;border-color:var(--bw-accent)}
 .bw-quiet{border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:3px}
 .bw-pills{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0}.bw-pill{font-size:.84rem!important}
-.bw-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:12px 0}
+.bw-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:12px 0}
 .bw-event,.bw-empty,.bw-myplan,.bw-idea{border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.bw-event-art{height:80px;display:grid;place-items:center;font-size:3rem;background:#ffe5a7;color:#854628}
+.bw-event-art{height:64px;display:grid;place-items:center;font-size:2.5rem;background:#ffe5a7;color:#854628}
 .bw-art-1{background:#dce9f4;color:#325675}.bw-art-2{background:#e2d9ec;color:#704d83}
 .bw-event-body{padding:14px;overflow-wrap:anywhere}.card.bw .bw-event h3{font-size:1.15rem!important;line-height:1.2;margin:7px 0}
-.bw-event p{margin:4px 0;font-size:.9rem}.bw-event small{display:block;margin:4px 0;font-size:.76rem}
+.bw-event p{margin:4px 0;font-size:.9rem}.bw-hook{font-weight:650}
+.bw-times{list-style:none;padding:0;margin:6px 0;font-size:.8rem}.bw-times li{margin:2px 0}
+.bw-feed-note,.bw-caveat{font-size:.8rem;opacity:.9}.bw-caveat{line-height:1.35}.bw-event small{display:block;margin:4px 0;font-size:.76rem}
 .bw-tag{font-size:.69rem;font-weight:800;border:1px solid var(--line);border-radius:999px;padding:3px 8px}
 .bw a{color:var(--blue);display:inline-flex;align-items:center;overflow-wrap:anywhere;font-weight:600}.bw-empty,.bw-myplan{padding:18px}
 .bw-empty p,.bw-idea p,.bw-myplan p{margin:5px 0 10px}.bw-sources{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px}
@@ -232,13 +316,18 @@ BEYOND_CSS = r"""
 .card.bw .bw-idea h3{margin:6px 0;font-size:1.13rem;color:var(--bw-ink)}.bw-idea .bw-quiet{color:var(--bw-ink)}
 .bw-myplan{margin-top:18px}.bw-manage,.bw-settings{font-size:.84rem;margin:12px 0}
 .bw details summary{min-height:44px;display:list-item;padding:12px 0;cursor:pointer;font-weight:650}
-.bw-manual{border-top:1px solid var(--line);margin-top:4px}.bw-form{display:grid;gap:6px;max-width:560px;margin:12px 0}
+.bw-card-more{font-size:.76rem}.bw-card-more summary{font-weight:550}.bw-manual{border-top:1px solid var(--line);margin-top:4px}
+.bw-form{display:grid;gap:6px;max-width:560px;margin:12px 0}
 .bw-form label{font-size:.875rem;font-weight:600}.bw-form input,.bw-form select{min-width:0;width:100%}
 .bw button:focus-visible,.bw input:focus-visible,.bw select:focus-visible,.bw a:focus-visible,.bw summary:focus-visible{
   outline:2px solid var(--blue);outline-offset:3px}
 @media(max-width:480px){.bw-hero{grid-template-columns:minmax(0,1fr) 68px;gap:7px;padding:14px}
- .card.bw .bw-hero h2{font-size:1.8rem!important}.bw-hero p{font-size:.87rem;line-height:1.35}.bw-top{margin:4px 0 10px;flex-wrap:nowrap}
- .bw-top span{font-size:.76rem}.bw-pills{gap:4px;margin:4px 0}.bw-pill{padding:7px 9px;font-size:.73rem!important}
- .bw-event-art{height:48px;font-size:2rem}.bw-list{margin:8px 0}.bw-event-body{padding:12px}.bw-sun{width:64px;height:64px}
- .bw-sun span{font-size:44px}.bw-sun i{width:76px;height:76px}.bw-sun b{width:51px;height:51px}.bw-idea{grid-template-columns:44px minmax(0,1fr);gap:10px}.bw-idea-symbol{width:44px;height:44px}}
+ .card.bw .bw-hero h2{font-size:1.62rem!important}.bw-hero p{font-size:.87rem;line-height:1.35}
+ .bw-top{margin:4px 0 5px;flex-wrap:nowrap}.bw-feed-note{font-size:.72rem;margin:5px 0}
+ .bw-top span{font-size:.76rem}.bw-heading{display:grid;grid-template-columns:1fr auto;gap:4px}
+ .bw-heading .bw-kicker{display:none}.card.bw .bw-heading h3{font-size:1.05rem!important}
+ .bw-heading .bw-quiet{font-size:.76rem;padding:6px}.bw-pills{gap:4px;margin:4px 0}.bw-pill{padding:7px 9px;font-size:.73rem!important}
+ .bw-event-art{height:28px;font-size:1.35rem}.bw-list{margin:8px 0}.bw-event-body{padding:12px}.bw-sun{width:64px;height:64px}
+ .bw-sun span{font-size:44px}.bw-sun i{width:76px;height:76px}.bw-sun b{width:51px;height:51px}
+ .bw-idea{grid-template-columns:44px minmax(0,1fr);gap:10px}.bw-idea-symbol{width:44px;height:44px}}
 """

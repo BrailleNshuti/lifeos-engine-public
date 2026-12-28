@@ -31,7 +31,7 @@ from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
 from .beyondui import BEYOND_JS, BEYOND_CSS
-from . import beyond
+from . import beyond, publicfeed
 from .mockui import MOCK_JS, NAV_BUTTON as MOCK_NAV
 from .liveui import LIVE_JS
 from .navui import NAV_CSS, NAV_HTML, NAV_JS; from .projectfocusui import PROJECT_FOCUS_JS
@@ -361,7 +361,7 @@ def _send_beyond_read(handler, home, owner):
     if handler._tailnet() and not owner:
         handler._send_json(403, {"error": "Verified owner required for the private chamber."})
     else:
-        handler._send_guarded(beyond.snapshot(home))
+        handler._send_guarded({**beyond.snapshot(home), "discovery": publicfeed.snapshot()})
 
 
 def _post_authorized(handler, owner):

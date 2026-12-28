@@ -146,7 +146,7 @@ bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,card
  assert.match(html,/Plan this/);assert.match(html,/Price unknown/);
  assert.match(html,/Needs a fresh check/);assert.match(html,/&lt;b&gt;Fictional/);
  assert.doesNotMatch(html,/data-bw-choose="stale"|data-bw-choose="unknown"/);
- assert(html.indexOf('Something to look forward')<html.indexOf('Make my own plan'));
+ assert(html.indexOf('This week around you')<html.indexOf('Make my own plan'));
  bwFilter='free';assert.doesNotMatch(bwCards(cards,false),/Fictional concert|Price unknown/);
  bwFilter='weekend';assert.doesNotMatch(bwCards(cards,false),/Price unknown/);
  bwMode='with_friend';bwQuickEvent('free');await new Promise(r=>setImmediate(r));
