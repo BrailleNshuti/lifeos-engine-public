@@ -121,3 +121,43 @@ async function apiPost(uri, body) {posts.push([uri,body]);return true;}
 })().catch(err=>{console.error(err);process.exitCode=1;});
 """
     _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
+
+@NODE
+def test_discovery_choices_and_state_gates():
+    script = r"""
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+let WRITE_NONCE='invented';
+const posts=[];
+let approved=false;
+function confirm(){return approved;}
+async function apiPost(uri,body){posts.push(body);return null;}
+const cards=[
+ {id:'free',title:'Fictional exhibit',venue:'Imaginary hall',starts_at:'2027-01-09T14:00:00+01:00',
+  checked_at:'2027-01-08T14:00:00+01:00',state:'reviewed',price_kind:'free',price_minor:0,source_url:'https://www.bonn.de/demo'},
+ {id:'stale',title:'Fictional concert',venue:'Imaginary hall',starts_at:'2027-01-10T14:00:00+01:00',
+  checked_at:'2027-01-06T14:00:00+01:00',state:'stale',price_kind:'fixed',price_minor:700,source_url:'https://www.bonn.de/demo2'},
+ {id:'unknown',title:'<b>Fictional</b>',venue:'Imaginary hall',starts_at:'2027-01-06T14:00:00+01:00',
+  checked_at:'2027-01-08T14:00:00+01:00',state:'unknown_price',price_kind:'unknown',price_minor:null,source_url:'https://www.bonn.de/demo3'}
+];
+bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,cards};
+(async()=>{
+ let html=bwActive(bwState,{},false);
+ assert.match(html,/Plan this/);assert.match(html,/Price unknown/);
+ assert.match(html,/Needs a fresh check/);assert.match(html,/&lt;b&gt;Fictional/);
+ assert.doesNotMatch(html,/data-bw-choose="stale"|data-bw-choose="unknown"/);
+ assert(html.indexOf('Something to look forward')<html.indexOf('Make my own plan'));
+ bwFilter='free';assert.doesNotMatch(bwCards(cards,false),/Fictional concert|Price unknown/);
+ bwFilter='weekend';assert.doesNotMatch(bwCards(cards,false),/Price unknown/);
+ bwMode='with_friend';bwQuickEvent('free');await new Promise(r=>setImmediate(r));
+ assert.equal(posts[0].quest.status,'planned');assert.equal(posts[0].quest.mode,'with_friend');
+ assert.equal(posts[0].quest.scheduled_at,cards[0].starts_at);
+ bwQuickEvent('stale');bwQuickEvent('unknown');assert.equal(posts.length,1);
+ bwState.quest={status:'planned'};bwQuickIdea();assert.equal(posts.length,1);
+ approved=true;bwQuickIdea();await new Promise(r=>setImmediate(r));
+ assert.equal(posts[1].quest.status,'draft');assert.equal(posts[1].quest.budget_minor,0);
+ bwState.quest={status:'done'};bwQuickIdea();assert.equal(posts.length,2);
+ assert.doesNotMatch(bwActive(bwState,bwState.quest,true),/data-bw-choose|data-bw-idea/);
+})().catch(err=>{console.error(err);process.exitCode=1;});
+"""
+    _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
