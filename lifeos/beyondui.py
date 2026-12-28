@@ -11,7 +11,8 @@ function beyondPanel(){
 }
 function bwOption(list,v){return list.map(([k,label])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(label)}</option>`).join('');}
 function bwForm(q, cards){
-  const modes=[['solo','Solo'],['with_friend','With a friend'],['optional_shared','Optional shared activity']];
+  const modes=[['solo','Solo'],['with_friend','With a friend'],
+    ['optional_shared','Shared activity (e.g. with my girlfriend)']];
   const capacities=[['rest','Rest'],['micro','Micro · free / ≤30 min'],['normal','Normal · ≤120 min'],['stretch','Stretch · ≤240 min']];
   const steps=[['choose_time','Choose a time'],['check_source','Check source'],['prepare','Prepare one thing'],['go','Go'],['rest','Rest']];
   const fields=(id,label,value,type='text')=>`<label for="bw-${id}">${label}</label>
@@ -150,7 +151,7 @@ async function bwSaveFeed(id){
 }
 function bwDiscovery(d,closed){
   const filters=[['all','All options'],['free','Free'],['weekend','This weekend']];
-  const modes=[['solo','Just me'],['with_friend','With a friend'],['optional_shared','Open to company']];
+  const modes=[['solo','Just me'],['with_friend','With a friend'],['optional_shared','With my girlfriend']];
   const idea=bwIdeas[bwSurprise%bwIdeas.length];
   const picks=(values,selected,kind)=>values.map(([k,label])=>`<button class="bw-pill" aria-pressed="${selected===k}" data-bw-${kind}="${k}">
     ${label}</button>`).join('');

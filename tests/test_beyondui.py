@@ -191,3 +191,24 @@ bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,card
 })().catch(err=>{console.error(err);process.exitCode=1;});
 """
     _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
+
+@NODE
+def test_girlfriend_choice_uses_only_generic_optional_shared_mode():
+    script = r"""
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+let WRITE_NONCE='invented';
+const posts=[];
+async function apiPost(uri,body){posts.push(body);return null;}
+bwState={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,cards:[]};
+(async()=>{
+ const html=bwDiscovery(bwState,false);
+ assert.match(html,/data-bw-mode="optional_shared"[^>]*>\s*With my girlfriend/);
+ assert.match(html,/Just me/);assert.match(html,/With a friend/);
+ bwMode='optional_shared';bwQuickIdea();await new Promise(r=>setImmediate(r));
+ assert.equal(posts[0].quest.mode,'optional_shared');
+ assert.deepEqual(Object.keys(posts[0].quest).sort(),
+  ['status','title','mode','capacity','minutes','budget_minor','place','scheduled_at','reflection','event_id','next_step'].sort());
+})().catch(err=>{console.error(err);process.exitCode=1;});
+"""
+    _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
