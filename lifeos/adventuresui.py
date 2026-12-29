@@ -175,8 +175,9 @@ body.night .aw{--aw-cta:#9bd2ae;--aw-on:#10251c;--aw-soft:#263e32;--aw-warm:#2d2
 .aw .aw-nature .aw-card-top{background:var(--aw-nature)}.aw .aw-cinema .aw-card-top{background:var(--aw-cinema)}
 .aw .aw-card-top:before{content:'';position:absolute;inset:0;z-index:-1;opacity:.20;pointer-events:none;
   background:repeating-linear-gradient(115deg,transparent 0 22px,currentColor 23px 24px,transparent 25px 48px)}
-.aw .aw-nature .aw-card-top:before{background:repeating-radial-gradient(ellipse at 15% 120%,transparent 0 12px,currentColor 13px 14px)}
-.aw .aw-social .aw-card-top:before{background:radial-gradient(currentColor 1.5px,transparent 2px);background-size:18px 18px}
+.aw .aw-nature .aw-card-top:before{background:repeating-linear-gradient(160deg,transparent 0 15px,currentColor 16px 17px)}
+.aw .aw-social .aw-card-top:before{background:repeating-linear-gradient(0deg,currentColor 0 1px,transparent 1px 18px),
+  repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 18px)}
 .aw .aw-cinema .aw-card-top:before{background:repeating-linear-gradient(90deg,currentColor 0 3px,transparent 3px 20px)}
 .aw .aw-icon{font-size:2.1rem;line-height:1}.aw .aw-price{border-radius:999px;background:var(--surface);color:var(--ink);padding:10px 13px;
   font-size:1.05rem;letter-spacing:-.035em;font-weight:750;white-space:nowrap}
