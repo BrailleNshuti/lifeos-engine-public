@@ -73,7 +73,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 let WRITE_NONCE = '';
 assert.match(beyondPanel(), /Open the live private Cockpit/);
-WRITE_NONCE = 'invented-ui-check';
+WRITE_NONCE = 'invented-ui-check';bwLifeView='discover';
 const panel = {innerHTML:'', textContent:'', querySelectorAll:()=>[]};
 const form = {title:'Walk', mode:'solo', capacity:'normal', minutes:'35',
               budget:'12.50', place:'Outdoors', when:'2027-01-05T15:00:00+01:00',
@@ -286,5 +286,159 @@ assert.equal(bwCurrentWeek({starts_at:'2027-03-21T23:00:00Z'}),true);
 assert.equal(bwCurrentWeek({starts_at:'2027-03-28T21:59:59Z'}),true);
 assert.equal(bwCurrentWeek({starts_at:'2027-03-28T22:00:00Z'}),false);
 assert.equal(bwCurrentWeek({starts_at:'2027-03-21T22:59:59Z'}),false);
+"""
+    _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
+
+@NODE
+def test_discover_rerender_preserves_only_in_view_manual_edits():
+    # A tiny ordinary DOM fixture models replacement of controls on innerHTML,
+    # including browser select defaults and focus. No live Cockpit/network.
+    script = r"""
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+let WRITE_NONCE='invented';
+let posts=[],toasts=[],status={textContent:''},pending=null,fail=false;
+const card={id:'saved',title:'Fictional ceramics',venue:'Imaginary studio',
+  starts_at:'2027-01-09T14:00:00+01:00',checked_at:'2027-01-08T14:00:00+01:00',
+  state:'reviewed',price_kind:'free',price_minor:0,source_url:'https://www.bonn.de/demo',quick_minutes:60};
+let state={enabled:true,writable:true,week:'2027-01-04',revision:4,quest:null,cards:[card]};
+let nodes=[],fields=[],details=[],buttons=[],html='',text='',notice=null;
+function attr(markup,name){return markup.match(new RegExp(name+'="([^"]*)"'))?.[1]??'';}
+function make(tag,attributes={}){
+  const n={tagName:tag,id:attributes.id||'',disabled:false,
+    hasAttribute:k=>Object.hasOwn(attributes,k),getAttribute:k=>attributes[k]??null,
+    focus(){document.activeElement=n;}};
+  nodes.push(n);return n;
+}
+const panel={
+  get innerHTML(){return html;},
+  set innerHTML(markup){
+    html=markup;text='';nodes=[];fields=[];details=[];buttons=[];
+    notice=markup.includes('id="bw-plan-conflict"')?{hidden:true}:null;
+    document.activeElement=null;
+    for(const m of markup.matchAll(/<input[^>]*id="([^"]+)"[^>]*>/g)){
+      const n=make('INPUT',{id:m[1]});n.defaultValue=attr(m[0],'value');n.value=n.defaultValue;fields.push(n);
+    }
+    for(const m of markup.matchAll(/<select[^>]*id="([^"]+)"[^>]*>(.*?)<\/select>/gs)){
+      const n=make('SELECT',{id:m[1]});
+      n.options=Array.from(m[2].matchAll(/<option value="([^"]*)"([^>]*)>/g),o=>({
+        value:o[1],defaultSelected:o[2].includes('selected'),disabled:o[2].includes('disabled')}));
+      n.selectedIndex=n.options.findIndex(o=>o.defaultSelected);if(n.selectedIndex===-1)n.selectedIndex=0;
+      Object.defineProperty(n,'value',{get(){return n.options[n.selectedIndex]?.value??'';},
+        set(v){n.selectedIndex=n.options.findIndex(o=>o.value===v);}});
+      fields.push(n);
+    }
+    for(const m of markup.matchAll(/<details[^>]*data-bw-detail="([^"]+)"[^>]*>/g)){
+      const n=make('DETAILS',{'data-bw-detail':m[1]});n.open=false;details.push(n);
+      make('SUMMARY').parentElement=n;
+    }
+    for(const m of markup.matchAll(/<button[^>]*>/g)){
+      const attrs={};
+      for(const a of m[0].matchAll(/(data-bw-[\w-]+)(?:="([^"]*)")?/g))attrs[a[1]]=a[2]??'';
+      if(Object.keys(attrs).length)buttons.push(make('BUTTON',attrs));
+    }
+  },
+  get textContent(){return text;},
+  set textContent(value){this.innerHTML='';text=value;},
+  contains:n=>nodes.includes(n),
+  querySelector:s=>s==='[data-bw-rendered]'&&html.includes('data-bw-rendered')?{}:null,
+  querySelectorAll(s){
+    if(s===bwDraftSelector)return fields;
+    if(s==='details[data-bw-detail][open]')return details.filter(n=>n.open);
+    if(s==='details[data-bw-detail]')return details;
+    if(s==='button,input,select,summary')return nodes.filter(n=>n.tagName!=='DETAILS');
+    const key=s.match(/^\[(data-bw-[\w-]+)\]$/)?.[1];
+    return key?buttons.filter(n=>n.hasAttribute(key)):[];
+  }
+};
+let current=panel;
+const document={activeElement:null,contains:n=>n===current,
+  getElementById:id=>id==='bw-content'?current:id==='bw-guide-status'?status:id==='bw-plan-conflict'?notice:
+    fields.find(n=>n.id===id)||{focus(){document.activeElement=null;}}};
+function render(){current=bwLifeView==='discover'?panel:null;}
+function toast(msg){toasts.push(msg);}
+async function apiPost(uri,body){posts.push(body);return true;}
+async function fetch(uri,opts){
+  assert.equal(uri,'/api/beyond');assert.equal(opts.cache,'no-store');
+  if(fail)return {ok:false};
+  if(pending===true)return new Promise(resolve=>{pending=resolve;});
+  return {ok:true,json:async()=>state};
+}
+const field=id=>fields.find(n=>n.id==='bw-'+id);
+const detail=id=>details.find(n=>n.getAttribute('data-bw-detail')===id);
+const button=(kind,value='')=>buttons.find(n=>n.getAttribute('data-bw-'+kind)===value);
+const click=(kind,value)=>{const b=button(kind,value);b.focus();b.onclick();};
+(async()=>{
+  bwLifeView='discover';
+  assert.doesNotMatch(beyondPanel(),/id="bw-content"[^>]*aria-live/);
+  assert.match(beyondPanel(),/id="bw-guide-status" role="status"/);
+  await mountBeyond();
+  field('budget').value='12.50';field('minutes').value='35';field('when').value='2027-01-07T10:00:00+01:00';
+  field('ctitle').value='Unsaved fictional listing';field('event').value='saved';detail('plan').open=true;detail('add-listing').open=true;
+  click('filter','free');assert.equal(document.activeElement,button('filter','free'));
+  click('mode','with_friend');assert.equal(document.activeElement,button('mode','with_friend'));
+  click('surprise');assert.equal(document.activeElement,button('surprise'));
+  assert.equal(field('budget').value,'12.50');assert.equal(field('minutes').value,'35');
+  assert.equal(field('when').value,'2027-01-07T10:00:00+01:00');assert.equal(field('ctitle').value,'Unsaved fictional listing');
+  assert.equal(field('event').value,'saved');assert(detail('plan').open);assert(detail('add-listing').open);
+  assert.equal(posts.length,0);
+
+  fail=true;const original=field('budget');await mountBeyond();assert.equal(field('budget'),original);
+  assert.match(status.textContent,/unsaved edits/);assert.equal(posts.length,0);fail=false;
+  pending=true;const refresh=mountBeyond();await new Promise(r=>setImmediate(r));
+  field('minutes').value='51';field('minutes').focus();state={...state,revision:5,cards:[]};
+  const resolve=pending;pending=null;resolve({ok:true,json:async()=>state});await refresh;
+  assert.equal(field('minutes').value,'51');assert.equal(document.activeElement,field('minutes'));
+  assert.equal(field('budget').value,'12.50');assert.equal(field('event').selectedIndex,-1);
+  assert.match(status.textContent,/no longer available/);
+  click('filter','all');assert.equal(field('event').selectedIndex,-1);
+  bwSave('draft');assert.equal(posts.length,0);assert.match(toasts.at(-1),/Choose another listing/);
+  field('event').value='';field('event').onchange();assert.doesNotMatch(status.textContent,/no longer available/);bwSave('draft');await new Promise(r=>setImmediate(r));
+  assert.equal(posts.length,1);assert.equal(posts[0].quest.minutes,51);
+  assert.equal(field('budget').value,'0');assert(!detail('plan').open);assert.equal(field('ctitle').value,'');
+
+  field('budget').value='17';pending=true;const late=mountBeyond();await new Promise(r=>setImmediate(r));
+  bwShowLife('overview');bwShowLife('discover');await new Promise(r=>setImmediate(r));
+  const resolveLate=pending;pending=null;resolveLate({ok:true,json:async()=>state});await late;
+  assert.equal(bwState,null); // stale refresh did not mount or restore
+  await mountBeyond();assert.equal(field('budget').value,'0');
+  field('budget').value='17';state={...state,enabled:false};await mountBeyond();
+  assert.equal(field('budget'),undefined);state={...state,enabled:true};await mountBeyond();assert.equal(field('budget').value,'0');
+  field('budget').value='23';state={...state,quest:{status:'done'}};await mountBeyond();
+  assert.equal(field('budget'),undefined);state={...state,quest:null};await mountBeyond();assert.equal(field('budget').value,'0');
+  field('budget').value='30';state={...state,unavailable:true};await mountBeyond();
+  assert.equal(field('budget'),undefined);assert.equal(bwState,null);
+  state={...state,unavailable:false};await mountBeyond();assert.equal(field('budget').value,'0');
+  // Same-week feed-only update preserves edits with no conflict; plan update requires review.
+  field('budget').value='29';field('minutes').value='47';
+  state={...state,revision:6,discovery:{status:'empty',items:[]}};await mountBeyond();
+  assert.equal(field('budget').value,'29');assert.equal(notice.hidden,true);
+  state={...state,revision:7,quest:{status:'draft',title:'Coffee or tea',minutes:22,budget_minor:700}};
+  await mountBeyond();
+  assert.equal(field('title').value,'Coffee or tea');assert.equal(field('budget').value,'29');
+  assert.equal(field('minutes').value,'47');assert.equal(notice.hidden,false);assert(detail('plan').open);
+  assert.match(status.textContent,/saved plan changed/);
+  bwSave('draft');bwFinish('skipped');assert.equal(posts.length,1);
+  click('filter','free');assert.equal(notice.hidden,false);assert.equal(field('budget').value,'29');
+  click('review');assert.equal(notice.hidden,true);
+  bwSave('draft');await new Promise(r=>setImmediate(r));assert.equal(posts.length,2);
+  assert.equal(posts.at(-1).revision,7);assert.equal(posts.at(-1).quest.budget_minor,2900);
+  assert.equal(field('budget').value,'7');assert.equal(notice.hidden,true);
+  // Overlapping refreshes: later response wins; older response cannot resurrect a draft.
+  field('budget').value='31';pending=true;const older=mountBeyond();await new Promise(r=>setImmediate(r));
+  const resolveOlder=pending;pending=null;
+  state={...state,revision:8,quest:{status:'draft',title:'Walk',minutes:15,budget_minor:300}};
+  await mountBeyond();assert.equal(notice.hidden,false);assert.equal(field('budget').value,'31');
+  resolveOlder({ok:true,json:async()=>({...state,revision:7})});await older;
+  assert.equal(bwState.revision,8);assert.equal(field('budget').value,'31');assert.equal(notice.hidden,false);
+  // Rollover and read-only state discard in-view draft, as intended.
+  state={...state,week:'2027-01-11',quest:null,revision:9};await mountBeyond();
+  assert.equal(field('budget').value,'0');assert.equal(notice.hidden,true);
+  field('budget').value='52';state={...state,writable:false};await mountBeyond();
+  assert.equal(field('budget'),undefined);assert.equal(bwState,null);
+  state={...state,writable:true};await mountBeyond();
+  assert.equal(field('budget').value,'0');assert.equal(notice.hidden,true);
+  assert.equal(posts.length,2);
+})().catch(err=>{console.error(err);process.exitCode=1;});
 """
     _node(_escape_source() + "\n" + beyondui.BEYOND_JS + script, "-")
