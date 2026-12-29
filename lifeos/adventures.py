@@ -9,7 +9,7 @@ from . import beyond
 from .store import atomic_write_bytes, store_lock
 
 COST_KEYS = ("admission", "fees", "transit", "extras")
-CATEGORIES = {"watch_sport", "play_sport", "swimming", "games", "food", "culture", "outdoors", "other"}
+CATEGORIES = {"watch_sport", "play_sport", "swimming", "games", "food", "culture", "outdoors", "other", "cinema"}
 STATUSES = {"manual", "listed", "unknown", "cancelled", "sold_out"}
 HARD = 6000
 MAX_BYTES = 192_000
@@ -82,6 +82,46 @@ def material(o):
 def blank():
     return {"records": [], "declines": [], "estimates": []}
 
+ACTIVE = ("tentative", "planned", "confirmed", "done")
+COMMITTED = ("planned", "confirmed", "done", "cancelled")
+
+
+def _check_budget(records, day, amount, replacing=None):
+    if amount is None:
+        return
+    used = sum((r["actualCents"] if r["actualCents"] is not None else r["estimateCents"] or 0)
+               for r in records if r is not replacing and r["date"][:7] == day[:7]
+               and r["status"] in COMMITTED)
+    require(used + amount <= HARD, "Monthly hard limit exceeded.")
+
+
+def _pick(records, declines, active, rec, opt, week, today):
+    require(opt and opt["status"] not in ("cancelled", "sold_out"),
+            "Listing removed, cancelled or sold out.")
+    require(date(opt["date"]) >= today, "This occurrence already passed.")
+    require(not active or active["status"] in ("tentative", "planned"), "Cancel the current plan explicitly.")
+    require(not rec or rec is active, "Previous spending/history retained.")
+    if rec and rec["status"] == "planned" and material(rec["snapshot"]) == material(opt):
+        return
+    quote = opt["cost"]["admission"]
+    _check_budget(records, opt["date"], quote, active)
+    # A lower-bound fare is not a known ticket total.
+    estimate = None if re.match(r"^from\b", opt["caveat"], re.I) else quote
+    if active:
+        records.remove(active)
+    # Picking a card is also an explicit restoration of that option.
+    declines[:] = [d for d in declines if (d["week"], d["id"]) != (week, opt["id"])]
+    records.append(dict(week=week, id=opt["id"], date=opt["date"], status="planned",
+                        estimateCents=estimate, actualCents=None, snapshot=copy.deepcopy(opt)))
+
+
+def _ticket(records, rec, opt, amount):
+    require(rec and rec["status"] == "planned" and cents(amount), "Enter a valid ticket amount for your plan.")
+    require(opt and material(rec["snapshot"]) == material(opt), "Source details changed; select again.")
+    _check_budget(records, rec["date"], amount, rec)
+    rec["estimateCents"] = amount
+
+
 def _confirm_plan(rec, opt, records, today, now, own_cost):
     require(rec and rec["status"]=="tentative" and opt, "Choose a current tentative plan first.")
     require(date(opt["date"])>=today, "This occurrence already passed.")
@@ -91,10 +131,24 @@ def _confirm_plan(rec, opt, records, today, now, own_cost):
         dt.timedelta(0)<=now-checked_time(opt["checkedAt"])<=dt.timedelta(days=1))
     require(ready,"Recheck source and availability before confirming.")
     estimate=total(own_cost(opt)); require(estimate is not None,"Check all cost amounts first.")
-    used=sum((r["actualCents"] if r["actualCents"] is not None else r["estimateCents"] or 0)
-             for r in records if r["date"][:7]==opt["date"][:7] and r["status"] in ("confirmed","done","cancelled"))
-    require(used+estimate<=HARD,"Monthly hard limit exceeded.")
+    _check_budget(records, opt["date"], estimate, rec)
     rec["status"]="confirmed";rec["estimateCents"]=estimate
+
+
+def _action_fields(body):
+    require(type(body) is dict and type(body.get("action")) is str, "Invalid action.")
+    act = body["action"]
+    allowed = {"accept","decline","undo","confirm","complete","cancel","estimate","actual","pick","unpick","ticket"}
+    require(act in allowed, "Unknown action.")
+    keys = {"action","week"} | (set() if act == "undo" else {"id"})
+    if act == "estimate": keys.add("cost")
+    if act == "actual": keys.add("actual")
+    if act == "ticket": keys.add("amount")
+    require(set(body) == keys, "Unexpected action fields.")
+    week = body["week"]; require(date(week).weekday()==5,"Invalid week.")
+    oid = body.get("id")
+    require(act == "undo" or isinstance(oid,str) and ID.fullmatch(oid),"Invalid option ID.")
+    return act, week, oid
 
 
 def transition(guide, previous, body, now):
@@ -103,22 +157,12 @@ def transition(guide, previous, body, now):
     require(now.utcoffset() is not None, "Offset-aware clock required.")
     today=beyond.berlin_now(now).date()
     state = copy.deepcopy(previous)
-    require(type(body) is dict and type(body.get("action")) is str, "Invalid action.")
-    act = body["action"]
-    allowed = {"accept","decline","undo","confirm","complete","cancel","estimate","actual"}
-    require(act in allowed, "Unknown action.")
-    keys = {"action","week"} | (set() if act == "undo" else {"id"})
-    if act == "estimate": keys.add("cost")
-    if act == "actual": keys.add("actual")
-    require(set(body) == keys, "Unexpected action fields.")
-    week = body["week"]; require(date(week).weekday()==5,"Invalid week.")
-    oid = body.get("id")
-    require(oid is None or isinstance(oid,str) and ID.fullmatch(oid),"Invalid option ID.")
+    act, week, oid = _action_fields(body)
     options = {o["id"]:o for w in guide["weeks"] if w["key"]==week for o in w["options"]}
     records, declines, estimates = (state[x] for x in ("records","declines","estimates"))
     require(week in {w["key"] for w in guide["weeks"]} or any(r["week"]==week for r in records),"Unknown weekend.")
     rec = next((r for r in records if r["week"]==week and r["id"]==oid),None)
-    active = next((r for r in records if r["week"]==week and r["status"] in ("tentative","confirmed","done")),None)
+    active = next((r for r in records if r["week"]==week and r["status"] in ACTIVE),None)
     opt = options.get(oid)
     skipped = next((r for r in declines if r["week"]==week and r["id"]==oid),None)
     def own_cost(o):
@@ -139,6 +183,13 @@ def transition(guide, previous, body, now):
         records.append(dict(week=week,id=o["id"],date=o["date"],status="tentative",estimateCents=total(own_cost(o)),actualCents=None,snapshot=copy.deepcopy(o)))
     if act=="accept":
         accept(opt)
+    elif act=="pick":
+        _pick(records, declines, active, rec, opt, week, today)
+    elif act=="unpick":
+        require(rec and rec["status"]=="planned" and rec["actualCents"] is None,"Only uncommitted plans can be removed.")
+        records.remove(rec)
+    elif act=="ticket":
+        _ticket(records, rec, opt, body["amount"])
     elif act=="decline":
         require(opt or rec,"Unknown option.")
         if not skipped:
@@ -161,10 +212,10 @@ def transition(guide, previous, body, now):
     elif act=="confirm":
         _confirm_plan(rec, opt, records, today, now, own_cost)
     elif act=="complete":
-        require(rec and rec["status"]=="confirmed","Confirm the plan first.")
+        require(rec and rec["status"] in ("confirmed","planned"),"Choose the plan first.")
         rec["status"]="done"
     elif act=="cancel":
-        require(rec and rec["status"] in ("tentative","confirmed"),"No active plan to cancel.")
+        require(rec and rec["status"] in ("tentative","confirmed","planned"),"No active plan to cancel.")
         if rec["status"]=="tentative": rec["estimateCents"]=0
         rec["status"]="cancelled"
     elif act=="actual":
@@ -200,12 +251,14 @@ def _validate_state(state):
         require(type(r) is dict and set(r)=={"week","id","date","status","estimateCents","actualCents","snapshot"},"Invalid stored record.")
         k=date(r["week"]); od=date(r["date"])
         require(k.weekday()==5 and abs((od-k).days)<=1 and isinstance(r["id"],str) and ID.fullmatch(r["id"]),"Invalid stored occurrence.")
-        require(r["status"] in ("tentative","confirmed","done","cancelled"),"Invalid stored status.")
+        require(r["status"] in (*ACTIVE,"cancelled"),"Invalid stored status.")
         require(all(r[x] is None or cents(r[x]) for x in ("estimateCents","actualCents")),"Invalid stored amount.")
-        require(r["status"] not in ("confirmed","done") or r["estimateCents"] is not None,"Missing committed estimate.")
+        require(r["status"]!="confirmed" or r["estimateCents"] is not None,"Missing committed estimate.")
+        require(r["status"] not in ("tentative","planned","confirmed") or r["actualCents"] is None,
+                "Active choices cannot have recorded spending.")
         require((r["week"],r["id"]) not in found,"Duplicate stored record.")
         found.add((r["week"],r["id"]))
-        if r["status"] in ("tentative","confirmed","done"):
+        if r["status"] in ACTIVE:
             require(r["week"] not in active,"Multiple stored active choices.");active.add(r["week"])
         snap=r["snapshot"]
         require(type(snap) is dict and snap.get("id")==r["id"] and snap.get("date")==r["date"],"Invalid stored listing.")
