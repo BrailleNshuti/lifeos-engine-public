@@ -60,9 +60,11 @@ function bwForm(q, cards){
     ${fields('when','When (date and time with offset)',q.scheduled_at)}
     <label for="bw-event">Curated event (optional)</label><select class="input" id="bw-event">${bwOption(events,q.event_id||'')}</select>
     <label for="bw-step">Next little step</label><select class="input" id="bw-step">${bwOption(steps,q.next_step||'choose_time')}</select>
-    <div id="bw-plan-conflict" hidden><p>Your saved plan changed while you were editing. Your edits are still here, alongside the refreshed plan values. Check every field before continuing.</p>
+    <div id="bw-plan-conflict" hidden><p>Your saved plan changed while you were editing. Your edits are still here,
+      alongside the refreshed plan values. Check every field before continuing.</p>
       <button class="btn" data-bw-review>I've reviewed these plan values</button></div>
-    <div class="chips"><button class="btn" data-bw-focus="save-draft" onclick="bwSave('draft')">Save draft</button><button class="btn" data-bw-focus="save-plan" onclick="bwSave('planned')">Make a plan</button>
+    <div class="chips"><button class="btn" data-bw-focus="save-draft" onclick="bwSave('draft')">Save draft</button>
+      <button class="btn" data-bw-focus="save-plan" onclick="bwSave('planned')">Make a plan</button>
     </div></div>`;
 }
 function bwPrice(c){
@@ -394,7 +396,8 @@ async function mountBeyond(preserve=true){
       bwState=null;el.textContent='Private chamber unavailable; nothing changed.';bwGuideStatus('');return;
     }
     if(!d.writable){
-      bwState=null;el.textContent='This home is read-only for this chamber. A single authoritative private home is required; cross-device sync is not configured.';
+      bwState=null;el.textContent='This home is read-only for this chamber. A single authoritative private home is required; '+
+        'cross-device sync is not configured.';
       bwGuideStatus('');return;
     }
     const questChanged=keep&&bwQuestKey(bwState.quest)!==bwQuestKey(d.quest);

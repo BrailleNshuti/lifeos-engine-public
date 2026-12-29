@@ -57,7 +57,8 @@ def guide_checked(guide):
         require(type(opts) is list and len(opts) <= 12, "Invalid option list.")
         ids = set()
         for o in opts:
-            require(type(o) is dict and set(o) == {"id","category","title","venue","date","time","status","checkedAt","sourceUrl","caveat","cost"}, "Invalid option fields.")
+            require(type(o) is dict and set(o) == {"id", "category", "title", "venue", "date", "time",
+                    "status", "checkedAt", "sourceUrl", "caveat", "cost"}, "Invalid option fields.")
             require(isinstance(o["id"], str) and ID.fullmatch(o["id"]) and o["id"] not in ids, "Invalid/duplicate option ID.")
             ids.add(o["id"])
             require(o["category"] in CATEGORIES and o["status"] in STATUSES, "Invalid category or status.")
@@ -80,6 +81,21 @@ def material(o):
 
 def blank():
     return {"records": [], "declines": [], "estimates": []}
+
+def _confirm_plan(rec, opt, records, today, now, own_cost):
+    require(rec and rec["status"]=="tentative" and opt, "Choose a current tentative plan first.")
+    require(date(opt["date"])>=today, "This occurrence already passed.")
+    require(material(rec["snapshot"])==material(opt), "Source details changed; select again.")
+    ready = opt["status"]=="manual" or (
+        opt["status"]=="listed" and opt["checkedAt"] and
+        dt.timedelta(0)<=now-checked_time(opt["checkedAt"])<=dt.timedelta(days=1))
+    require(ready,"Recheck source and availability before confirming.")
+    estimate=total(own_cost(opt)); require(estimate is not None,"Check all cost amounts first.")
+    used=sum((r["actualCents"] if r["actualCents"] is not None else r["estimateCents"] or 0)
+             for r in records if r["date"][:7]==opt["date"][:7] and r["status"] in ("confirmed","done","cancelled"))
+    require(used+estimate<=HARD,"Monthly hard limit exceeded.")
+    rec["status"]="confirmed";rec["estimateCents"]=estimate
+
 
 def transition(guide, previous, body, now):
     """Only a typed action; state is supplied by the private authority, never the client."""
@@ -143,16 +159,7 @@ def transition(guide, previous, body, now):
         estimates.append(dict(week=week,id=oid,cost=cost,material=material(opt)))
         if rec: rec["estimateCents"]=total(cost)
     elif act=="confirm":
-        require(rec and rec["status"]=="tentative" and opt,"Choose a current tentative plan first.")
-        require(date(opt["date"])>=today,"This occurrence already passed.")
-        require(material(rec["snapshot"])==material(opt),"Source details changed; select again.")
-        ready=opt["status"]=="manual" or opt["status"]=="listed" and opt["checkedAt"] and dt.timedelta(0)<=now-checked_time(opt["checkedAt"])<=dt.timedelta(days=1)
-        require(ready,"Recheck source and availability before confirming.")
-        estimate=total(own_cost(opt)); require(estimate is not None,"Check all cost amounts first.")
-        used=sum((r["actualCents"] if r["actualCents"] is not None else r["estimateCents"] or 0)
-                 for r in records if r["date"][:7]==opt["date"][:7] and r["status"] in ("confirmed","done","cancelled"))
-        require(used+estimate<=HARD,"Monthly hard limit exceeded.")
-        rec["status"]="confirmed";rec["estimateCents"]=estimate
+        _confirm_plan(rec, opt, records, today, now, own_cost)
     elif act=="complete":
         require(rec and rec["status"]=="confirmed","Confirm the plan first.")
         rec["status"]="done"
@@ -167,7 +174,7 @@ def transition(guide, previous, body, now):
 
 def _paths(home):
     home = beyond.authority_home(home)
-    beyond._writable(home)
+    require(not beyond.is_git_home(home), "Use a separate authoritative private home. Git-home sync is not configured.")
     folder = Path(home)/".lifeos-private"
     require(folder.is_dir() and not folder.is_symlink(), "Private adventure guide is not configured.")
     guide = folder/"adventures-guide.json"
@@ -217,7 +224,8 @@ def _validate_state(state):
                 require(type(m) is dict and set(m)=={"date","title","venue","time","sourceUrl","status","cost"},"Invalid estimate source.")
                 date(m["date"]);valid_cost(m["cost"])
                 require(all(isinstance(m[k],str) and len(m[k])<=800 for k in ("title","venue","time")) and m["status"] in STATUSES,"Invalid estimate source.")
-                require(m["sourceUrl"] is None or isinstance(m["sourceUrl"],str) and len(m["sourceUrl"])<=700 and URL.fullmatch(m["sourceUrl"]),"Invalid estimate URL.")
+                require(m["sourceUrl"] is None or isinstance(m["sourceUrl"],str) and len(m["sourceUrl"])<=700
+                        and URL.fullmatch(m["sourceUrl"]), "Invalid estimate URL.")
             else:require(type(row[extra]) is bool,"Invalid stored decline.")
     return state
 

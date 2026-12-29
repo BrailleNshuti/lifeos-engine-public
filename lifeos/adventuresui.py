@@ -16,7 +16,8 @@ function createAdventureCalendar(input, initial = {}, clock = () => new Date()) 
   const esc = x => String(x ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const money = n => new Intl.NumberFormat('en-DE',{style:'currency',currency:'EUR'}).format(n/100);
   const fmtDate = s => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(s+'T00:00:00Z'));
-  const categories = {watch_sport:'Watch sport',play_sport:'Play sport',swimming:'Swimming',games:'Games',food:'Food & restaurants',culture:'Culture',outdoors:'Outdoors',other:'Explore'};
+  const categories = {watch_sport:'Watch sport',play_sport:'Play sport',swimming:'Swimming',games:'Games',food:'Food & restaurants',culture:'Culture',
+    outdoors:'Outdoors',other:'Explore'};
   const costs = ['admission','fees','transit','extras'];
   const total = o => costs.every(key=>integer(o.cost[key])) ? costs.reduce((a,k)=>a+o.cost[k],0) : null;
   // Organizer links are permitted only as exact, preverified caller-supplied values.
@@ -33,10 +34,12 @@ function createAdventureCalendar(input, initial = {}, clock = () => new Date()) 
     assert(new Set(w.options.map(o=>o.id)).size===w.options.length,'Duplicate option');
     for(const o of w.options){
       assert(typeof o.id==='string'&&/^[a-zA-Z0-9_-]{1,48}$/.test(o.id)&&Object.hasOwn(categories,o.category),'Invalid option');
-      assert(typeof o.title==='string'&&typeof o.venue==='string'&&dateOK(o.date)&&[shift(w.key,-1),w.key,shift(w.key,1)].includes(o.date),'Invalid option date');
+      assert(typeof o.title==='string'&&typeof o.venue==='string'&&dateOK(o.date)&&[shift(w.key,-1),w.key,shift(w.key,1)].includes(o.date),
+        'Invalid option date');
       assert(['manual','listed','unknown','cancelled','sold_out'].includes(o.status),'Invalid status');
       assert(o.sourceUrl===null?o.status==='manual':canonical(o.sourceUrl)&&o.status!=='manual','Invalid source');
-      assert(o.checkedAt===null || (typeof o.checkedAt==='string'&&Number.isFinite(Date.parse(o.checkedAt))&&/(?:Z|[+-]\d\d:\d\d)$/.test(o.checkedAt)),'Invalid check time');
+      assert(o.checkedAt===null || (typeof o.checkedAt==='string'&&Number.isFinite(Date.parse(o.checkedAt))&&
+        /(?:Z|[+-]\d\d:\d\d)$/.test(o.checkedAt)),'Invalid check time');
       assert(o.cost&&costs.every(k=>o.cost[k]===null||integer(o.cost[k])),'Invalid cost');
       assert(total(o)===null||Number.isSafeInteger(total(o)),'Invalid total');
     }
@@ -114,7 +117,8 @@ function createAdventureCalendar(input, initial = {}, clock = () => new Date()) 
     const records=state.records.filter(r=>r.date.slice(0,7)===month);
     const used=records.reduce((a,r)=>a+spend(r),0);
     const pendingUnknown=records.filter(r=>r.status==='tentative'&&ownTotal(r.week,option(r.week,r.id))===null).length;
-    return {used,target:TARGET,hard:HARD,remaining:Math.max(0,HARD-used),pendingUnknown,pendingCancellation:records.filter(r=>r.status==='cancelled'&&r.actualCents===null).length,overLimit:used>HARD};
+    return {used,target:TARGET,hard:HARD,remaining:Math.max(0,HARD-used),pendingUnknown,pendingCancellation:records.filter(r=>r.status==='cancelled'&&
+      r.actualCents===null).length,overLimit:used>HARD};
   };
   const candidates=key=>{
     const w=week(key), blocked=new Set(declined(key)), chosen=active(key);
@@ -128,10 +132,12 @@ function createAdventureCalendar(input, initial = {}, clock = () => new Date()) 
     return pool;
   };
   function accept(key,id){
-    const o=currentOption(key,id), a=active(key);assert(o&&eligible(o),'Listing is removed, cancelled or sold out');assert(o.date>=localDate(),'This occurrence already passed');
+    const o=currentOption(key,id), a=active(key);assert(o&&eligible(o),'Listing is removed, cancelled or sold out');assert(o.date>=localDate(),
+      'This occurrence already passed');
     assert(!declined(key).includes(id),'Restore this option before accepting it');
     if(a){assert(a.id===id,'Decline the existing tentative choice or cancel the confirmed plan first');return;}
-    const old=record(key,id);assert(!old||old.status==='cancelled'&&old.actualCents===null&&old.estimateCents===0,'Previous spending kept; choose another option');
+    const old=record(key,id);assert(!old||old.status==='cancelled'&&old.actualCents===null&&old.estimateCents===0,
+      'Previous spending kept; choose another option');
     if(old)state.records=state.records.filter(r=>r!==old);
     state.records.push({week:key,id,date:o.date,status:'tentative',estimateCents:ownTotal(key,o),actualCents:null,snapshot:copy(o)});
   }
@@ -181,31 +187,42 @@ function createAdventureCalendar(input, initial = {}, clock = () => new Date()) 
   const upcoming=()=>weeks.find(w=>shift(w.key,1)>=localDate());
   function card(key,o,selected=false){
     const r=record(key,o.id), committed=r&&r.status!=='tentative';
-    const t=committed?(r.actualCents??r.estimateCents):ownTotal(key,o), checked=age(o), stale=o.status!=='manual'&&(checked===null||checked<0||checked>86400000);
+    const t=committed?(r.actualCents??r.estimateCents):ownTotal(key,o), checked=age(o), stale=o.status!=='manual'&&(checked===null||checked<0||
+      checked>86400000);
     const label=selected?(r.status==='tentative'?'Tentative choice':r.status==='confirmed'?'Confirmed by me':r.status==='done'?'Done':'Cancelled'):
       (stale?'Needs source recheck':o.status==='listed'?'Organizer listing':o.status==='manual'?'Personal idea':'Availability unknown');
     const action=(act,text)=>'<button data-ac-action="'+act+'" data-ac-week="'+esc(key)+'" data-ac-id="'+esc(o.id)+'">'+text+'</button>';
     const editable=!selected||r?.status==='tentative';
     const isRemoved=!!o.removed;
     const breakdown=ownCosts(key,o);
-    const labels={admission:'Own ticket / restaurant total (include tickets you pay for)',fees:'Mandatory fees',transit:'Round-trip travel',extras:'Other own spending'};
+    const labels={admission:'Own ticket / restaurant total (include tickets you pay for)',fees:'Mandatory fees',transit:'Round-trip travel',extras:
+      'Other own spending'};
     const totals='<details class="ac-cost"><summary>Cost breakdown / estimate</summary><p>Estimate only, not a payment or proof of availability.</p>'+
-      costs.map(k=>'<label>'+esc(labels[k])+' (€)<input type="text" inputmode="decimal" data-ac-cost="'+k+'" value="'+esc(euroText(breakdown[k]))+'"'+(!editable||isRemoved?' disabled':'')+'></label>').join('')+
+      costs.map(k=>'<label>'+esc(labels[k])+' (€)<input type="text" inputmode="decimal" data-ac-cost="'+k+'" value="'+esc(euroText(breakdown[k]))+'"'+
+        (!editable||isRemoved?' disabled':'')+'></label>').join('')+
       (editable&&!isRemoved?action('estimate','Save my estimate'):'')+'</details>';
-    const actual=(r&&['done','cancelled'].includes(r.status))?'<label>Actual amount paid / nonrefundable (€), if known<input type="text" inputmode="decimal" data-ac-actual value="'+esc(euroText(r.actualCents))+'"></label>'+action('actual','Record actual expense'):'';
+    const actual=(r&&['done','cancelled'].includes(r.status))?
+      '<label>Actual amount paid / nonrefundable (€), if known<input type="text" inputmode="decimal" data-ac-actual value="'+
+      esc(euroText(r.actualCents))+'"></label>'+action('actual','Record actual expense'):'';
     let actions='';
     if(!selected)actions=action('accept','Accept plan')+action('decline','Show me something else');
     else if(r.status==='tentative')actions=(!isRemoved?action('confirm','Confirm my plan'):'')+action('decline','Decline / show another');
     else if(r.status==='confirmed')actions=action('complete','Done')+action('cancel','Cancel my plan');
-    return '<article class="ac-card" data-ac-card-week="'+esc(key)+'" data-ac-card-id="'+esc(o.id)+'"><span class="ac-tag">'+esc(categories[o.category])+' · '+esc(label)+'</span><h3 tabindex="-1">'+esc(o.title)+'</h3><p>'+
+    return '<article class="ac-card" data-ac-card-week="'+esc(key)+'" data-ac-card-id="'+esc(o.id)+'"><span class="ac-tag">'+
+      esc(categories[o.category])+' · '+esc(label)+'</span><h3 tabindex="-1">'+esc(o.title)+'</h3><p>'+
       esc(fmtDate(o.date))+' '+esc(o.time)+' · '+esc(o.venue)+'</p><strong>'+
       (t===null?'Total not yet known':money(t))+'</strong><p class="ac-note">'+
-      (committed?r.actualCents!==null?'Recorded actual.':r.status==='cancelled'?'Pending cancellation expense; estimate retained.':'Reserved estimate, actual not recorded.':'Your planning estimate, not actual.')+' '+
-      (o.status==='manual'?'Manual idea.':o.cost.admission===null?'Listed admission unknown.':'Listed admission '+money(o.cost.admission)+'.')+' '+esc(o.caveat||'')+
+      (committed?r.actualCents!==null?'Recorded actual.':r.status==='cancelled'?'Pending cancellation expense; estimate retained.':
+        'Reserved estimate, actual not recorded.':'Your planning estimate, not actual.')+' '+
+      (o.status==='manual'?'Manual idea.':o.cost.admission===null?'Listed admission unknown.':'Listed admission '+money(o.cost.admission)+'.')+' '+
+        esc(o.caveat||'')+
       (t===null?' Check admission, fees and round-trip travel.':committed?'':' Includes entered admission, fees, travel and extras.')+'</p>'+
-      (o.status!=='manual'?'<p class="ac-note">Source: '+esc(o.status.replace('_',' '))+(stale?' · needs fresh check':' · checked recently')+'. Availability is not guaranteed.</p>':'')+
-      (isRemoved?'<p role="status">No longer in the current guide; retained as your own plan. Recheck before going.</p>':o.changed?'<p role="status">Guide details changed; original plan and spending retained. Recheck before going.</p>':'')+
-      (o.sourceUrl&&canonical(o.sourceUrl)?'<a href="'+esc(o.sourceUrl)+'" rel="noopener noreferrer" target="_blank">Check official source ↗</a>':o.status==='manual'?'<small>Not a listing.</small>':'<small>Source needs a new verified link.</small>')+
+      (o.status!=='manual'?'<p class="ac-note">Source: '+esc(o.status.replace('_',' '))+(stale?' · needs fresh check':' · checked recently')+
+        '. Availability is not guaranteed.</p>':'')+
+      (isRemoved?'<p role="status">No longer in the current guide; retained as your own plan. Recheck before going.</p>':o.changed?
+        '<p role="status">Guide details changed; original plan and spending retained. Recheck before going.</p>':'')+
+      (o.sourceUrl&&canonical(o.sourceUrl)?'<a href="'+esc(o.sourceUrl)+'" rel="noopener noreferrer" target="_blank">Check official source ↗</a>':
+        o.status==='manual'?'<small>Not a listing.</small>':'<small>Source needs a new verified link.</small>')+
       totals+actual+'<div class="ac-actions">'+actions+'</div></article>';
   }
   function render(key=upcoming()?.key||weeks.at(-1)?.key){
@@ -216,9 +233,12 @@ function createAdventureCalendar(input, initial = {}, clock = () => new Date()) 
     const alt=primary?pool.find(o=>o.category!==primary.category):null;
     const cancelled=state.records.filter(r=>r.week===key&&r.status==='cancelled');
     const months=Array.from(new Set(weeks.map(x=>x.key.slice(0,7))));
-    return '<section class="ac"><header class="ac-hero"><p>MAKE A LITTLE ROOM FOR LIFE</p><h2>'+(key===upcoming()?.key?'This weekend':shift(key,1)<localDate()?'Weekend history':'Weekend plan')+'</h2><p>'+esc(fmtDate(key))+' · Your choice, not an obligation.</p></header>'+
-      '<div role="status" class="ac-budget">'+esc((primary?.date||key).slice(0,7))+' budget: '+money(budget.used)+' committed / '+money(TARGET)+' target · '+money(HARD)+' limit'+
-      (budget.pendingUnknown?' · '+budget.pendingUnknown+' tentative unknown cost':'')+(budget.pendingCancellation?' · '+budget.pendingCancellation+' pending cancellation expense':'')+'</div>'+
+    return '<section class="ac"><header class="ac-hero"><p>MAKE A LITTLE ROOM FOR LIFE</p><h2>'+(key===upcoming()?.key?'This weekend':shift(key,
+      1)<localDate()?'Weekend history':'Weekend plan')+'</h2><p>'+esc(fmtDate(key))+' · Your choice, not an obligation.</p></header>'+
+      '<div role="status" class="ac-budget">'+esc((primary?.date||key).slice(0,7))+' budget: '+money(budget.used)+' committed / '+money(TARGET)+
+        ' target · '+money(HARD)+' limit'+
+      (budget.pendingUnknown?' · '+budget.pendingUnknown+' tentative unknown cost':'')+(budget.pendingCancellation?' · '+budget.pendingCancellation+
+        ' pending cancellation expense':'')+'</div>'+
       (primary?card(key,primary,!!a):'<p>No verified alternative yet. Try a personal walk or check the official sources.</p>')+
       (!a&&alt?'<details><summary>Something different</summary>'+card(key,alt)+'</details>':'')+
       (declined(key).length?'<button data-ac-action="undo" data-ac-week="'+esc(key)+'">Undo last decline</button>':'')+
@@ -232,7 +252,20 @@ function createAdventureCalendar(input, initial = {}, clock = () => new Date()) 
        (trip.budgetCents===null?'Budget not set':money(trip.budgetCents))+' · not included in local monthly cap.</p></aside>':'')+
        '<p class="ac-note">No tickets, invitations or bookings are sent. Confirmed means your own plan only.</p></section>';
   }
-  const css=".ac-cost label,.ac-card>label{display:grid;gap:4px;margin:8px 0}.ac-cost input,.ac-card>label input{min-height:44px;width:100%;max-width:16rem;font:inherit}.ac{font:inherit;color:inherit;max-width:980px;margin:auto}.ac-hero{border-radius:24px;padding:24px;background:#dceccd;color:#19392d}.ac-hero h2{font-size:clamp(1.6rem,6vw,2.7rem);margin:.3em 0}.ac-tag,.ac-note{font-size:.84rem}.ac-card,.ac-budget,.ac-month,.ac aside{padding:16px;border:1px solid #9fa99b;border-radius:16px;margin:12px 0;overflow-wrap:anywhere}.ac-actions,.ac-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ac button{font:inherit;min-height:44px;padding:8px 14px;border:1px solid #315f49;border-radius:12px;background:transparent;color:inherit;cursor:pointer}.ac button[data-ac-action=accept],.ac button[aria-pressed=true]{background:#315f49;color:#fff}.ac-grid small{display:block}.ac button:focus-visible,.ac a:focus-visible,.ac summary:focus-visible{outline:2px solid #315f49;outline-offset:3px}@media(max-width:480px){.ac-actions button{width:100%}.ac-hero,.ac-card{padding:14px}.ac-grid button{flex:1 1 43%;min-width:0}}";
+  const css='.ac-cost label,.ac-card>label{display:grid;gap:4px;margin:8px 0}.ac-cost input,.ac-card>label input{min-height:44px;'+
+    'width:100%;max-width:16rem;font:inherit}.ac{font:inherit;color:inherit;'+
+    'max-width:980px;margin:auto}.ac-hero{border-radius:24px;padding:24px;'+
+    'background:#dceccd;color:#19392d}.ac-hero h2{font-size:clamp(1.6rem,6vw,2.7rem);'+
+    'margin:.3em 0}.ac-tag,.ac-note{font-size:.84rem}.ac-card,.ac-budget,.ac-month,.ac aside{padding:16px;'+
+    'border:1px solid #9fa99b;border-radius:16px;margin:12px 0;overflow-wrap:anywhere}'+
+    '.ac-actions,.ac-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}'+
+    '.ac button{font:inherit;min-height:44px;padding:8px 14px;border:1px solid #315f49;'+
+    'border-radius:12px;background:transparent;color:inherit;cursor:pointer}'+
+    '.ac button[data-ac-action=accept],.ac button[aria-pressed=true]{background:#315f49;'+
+    'color:#fff}.ac-grid small{display:block}.ac button:focus-visible,.ac a:focus-visible,.ac summary:focus-visible{outline:2px solid #315f49;'+
+    'outline-offset:3px}@media(max-width:480px){.ac-actions button{width:100%}'+
+    '.ac-hero,.ac-card{padding:14px}.ac-grid button{flex:1 1 43%;min-width:0}'+
+    '}';
   function mount(root, onChange=()=>{}, adapter=null, initialKey=null, initialMessage=''){
     let key=weeks.some(w=>w.key===initialKey)?initialKey:(upcoming()?.key||weeks.at(-1)?.key), pending=false;
     const draw=message=>{
@@ -278,7 +311,8 @@ function createAdventureCalendar(input, initial = {}, clock = () => new Date()) 
           }else{
             const actions={accept,decline,undo,confirm,complete,cancel};assert(actions[action],'Unknown action');actions[action](k,id);
           }
-          key=k;draw(action==='accept'?'Tentative plan selected. Nothing booked.':action==='confirm'?'Your own plan confirmed. Nothing booked.':action==='estimate'?'Your estimate updated. No payment made.':'Plan updated.');onChange(snapshot());
+          key=k;draw(action==='accept'?'Tentative plan selected. Nothing booked.':action==='confirm'?'Your own plan confirmed. Nothing booked.':
+            action==='estimate'?'Your estimate updated. No payment made.':'Plan updated.');onChange(snapshot());
         }
       }catch(err){const status=root.querySelector('[data-ac-status]');if(status)status.textContent=err.message;return;}
       root.querySelector('.ac-card h3')?.focus({preventScroll:true});
@@ -330,12 +364,15 @@ async function mountAdventurePreview(){
     root.textContent='Open the live private Cockpit to use Adventures. No plans are embedded in saved exports.';
     return;
   }
-  let status=root.querySelector('[data-ac-live-status]'),body=root.querySelector('[data-ac-live-body]'),review=root.querySelector('[data-ac-review]'),discard=root.querySelector('[data-ac-discard]');
+  let status=root.querySelector('[data-ac-live-status]'),body=root.querySelector('[data-ac-live-body]'),review=root.querySelector('[data-ac-review]'),
+    discard=root.querySelector('[data-ac-discard]');
   if(!status||!body||!review||!discard){
     status=document.createElement('p');status.dataset.acLiveStatus='';status.setAttribute('role','status');
     const reload=document.createElement('button');reload.className='btn';reload.textContent='Refresh guide & saved plans';reload.onclick=mountAdventurePreview;
-    review=document.createElement('button');review.dataset.acReview='';review.className='btn';review.textContent='Review complete - keep my edits';review.hidden=true;
-    discard=document.createElement('button');discard.dataset.acDiscard='';discard.className='btn';discard.textContent='Discard unsaved cost edits';discard.hidden=true;
+    review=document.createElement('button');review.dataset.acReview='';review.className='btn';review.textContent='Review complete - keep my edits';
+      review.hidden=true;
+    discard=document.createElement('button');discard.dataset.acDiscard='';discard.className='btn';discard.textContent='Discard unsaved cost edits';
+      discard.hidden=true;
     body=document.createElement('div');body.dataset.acLiveBody='';
     body.addEventListener('input',e=>{acCaptureDraft(e);discard.hidden=!acDrafts.size;});
     root.replaceChildren(status,reload,review,discard,body);
@@ -347,7 +384,9 @@ async function mountAdventurePreview(){
     if(!view||typeof view.version!=='string'||!view.guide||!view.state)throw Error('Adventure plans are unavailable.');
     if(acLastVersion!==null&&acLastVersion!==view.version&&acDrafts.size)acReviewRequired=true;
     acLastVersion=view.version;review.hidden=!(acReviewRequired&&acDrafts.size);discard.hidden=!acDrafts.size;
-    status.textContent=acReviewRequired&&acDrafts.size?'Your guide or saved plans changed. Review the current details before keeping your unsaved edits.':acDrafts.size?'Unsaved cost edits are retained on this page.':'';
+    status.textContent=acReviewRequired&&acDrafts.size?
+      'Your guide or saved plans changed. Review the current details before keeping your unsaved edits.':acDrafts.size?
+      'Unsaved cost edits are retained on this page.':'';
     const calendar=createAdventureCalendar(view.guide,view.state);
     calendar.mount(body,()=>{},{
       browse(k){acSelectedWeek=k;},
@@ -361,11 +400,13 @@ async function mountAdventurePreview(){
             body:JSON.stringify({version:view.version,action})});
           data=await r.json();
         }catch(e){throw Error('Save result unavailable. Refresh and review before retrying.');}
-        if(!r.ok)throw Error(r.status>=500?'Save result unavailable. Refresh and review before retrying.':data.error||'Not saved; refresh and review before retrying.');
+        if(!r.ok)throw Error(r.status>=500?'Save result unavailable. Refresh and review before retrying.':data.error||
+          'Not saved; refresh and review before retrying.');
         if(!here())return;
         acClearSubmitted(action,prior);
         acSelectedWeek=k;
-        paint(data,action.action==='accept'?'Tentative choice saved. Nothing booked.':action.action==='confirm'?'Your plan saved. Nothing booked.':'Plan updated.');
+        paint(data,action.action==='accept'?'Tentative choice saved. Nothing booked.':action.action==='confirm'?'Your plan saved. Nothing booked.':
+          'Plan updated.');
         body.querySelector('.ac-card h3')?.focus({preventScroll:true});
       }
     },acSelectedWeek,message);

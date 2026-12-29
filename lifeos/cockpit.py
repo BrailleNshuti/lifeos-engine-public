@@ -376,6 +376,29 @@ def _apply_beyond(home, body):
     return beyond.apply(home, body)
 
 
+def _send_private_chamber_read(handler, home, owner, path):
+    if path == "/api/beyond":
+        _send_beyond_read(handler, home, owner)
+        return
+    if handler._tailnet() and not owner:
+        handler._send_json(403, {"error": "Verified owner required for the private chamber."})
+        return
+    try:
+        handler._send_guarded(adventures.snapshot(home))
+    except (ValueError, OSError, TypeError, KeyError):
+        handler._send_json(503, {"error": "Private adventure guide is not available."})
+
+
+def _write_private_chamber(handler, home, body, path):
+    if path == "/api/beyond":
+        handler._send_json(200, {"ok": True, "result": _apply_beyond(home, body)})
+        return
+    try:
+        handler._send_guarded(adventures.apply(home, body))
+    except (OSError, KeyError, TypeError):
+        handler._send_json(503, {"error": "Private adventure data unavailable; refresh before retrying."})
+
+
 def _post_authorized(handler, owner):
     if not handler._trusted_host() or not handler._authorized_write() or not handler._person_ok() or not handler._has_session():
         handler._send_json(403, {"error": "Local cockpit authorization required."})
@@ -491,17 +514,8 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             if parsed.path == "/api/version":
                 self._send_json(200, _synced_versions(home))
                 return
-            if parsed.path == "/api/beyond":
-                _send_beyond_read(self, home, owner)
-                return
-            if parsed.path == "/api/adventures":
-                if self._tailnet() and not owner:
-                    self._send_json(403, {"error": "Verified owner required for the private chamber."})
-                    return
-                try:
-                    self._send_guarded(adventures.snapshot(home))
-                except (ValueError, OSError, TypeError, KeyError):
-                    self._send_json(503, {"error": "Private adventure guide is not available."})
+            if parsed.path in ("/api/beyond", "/api/adventures"):
+                _send_private_chamber_read(self, home, owner, parsed.path)
                 return
             if parsed.path == "/api/state":
                 stamp = versions(home)
@@ -560,14 +574,8 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     line = _write_log(home, body)
                     self._send_json(200, {"ok": True, "line": line})
                     return
-                if parsed.path == "/api/beyond":
-                    self._send_json(200, {"ok": True, "result": _apply_beyond(home, body)})
-                    return
-                if parsed.path == "/api/adventures":
-                    try:
-                        self._send_guarded(adventures.apply(home, body))
-                    except (OSError, KeyError, TypeError):
-                        self._send_json(503, {"error": "Private adventure data unavailable; refresh before retrying."})
+                if parsed.path in ("/api/beyond", "/api/adventures"):
+                    _write_private_chamber(self, home, body, parsed.path)
                     return
                 if parsed.path in WRITES:
                     self._send_json(200, {"ok": True, "result": WRITES[parsed.path](home, body)})
