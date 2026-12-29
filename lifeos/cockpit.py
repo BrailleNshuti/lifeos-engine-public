@@ -31,6 +31,8 @@ from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
 from .lifeui import LIFE_JS
 from .beyondui import BEYOND_JS, BEYOND_CSS
+from .adventuresui import ADVENTURES_JS
+from . import adventures
 from . import beyond, publicfeed
 from .mockui import MOCK_JS, NAV_BUTTON as MOCK_NAV
 from .liveui import LIVE_JS
@@ -295,7 +297,7 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
             .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
             .replace("__LIFEOS_RADAR_NAV__", RADAR_NAV)
             .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV + MOCK_NAV)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + BEYOND_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + PROJECT_FOCUS_JS + PRIORITY_JS + WEEKLY_JS + LEARN_JS)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + BEYOND_JS + ADVENTURES_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + PROJECT_FOCUS_JS + PRIORITY_JS + WEEKLY_JS + LEARN_JS)
             .replace("__LIFEOS_LIVE_JS__", LIVE_JS)
             .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LAYOUT_CSS + LEARN_CSS + BEYOND_CSS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
@@ -378,7 +380,7 @@ def _post_authorized(handler, owner):
     if not handler._trusted_host() or not handler._authorized_write() or not handler._person_ok() or not handler._has_session():
         handler._send_json(403, {"error": "Local cockpit authorization required."})
         return False
-    if urlparse(handler.path).path == "/api/beyond" and handler._tailnet() and not owner:
+    if urlparse(handler.path).path in ("/api/beyond", "/api/adventures") and handler._tailnet() and not owner:
         handler._send_json(403, {"error": "Verified owner required for the private chamber."})
         return False
     return True
@@ -492,6 +494,15 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
             if parsed.path == "/api/beyond":
                 _send_beyond_read(self, home, owner)
                 return
+            if parsed.path == "/api/adventures":
+                if self._tailnet() and not owner:
+                    self._send_json(403, {"error": "Verified owner required for the private chamber."})
+                    return
+                try:
+                    self._send_guarded(adventures.snapshot(home))
+                except (ValueError, OSError, TypeError, KeyError):
+                    self._send_json(503, {"error": "Private adventure guide is not available."})
+                return
             if parsed.path == "/api/state":
                 stamp = versions(home)
                 self._send_guarded({**build_cockpit_data(home), "live_version": stamp})
@@ -542,7 +553,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 return
             try:
                 raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
-                body = json.loads(raw, object_pairs_hook=beyond.unique_pairs) if parsed.path == "/api/beyond" else json.loads(raw)
+                body = json.loads(raw, object_pairs_hook=beyond.unique_pairs) if parsed.path in ("/api/beyond", "/api/adventures") else json.loads(raw)
                 if not isinstance(body, dict):
                     raise ValueError("JSON object required")
                 if parsed.path == "/api/log":
@@ -551,6 +562,12 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     return
                 if parsed.path == "/api/beyond":
                     self._send_json(200, {"ok": True, "result": _apply_beyond(home, body)})
+                    return
+                if parsed.path == "/api/adventures":
+                    try:
+                        self._send_guarded(adventures.apply(home, body))
+                    except (OSError, KeyError, TypeError):
+                        self._send_json(503, {"error": "Private adventure data unavailable; refresh before retrying."})
                     return
                 if parsed.path in WRITES:
                     self._send_json(200, {"ok": True, "result": WRITES[parsed.path](home, body)})

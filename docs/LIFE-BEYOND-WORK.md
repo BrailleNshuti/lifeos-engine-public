@@ -41,3 +41,32 @@ When enabling this opt-in route, explicitly configure a distinct inbound Telegra
 ## Berlin timezone prerequisite
 
 The chamber requires real Europe/Berlin IANA timezone rules. Windows installation declares the CPython-maintained `tzdata` data package; system IANA timezone data is normally used elsewhere. Do not substitute machine-local time or a fixed UTC offset. Missing timezone data makes the chamber read-only/unavailable and prevents mutation. Offline Windows operators need the official wheel available locally.
+
+## Adventures calendar (single private home)
+
+Life has three distinct views: Overview, Discover, and Adventures. Adventures
+has a weekend-first guide and alternatives, tentative Accept, Decline/Undo,
+explicit confirmation and completion/cancellation. The €50 monthly target is
+advisory; confirmation will not allocate more than €60 of known own estimated
+spending. Actual amounts can exceed the target and are recorded honestly.
+Unknown amounts remain unknown until the owner sets them. Confirmed means
+personal intent; no ticket purchase, invitation or reservation takes place.
+
+The separately provisioned private authority may contain
+`.lifeos-private/adventures-guide.json` with curated weekends, listing
+source URLs and explicit cost estimates. The guide is read only by this
+feature; it is not embedded in static exports or persisted in the browser.
+The separate `adventures-state.json` is created only on an explicit
+successful action. Existing Beyond quests are not migrated or rewritten.
+The guide and private state must live in the approved non-Git authority
+with existing owner-only protection. If unavailable, the UI shows an
+unavailable state instead of inventing activities or claiming a save.
+
+Reads and typed writes use the existing private Cockpit authorization and
+guarded API. Each successful write compares the exact guide-and-state
+version, uses the single-home store lock, writes atomically, and returns
+the authoritative saved view. A conflicting or interrupted write requires
+refresh and review rather than silently merging. Draft cost edits only
+live in page memory; leaving the chamber clears unsaved edits. Source
+checks and listing availability are never assumed. The calendar is separate
+from the future birthday-trip budget and from the existing weekly quest.

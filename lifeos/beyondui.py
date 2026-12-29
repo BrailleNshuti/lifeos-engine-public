@@ -1,29 +1,34 @@
 """Private-only Life Beyond Work UI, no state in static HTML or browser storage."""
 
 BEYOND_JS = r"""
-let bwLifeView='overview',bwLifeEpoch=0;
+let bwLifeView='overview',bwLifeEpoch=0,bwRefreshSeq=0;
 function bwLifeNavigation(){
   return `<div class="bw-life-switch" role="group" aria-label="Life sections">
     <button id="bw-life-overview" aria-controls="bw-life-section" aria-pressed="${bwLifeView==='overview'}"
       onclick="bwShowLife('overview')">Overview</button>
     <button id="bw-life-discover" aria-controls="bw-life-section" aria-pressed="${bwLifeView==='discover'}"
-      onclick="bwShowLife('discover')">Discover ✦</button></div>`;
+      onclick="bwShowLife('discover')">Discover ✦</button>
+    <button id="bw-life-adventures" aria-controls="bw-life-section" aria-pressed="${bwLifeView==='adventures'}"
+      onclick="bwShowLife('adventures')">Adventures</button></div>`;
 }
 function bwShowLife(view){
-  if(!['overview','discover'].includes(view)||view===bwLifeView)return;
+  if(!['overview','discover','adventures'].includes(view)||view===bwLifeView)return;
+  if(bwLifeView==='adventures'&&view!=='adventures'&&typeof acResetDrafts==='function')acResetDrafts();
   bwLifeView=view;bwLifeEpoch++;
-  if(view==='overview'){bwState=null;if(typeof clearBeyondDrafts==='function')clearBeyondDrafts();}
+  if(view!=='discover'){bwState=null;if(typeof clearBeyondDrafts==='function')clearBeyondDrafts();}
   render();document.getElementById('bw-life-'+view)?.focus({preventScroll:true});
 }
 function bwResetLife(){
+  if(typeof acResetDrafts==='function')acResetDrafts();
   bwLifeView='overview';bwLifeEpoch++;bwState=null;
   if(typeof clearBeyondDrafts==='function')clearBeyondDrafts();
 }
 function bwRenderLife(el){
-  const discovering=bwLifeView==='discover';
+  const discovering=bwLifeView==='discover', adventuring=bwLifeView==='adventures';
   el.innerHTML=bwLifeNavigation()+`<div id="bw-life-section" role="region" aria-labelledby="bw-life-${bwLifeView}">
-    ${discovering?beyondPanel():renderLife()}</div>`;
+    ${discovering?beyondPanel():adventuring?adventuresPanel():renderLife()}</div>`;
   if(discovering)mountBeyond();
+  if(adventuring)mountAdventurePreview();
 }
 function beyondPanel(){
   const initial=typeof WRITE_NONCE !== 'undefined' && WRITE_NONCE ? 'Opening your guide...' :
@@ -31,7 +36,7 @@ function beyondPanel(){
   return `<section class="card bw"><div class="bw-hero"><div><span class="bw-kicker">LIFE BEYOND WORK</span>
     <h2>Let's go somewhere.</h2><p>A little adventure close to home.</p></div>
     <div class="bw-sun" aria-hidden="true"><span>✳</span><i></i><b></b></div></div>
-    <div id="bw-content" aria-live="polite">${initial}</div></section>`;
+    <p id="bw-guide-status" role="status"></p><div id="bw-content">${initial}</div></section>`;
 }
 function bwOption(list,v){return list.map(([k,label])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(label)}</option>`).join('');}
 function bwForm(q, cards){
@@ -46,7 +51,7 @@ function bwForm(q, cards){
   const places=[['','Not specified'],...['Outdoors','At home','Public venue','Nearby area'].map(x=>[x,x])];
   const events=[['','Manual idea'],...cards.filter(c=>c.state==='reviewed').map(c=>[c.id,c.title]),
     ...(q.event_id&&!cards.some(c=>c.id===q.event_id&&c.state==='reviewed')?[[q.event_id,'Recheck previously linked event']]:[])];
-  return `<div class="bw-form"><label for="bw-title">Activity</label>
+  return `<div class="bw-form" data-bw-draft><label for="bw-title">Activity</label>
     <select class="input" id="bw-title">${bwOption(titles.map(x=>[x,x]),q.title||'Walk')}</select>
     <label for="bw-mode">Who's coming?</label><select class="input" id="bw-mode">${bwOption(modes,q.mode||'solo')}</select>
     <label for="bw-capacity">Pace</label><select class="input" id="bw-capacity">${bwOption(capacities,q.capacity||'micro')}</select>
@@ -55,7 +60,9 @@ function bwForm(q, cards){
     ${fields('when','When (date and time with offset)',q.scheduled_at)}
     <label for="bw-event">Curated event (optional)</label><select class="input" id="bw-event">${bwOption(events,q.event_id||'')}</select>
     <label for="bw-step">Next little step</label><select class="input" id="bw-step">${bwOption(steps,q.next_step||'choose_time')}</select>
-    <div class="chips"><button class="btn" onclick="bwSave('draft')">Save draft</button><button class="btn" onclick="bwSave('planned')">Make a plan</button>
+    <div id="bw-plan-conflict" hidden><p>Your saved plan changed while you were editing. Your edits are still here, alongside the refreshed plan values. Check every field before continuing.</p>
+      <button class="btn" data-bw-review>I've reviewed these plan values</button></div>
+    <div class="chips"><button class="btn" data-bw-focus="save-draft" onclick="bwSave('draft')">Save draft</button><button class="btn" data-bw-focus="save-plan" onclick="bwSave('planned')">Make a plan</button>
     </div></div>`;
 }
 function bwPrice(c){
@@ -108,7 +115,7 @@ function bwCards(cards,closed){
       ${!ready&&c.state==='reviewed'&&!closed?'<small>Outside this week or choose duration manually.</small>':''}
       ${c.source_conflict?`<p role="status">${esc(c.source_conflict)}</p>`:c.source_caveat?`<small>${esc(c.source_caveat)}</small>`:''}
       <small>Plans are tentative. Check source, registration and availability.</small>
-      <details class="bw-card-more"><summary>More options</summary>
+      <details class="bw-card-more" data-bw-detail="card-${esc(c.id)}"><summary>More options</summary>
       <button class="bw-quiet" data-bw-remove="${esc(c.id)}">Remove listing</button></details></div></article>`;
   }).join('') || '<div class="bw-empty"><b>No checked listings match yet.</b><p>Try the official city calendars below, or pick a little idea.</p>' +
     '<p>No live search is connected.</p></div>';
@@ -189,7 +196,7 @@ function bwDiscovery(d,closed){
   const picks=(values,selected,kind)=>values.map(([k,label])=>`<button class="bw-pill" aria-pressed="${selected===k}" data-bw-${kind}="${k}">
     ${label}</button>`).join('');
   return `<div class="bw-heading"><div><span class="bw-kicker">GET OUT & EXPLORE</span><h3>Upcoming near you</h3></div>
-    <button class="bw-quiet" data-bw-refresh>Refresh ideas</button></div>
+    <button class="bw-quiet" data-bw-refresh>Reload curated guide</button></div>
     <div class="bw-pills" aria-label="Listing filters">${picks(filters,bwFilter,'filter')}</div>
     <div class="bw-pills" aria-label="Company preference">${picks(modes,bwMode,'mode')}</div>
     ${bwFeed(d,closed)}
@@ -205,7 +212,7 @@ function bwDiscovery(d,closed){
 function bwCardForm(){
   const prices=[['unknown','Unknown'],['free','Free'],['fixed','Exact'],['from','From']];
   const availability=[['unknown','Unknown'],['listed','Listed'],['cancelled','Cancelled'],['sold_out','Sold out']];
-  return `<details><summary>Add a checked listing (optional)</summary><div class="bw-form">
+  return `<details data-bw-detail="add-listing"><summary>Add a checked listing (optional)</summary><div class="bw-form" data-bw-draft>
     <label for="bw-ctitle">Event title</label><input id="bw-ctitle" class="input" maxlength="100">
     <label for="bw-venue">Venue</label><input id="bw-venue" class="input" maxlength="100">
     <label for="bw-start">Start with UTC offset</label><input id="bw-start" class="input">
@@ -214,13 +221,13 @@ function bwCardForm(){
     <label for="bw-price-kind">Price type</label><select id="bw-price-kind" class="input">${bwOption(prices,'unknown')}</select>
     <label for="bw-price">Price EUR if known</label><input id="bw-price" class="input" type="number" min="0" step="0.01">
     <label for="bw-availability">Availability</label><select id="bw-availability" class="input">${bwOption(availability,'unknown')}</select>
-    <button class="btn" onclick="bwAddCard()">Save checked listing</button></div></details>`;
+    <button class="btn" data-bw-focus="add-listing" onclick="bwAddCard()">Save checked listing</button></div></details>`;
 }
 function bwReflection(q){
   const reflections=[['','No reflection'],['enjoyed','Enjoyed'],['adjust','Adjust next time'],['rested','Rested'],['not_today','Not today']];
-  const done=q.status==='planned'?'<button class="btn" onclick="bwFinish(\'done\')">Done</button>':'';
-  return `<label for="bw-reflect">One thought, if you like</label><select id="bw-reflect" class="input">${bwOption(reflections,'')}</select>
-    <div class="chips">${done}<button class="btn" onclick="bwFinish('skipped')">Skip</button></div>`;
+  const done=q.status==='planned'?'<button class="btn" data-bw-focus="finish-done" onclick="bwFinish(\'done\')">Done</button>':'';
+  return `<label for="bw-reflect">One thought, if you like</label><select id="bw-reflect" data-bw-field class="input">${bwOption(reflections,'')}</select>
+    <div class="chips">${done}<button class="btn" data-bw-focus="finish-skip" onclick="bwFinish('skipped')">Skip</button></div>`;
 }
 function bwActive(d,q,closed){
   const notice=d.event_state&&d.event_state!=='reviewed'?
@@ -230,11 +237,11 @@ function bwActive(d,q,closed){
     <p>${esc(q.status==='planned'?'Tentative plan':q.status||'Pick an idea, or make your own.')}
       ${q.scheduled_at?' · '+esc(bwDate(q.scheduled_at)):''}</p>${notice}
     ${closed?`<p>${esc(q.reflection||'')}</p>`:
-      `<details class="bw-manual"><summary>${q.status?'Edit my plan':'Make my own plan'}</summary>${bwForm(q,d.cards)}</details>
-      <details class="bw-manual"><summary>Invite someone (optional)</summary>
+      `<details class="bw-manual" data-bw-detail="plan"><summary>${q.status?'Edit my plan':'Make my own plan'}</summary>${bwForm(q,d.cards)}</details>
+      <details class="bw-manual" data-bw-detail="invite"><summary>Invite someone (optional)</summary>
         <p>Copy a friendly message, then send it yourself whenever you want.</p>
         <button class="bw-quiet" data-bw-copy>Copy an invitation</button><p id="bw-copy-status" role="status"></p></details>
-      <details class="bw-manual"><summary>Finish or take a break</summary>${bwReflection(q)}</details>`}</div>`;
+      <details class="bw-manual" data-bw-detail="finish"><summary>Finish or take a break</summary>${bwReflection(q)}</details>`}</div>`;
 }
 function bwCanReplace(){
   if(!bwState?.enabled||['done','skipped'].includes(bwState.quest?.status))return false;
@@ -263,9 +270,26 @@ function bwBind(el){
   const bind=(attr,fn)=>el.querySelectorAll('[data-bw-'+attr+']').forEach(b=>b.onclick=()=>fn(b.getAttribute('data-bw-'+attr)));
   bind('remove',id=>bwAct('card_remove',{id}));bind('choose',bwQuickEvent);bind('feed-save',bwSaveFeed);
   bind('filter',k=>{bwFilter=k;bwRender(el,bwState);});bind('mode',k=>{bwMode=k;bwRender(el,bwState);});
-  bind('refresh',mountBeyond);bind('idea',bwQuickIdea);bind('surprise',()=>{bwSurprise++;bwRender(el,bwState);});
+  bind('refresh',()=>mountBeyond());bind('idea',bwQuickIdea);bind('surprise',()=>{bwSurprise++;bwRender(el,bwState);});
   bind('copy',bwCopyInvite);bind('enable',value=>bwAct('enable',{enabled:value==='true'}));
   bind('jump',()=>document.getElementById('bw-myplan')?.scrollIntoView());
+  bind('review',()=>{
+    const notice=document.getElementById('bw-plan-conflict');
+    if(notice&&notice.hidden===false){
+      notice.hidden=true;
+      if(document.getElementById('bw-event')?.selectedIndex!==-1)bwGuideStatus('Plan reviewed. Save only when ready.');
+      el.querySelectorAll('[data-bw-focus]').forEach(node=>{
+        if(node.getAttribute('data-bw-focus')==='save-draft')node.focus({preventScroll:true});
+      });
+    }
+  });
+  const event=Array.from(el.querySelectorAll(bwDraftSelector)).find(node=>node.id==='bw-event');
+  if(event)event.onchange=()=>{
+    if(event.selectedIndex!==-1&&(!event.value||bwState?.cards.some(c=>c.id===event.value&&c.state==='reviewed'))){
+      const out=document.getElementById('bw-guide-status');
+      if(out?.textContent===bwRemovedSelection)bwGuideStatus(bwPlanConflict()?bwConflictMessage:'Listing choice updated.');
+    }
+  };
 }
 function bwWeekLabel(week){
   const first=new Date(week+'T00:00:00Z'), last=new Date(first);
@@ -273,41 +297,132 @@ function bwWeekLabel(week){
   const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short'});
   return fmt.format(first)+' – '+fmt.format(last);
 }
-function bwRender(el,d){
+// The snapshot exists only during this synchronous render, never across views or in storage.
+const bwDraftSelector='[data-bw-draft] input[id],[data-bw-draft] select[id],[data-bw-field]';
+const bwFocusAttrs=['data-bw-focus','data-bw-filter','data-bw-mode','data-bw-surprise','data-bw-refresh',
+  'data-bw-idea','data-bw-copy','data-bw-jump','data-bw-remove','data-bw-choose','data-bw-feed-save','data-bw-enable','data-bw-review'];
+function bwFocusKey(node){
+  if(!node)return null;
+  if(node.id)return ['id',node.id];
+  if(node.tagName==='SUMMARY'&&node.parentElement?.hasAttribute('data-bw-detail'))
+    return ['summary',node.parentElement.getAttribute('data-bw-detail')];
+  for(const attr of bwFocusAttrs)if(node.hasAttribute?.(attr))return [attr,node.getAttribute(attr)];
+  return null;
+}
+function bwGuideStatus(message){
+  const out=document.getElementById('bw-guide-status');if(out)out.textContent=message;
+}
+const bwRemovedSelection='Your unsaved linked listing is no longer available. Choose another listing or a manual idea before saving.';
+const bwConflictMessage='Your saved plan changed. Review the refreshed fields before saving your edits.';
+const bwPlanFields=['status','title','mode','capacity','minutes','budget_minor','place','scheduled_at','reflection','event_id','next_step'];
+const bwPlanInputIds=['bw-title','bw-mode','bw-capacity','bw-minutes','bw-budget','bw-place','bw-when','bw-event','bw-step','bw-reflect'];
+function bwQuestKey(q){
+  return JSON.stringify(q==null?null:bwPlanFields.map(key=>q[key]??null));
+}
+function bwPlanConflict(){
+  return document.getElementById('bw-plan-conflict')?.hidden===false;
+}
+function bwCaptureDraft(el,questChanged=false){
+  const fields=Array.from(el.querySelectorAll(bwDraftSelector)).filter(node=>{
+    if(node.tagName==='SELECT'){
+      const options=Array.from(node.options);
+      return node.selectedIndex===-1||node.value!==(options.find(o=>o.defaultSelected)||options[0])?.value;
+    }
+    return node.value!==node.defaultValue;
+  }).map(node=>[node.id,node.value,node.tagName==='SELECT'&&node.selectedIndex===-1]);
+  const details=Array.from(el.querySelectorAll('details[data-bw-detail][open]')).map(node=>node.getAttribute('data-bw-detail'));
+  const focus=el.contains?.(document.activeElement)?bwFocusKey(document.activeElement):null;
+  const conflict=bwPlanConflict()||(questChanged&&fields.some(([id])=>bwPlanInputIds.includes(id)));
+  return {fields,details,focus,conflict};
+}
+function bwRestoreDraft(el,d,draft){
+  if(!draft)return;
+  const fields=Array.from(el.querySelectorAll(bwDraftSelector));
+  let removed=false;
+  for(const [id,value,unselected] of draft.fields){
+    const node=fields.find(n=>n.id===id);
+    if(id==='bw-event'&&(unselected||(value&&!d.cards.some(c=>c.id===value&&c.state==='reviewed')))){
+      if(node)node.selectedIndex=-1;
+      removed=true;continue;
+    }
+    if(!node)continue;
+    if(node.tagName==='SELECT'&&!Array.from(node.options).some(o=>o.value===value&&!o.disabled))continue;
+    node.value=value;
+  }
+  for(const node of el.querySelectorAll('details[data-bw-detail]'))
+    if(draft.details.includes(node.getAttribute('data-bw-detail')))node.open=true;
+  if(draft.conflict){
+    const notice=document.getElementById('bw-plan-conflict');
+    if(notice){notice.hidden=false;bwGuideStatus(bwConflictMessage);}
+    for(const node of el.querySelectorAll('details[data-bw-detail]'))
+      if(node.getAttribute('data-bw-detail')==='plan')node.open=true;
+  }
+  if(draft.focus){
+    const target=Array.from(el.querySelectorAll('button,input,select,summary')).find(node=>{
+      const key=bwFocusKey(node);return key&&key[0]===draft.focus[0]&&key[1]===draft.focus[1];
+    });
+    if(target&&!target.disabled)target.focus({preventScroll:true});
+  }
+  if(removed)bwGuideStatus(bwRemovedSelection);
+}
+function bwRender(el,d,preserve=true,questChanged=false){
   const q=d.quest||{}, closed=['done','skipped'].includes(q.status);
+  const draft=preserve&&d.enabled&&!closed&&d.writable&&!d.unavailable?bwCaptureDraft(el,questChanged):null;
   const retained=d.retained_prior_week?'<p role="status">Previous week data remains locally until you save or delete this week.</p>':'';
-  el.innerHTML=`<div class="bw-top"><span>Local guide · ${esc(bwWeekLabel(d.week))}</span>
+  el.innerHTML=`<div class="bw-top" data-bw-rendered><span>Local guide · ${esc(bwWeekLabel(d.week))}</span>
     ${d.enabled?(q.status?'<button class="bw-quiet" data-bw-jump>My little plan ↓</button>':''):
       '<button class="bw-primary" data-bw-enable="true">Turn on</button>'}</div>${retained}
     ${d.enabled?bwActive(d,q,closed):'<div class="bw-empty"><h3>A little room for joy.</h3><p>Turn this on whenever you feel like exploring.</p>' +
       '<p>No automatic reminders or invites.</p></div>'}
-    <details class="bw-settings"><summary>Privacy & controls</summary><p>No cross-device sync or automatic reminders in this view.</p>
+    <details class="bw-settings" data-bw-detail="settings"><summary>Privacy & controls</summary><p>No cross-device sync or automatic reminders in this view.</p>
     ${d.enabled?'<button class="bw-quiet" data-bw-enable="false">Turn off</button>':''}
-    <button class="bw-quiet" onclick="bwDelete()">Delete private week and listings</button></details>`;
-  bwBind(el);
+    <button class="bw-quiet" data-bw-focus="delete" onclick="bwDelete()">Delete private week and listings</button></details>`;
+  bwBind(el);bwRestoreDraft(el,d,draft);
 }
 let bwState=null;
-async function mountBeyond(){
-  const el=document.getElementById('bw-content');if(!el || !WRITE_NONCE)return;
+async function mountBeyond(preserve=true){
+  const el=document.getElementById('bw-content');if(!el || !WRITE_NONCE||bwLifeView!=='discover')return;
+  const epoch=bwLifeEpoch,seq=++bwRefreshSeq;
+  const stillHere=()=>bwLifeView==='discover'&&epoch===bwLifeEpoch&&seq===bwRefreshSeq&&
+    document.getElementById('bw-content')===el&&document.contains(el);
   try {
-    const r=await fetch('/api/beyond',{cache:'no-store'});if(!r.ok)throw Error('Unavailable');
-    const d=await r.json();if(!document.contains(el))return;bwState=d;
-    if(d.unavailable){el.textContent='Private chamber unavailable; nothing changed.';return;}
-    if(!d.writable){
-      el.textContent='This home is read-only for this chamber. A single authoritative private home is required; cross-device sync is not configured.';
-      return;
+    const r=await fetch('/api/beyond',{cache:'no-store'});if(!stillHere())return;
+    if(!r.ok)throw Error('Unavailable');
+    const d=await r.json();if(!stillHere())return;
+    const keep=preserve&&bwState?.week===d.week&&bwState.enabled&&!['done','skipped'].includes(bwState.quest?.status);
+    if(d.unavailable){
+      bwState=null;el.textContent='Private chamber unavailable; nothing changed.';bwGuideStatus('');return;
     }
-    bwRender(el,d);
-  }catch{el.textContent='Private chamber unavailable; retry in the live Cockpit.';}
+    if(!d.writable){
+      bwState=null;el.textContent='This home is read-only for this chamber. A single authoritative private home is required; cross-device sync is not configured.';
+      bwGuideStatus('');return;
+    }
+    const questChanged=keep&&bwQuestKey(bwState.quest)!==bwQuestKey(d.quest);
+    bwState=d;bwGuideStatus('Curated guide reloaded.');bwRender(el,d,keep,questChanged);
+  }catch{
+    if(!stillHere())return;
+    if(preserve&&el.querySelector?.('[data-bw-rendered]')){
+      bwGuideStatus('Could not reload the guide. Your unsaved edits are still here.');return;
+    }
+    bwState=null;el.textContent='Private chamber unavailable; retry in the live Cockpit.';bwGuideStatus('');
+  }
 }
 const bwVal=id=>document.getElementById('bw-'+id)?.value??'';
 const bwId=()=>crypto.randomUUID().replaceAll('-','');
 async function bwAct(action,extra={}){
   if(!bwState)return;
+  const epoch=bwLifeEpoch;bwRefreshSeq++;
   const d=await apiPost('/api/beyond',{action,week:bwState.week,revision:bwState.revision,op:bwId(),...extra},true);
-  if(d)await mountBeyond();
+  if(d&&epoch===bwLifeEpoch&&bwLifeView==='discover'){
+    const el=document.getElementById('bw-content');
+    if(el){bwState=null;el.textContent='Refreshing saved changes...';bwGuideStatus('');await mountBeyond(false);}
+  }
 }
 function bwSave(status){
+  if(bwPlanConflict()){toast(bwConflictMessage);return;}
+  if(document.getElementById('bw-event')?.selectedIndex===-1){
+    toast('Choose another listing or a manual idea before saving.');return;
+  }
   if(status==='planned'&&bwVal('event')&&bwState.cards.find(c=>c.id===bwVal('event'))?.state!=='reviewed'){
     toast('Recheck the listing or choose a different idea before planning.');return;
   }
@@ -315,7 +430,7 @@ function bwSave(status){
     budget_minor:Math.round(Number(bwVal('budget'))*100),place:bwVal('place'),scheduled_at:bwVal('when'),reflection:'',
     event_id:bwVal('event'),next_step:bwVal('step')}});
 }
-function bwFinish(status){bwAct('finish',{status,reflection:bwVal('reflect')});}
+function bwFinish(status){if(bwPlanConflict()){toast(bwConflictMessage);return;}bwAct('finish',{status,reflection:bwVal('reflect')});}
 function bwDelete(){if(confirm('Delete this private week and its listings?'))bwAct('delete');}
 function bwAddCard(){
   const k=bwVal('price-kind');
