@@ -120,46 +120,46 @@ def test_browser_component_dispatch_and_draft_without_private_data():
     if not shutil.which("node"):pytest.skip("Node not installed")
     source=r"""
 const assert=require('node:assert/strict');
-const cost={admission:250,fees:0,transit:0,extras:0};
-const key='2027-01-02';
-const guide={weeks:[{key,options:[{id:'one',date:key,category:'games',title:'Fictional',venue:'Sample',time:'17:00',status:'manual',sourceUrl:null,checkedAt:null,caveat:'Demo',cost}]}],trip:null,approvedSourceUrls:[]};
-const calendar=createAdventureCalendar(guide,{},()=>new Date('2027-01-01T10:00:00Z'));
-let requests=[],finish,rendered=0;
-const status={textContent:''},root={innerHTML:'',contains:()=>true,querySelector(q){return q==='[data-ac-status]'?status:null;}};
-const adapter={browse(){},afterRender(){rendered++},dispatch(action){requests.push(action);return new Promise((resolve,reject)=>{finish={resolve,reject};});}};
-calendar.mount(root,()=>{throw Error('Live handler must not write client snapshot')},adapter);
-const choose={dataset:{acAction:'accept',acWeek:key,acId:'one'}};
-const event={target:{closest:()=>choose}};
+const key='2099-01-03';
+const option=(id,category,admission)=>({id,date:key,category,title:'Fictional '+id,venue:'Sample',
+  time:'17:00',status:'manual',sourceUrl:null,checkedAt:null,caveat:'Demo',
+  cost:{admission,fees:null,transit:null,extras:null}});
+const guide={weeks:[{key,options:[option('one','games',250),option('two','cinema',999),
+ option('three','swimming',0),option('four','watch_sport',null)]}],trip:null,approvedSourceUrls:[]};
+const initial={records:[],declines:[],estimates:[]};
+const view={guide,state:initial,version:'fictional'};
+let requests=[],finish;
+const status={textContent:''},root={innerHTML:'',contains:()=>true,querySelector(q){return q==='[data-aw-status]'?status:null;}};
+const adapter={refresh(){},dispatch(action){requests.push(action);return new Promise((resolve,reject)=>{finish={resolve,reject};});}};
+awSelectedWeek=key;awMount(root,view,adapter);
+assert.equal((root.innerHTML.match(/<article class="aw-card/g)||[]).length,4);
+assert.match(root.innerHTML,/Free entry/);assert.match(root.innerHTML,/Check ticket price/);
+assert.match(root.innerHTML,/ticket prices only/);assert.doesNotMatch(root.innerHTML,/data-ac-cost|Round-trip travel|Total not yet known/);
+const button=(action,id)=>({dataset:{awAction:action,awWeek:key,awId:id}});
+const click=(action,id)=>root.onclick({target:{closest:()=>button(action,id)}});
 (async()=>{
- let pending=root.onclick(event);
- assert.deepEqual(requests,[{action:'accept',week:key,id:'one'}]);
- assert.equal(calendar.snapshot().records.length,0);
- await root.onclick(event);
- assert.equal(requests.length,1);
+ await click('filter','cinema');assert.equal(requests.length,0);
+ assert.equal((root.innerHTML.match(/<article class="aw-card/g)||[]).length,1);
+ await click('filter','all');assert.equal(requests.length,0);
+ let pending=click('pick','two');assert.deepEqual(requests,[{action:'pick',week:key,id:'two'}]);
+ assert.equal(view.state.records.length,0);
+ await click('pick','one');assert.equal(requests.length,1);
  finish.reject(Error('Refresh before retrying'));await pending;
  assert.equal(status.textContent,'Refresh before retrying');
- pending=root.onclick(event);assert.equal(requests.length,2);finish.resolve();await pending;
- assert.equal(calendar.snapshot().records.length,0);
- const detail={open:false};
- const card={dataset:{acCardWeek:key,acCardId:'one'},querySelectorAll:()=>[field]};
- const field={dataset:{acCost:'transit'},value:'4.50',disabled:false,closest:sel=>sel==='details'?detail:card};
- acCaptureDraft({target:{closest:()=>field}});field.value='';
- acRestoreDrafts({querySelectorAll:()=>[card]});
- assert.equal(field.value,'4.50');assert.equal(detail.open,true);assert.equal(rendered,1);
- assert.throws(()=>acBeforeDispatch('confirm',key,'one'),/unsaved cost/);
- acReviewRequired=true;assert.throws(()=>acBeforeDispatch('estimate',key,'one'),/Review/);
- acReviewRequired=false;acBeforeDispatch('estimate',key,'one');
- let prior={transit:'4.50'};field.value='8.00';acCaptureDraft({target:{closest:()=>field}});
- acClearSubmitted({action:'estimate',week:key,id:'one'},prior);
- assert.equal(acDrafts.get(key+'|one').transit,'8.00');
- acClearSubmitted({action:'estimate',week:key,id:'one'},{transit:'8.00'});
- assert.equal(acDrafts.has(key+'|one'),false);acBeforeDispatch('confirm',key,'one');
- console.log('typed dispatcher and cost draft check passed');
+ pending=click('pick','two');finish.resolve();await pending;
+ const r={week:key,id:'two',date:key,status:'planned',estimateCents:999,actualCents:null,snapshot:guide.weeks[0].options[1]};
+ const rendered=awRender(guide,{records:[r],declines:[],estimates:[]},key);
+ assert.match(rendered,/Your pick/);assert.match(rendered,/Switch to this/);
+ assert.equal(awBudget([r],key.slice(0,7)).used,999);
+ assert.equal(awTicket('16,80'),1680);
+ assert.throws(()=>awTicket(''),/Enter a ticket amount/);
+ console.log('four cards, typed pick, filter and budget verified');
 })().catch(err=>{console.error(err);process.exitCode=1;});
 """
     r=subprocess.run(["node"], input=ADVENTURES_JS+source, encoding="utf-8", capture_output=True,timeout=20)
     assert r.returncode==0,r.stderr
-    assert "typed dispatcher and cost draft check passed" in r.stdout
+    assert "four cards, typed pick, filter and budget verified" in r.stdout
+
 
 def test_material_change_reselection_requires_new_estimate():
     g=fixture();s=a.blank()

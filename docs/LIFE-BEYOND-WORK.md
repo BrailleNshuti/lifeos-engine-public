@@ -45,12 +45,15 @@ The chamber requires real Europe/Berlin IANA timezone rules. Windows installatio
 ## Adventures calendar (single private home)
 
 Life has three distinct views: Overview, Discover, and Adventures. Adventures
-has a weekend-first guide and alternatives, tentative Accept, Decline/Undo,
-explicit confirmation and completion/cancellation. The €50 monthly target is
-advisory; confirmation will not allocate more than €60 of known own estimated
-spending. Actual amounts can exceed the target and are recorded honestly.
-Unknown amounts remain unknown until the owner sets them. Confirmed means
-personal intent; no ticket purchase, invitation or reservation takes place.
+opens with weekend buttons, activity cards and optional category filters.
+One click picks a plan; another card replaces an uncommitted pick. Hide/Undo,
+Remove and Done are available without completing a form. Existing confirmed
+and historical choices are retained. The €50 monthly ticket target is
+advisory; known planned admission cannot exceed €60. Unknown admission is
+not free and must be checked before purchasing; the owner can edit the
+ticket amount. Travel, meals and other purchases are outside this ticket-only
+view. Actual admission is recorded honestly, including past amounts.
+A pick is personal intent, not a reservation, invitation or purchase.
 
 The separately provisioned private authority may contain
 `.lifeos-private/adventures-guide.json` with curated weekends, listing
