@@ -31,6 +31,7 @@ then refresh/reload the live Cockpit if necessary. Its data version already incl
   evidence. Evidence is an opaque reference to privately stored proof, or a scrubbed HTTPS URL without userinfo, query or
   fragment. For verified email dispatch use `gmail:opaque-reference` (or `gmail-sent:opaque-reference`) to distinguish a sent record from employer acknowledgment.
   Never include contact details, receipt bodies, IDs issued by authorities, credentials or sensitive links.
+- On a submitted event only, optional `occurred_at` and `occurred_at_source` must be supplied together. The former is a verified Berlin timestamp no later than recorded `at`; the latter is one of `dispatch`, `portal`, or `receipt` (receipt time is not necessarily exact application time). The operator must verify the time against the cited evidence. These fields affect Cockpit calendar goals only; previously recorded events lacking them use recorded time as a labelled proxy. Recording order and Telegram digest windows/legacy goals still use `at`; do not backdate reconciliation into an already delivered window.
 - Use optional `"stage":"screening"` on an evidenced `feedback` event only for an employer's substantive screening request, not routine acknowledgment. Cockpit marks screening and interviews green; rejection red; offers gold (not proof of a signed contract); ordinary receipts and waiting neutral. Legacy explicit screening notes still work.
 - `interview` and `followup` require `when`; a newer interview schedule replaces the previous schedule, cancellation
   removes it, `followup_sent` clears its follow-up date. Offer, rejection and withdrawal are terminal and clear action dates.
@@ -48,6 +49,20 @@ Python. It validates and writes atomically with the store's `job-applications` l
 append returns `True`. It refuses the wrong Git branch. Commit only the private ledger on `telegram-logs` and push
 normally, never force; refetch and replay the identical event ID if a simultaneous bot write wins the push race.
 A private standalone home is supported for tests. Do not use the public engine checkout as the data home.
+
+## Optional campaign goals
+
+A private data home may contain `life/job-application-goals.json` with exactly
+`{"start":"2027-02-03","end":"2027-02-14","daily_target":50}` (synthetic example).
+Dates are inclusive Berlin calendar dates. Today counts verified submissions;
+the campaign-week target is the daily target multiplied by campaign days in
+that Monday-Sunday week, and excludes submissions before the campaign.
+Before/after the campaign, or for invalid settings, counts show without a quota.
+Absent settings retain the legacy display. Keep the same owner-approved
+settings in both the Cockpit and Telegram data homes; never commit personal
+settings to the public engine or modify the ledger to adjust a target.
+Configured goal summaries use observed occurrence dates (legacy recorded
+proxy); the Telegram event windows/actual delivery history remain recorded time.
 
 ## Summaries and delivery
 

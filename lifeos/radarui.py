@@ -78,14 +78,19 @@ function jobGoals(j){
   for(const row of rows){ const tone = jobTone(row); if(tone) counts[tone]++; }
   const goal = (title, value, target) => {
     const n = Math.max(0,Number(value)||0);
+    if(!target) return `<section class="job-goal"><span>${title}</span><strong>${n}</strong>
+      <span>${goals.campaign_status === "unavailable" ? "Goal settings unavailable" : "No active quota"}</span></section>`;
     return `<section class="job-goal"><span>${title}</span><strong>${n} / ${target}</strong>
       <progress aria-label="${title}: ${n} of ${target}" max="${target}" value="${Math.min(n,target)}"></progress>
       <span>${Math.round(n/target*100)}% of goal</span></section>`;
   };
   const stat = (title,tone) => `<section class="job-stat ${tone}"><strong>${title}: ${counts[tone]}</strong></section>`;
-  return `<div class="job-goals">${goal('Today (Berlin)',goals.today,150)}${goal('This week (Mon–Sun)',goals.week,1000)}
+  const week = goals.campaign_status === 'active' ? 'Campaign week' : 'This week (Mon–Sun)';
+  return `<div class="job-goals">${goal('Today (Berlin)',goals.today,goals.daily_target ?? 150)}
+    ${goal(week,goals.campaign_week ?? goals.week,goals.weekly_target ?? 1000)}
     ${stat('Rejected','job-rejected')}${stat('Progressing','job-proceeding')}${stat('Offer / accepted','job-accepted')}</div>
-    <p class="mono">Unique evidenced submissions; failed deliveries excluded. Gold marks recorded offers, not signed contracts.</p>`;
+    <p class="mono">Unique evidenced submissions by verified occurrence date (receipt time if only receipt is known);
+    older records use recording time as a proxy. Failed deliveries excluded. Gold marks recorded offers, not signed contracts.</p>`;
 }
 function renderJobApplications(){
   const j = DATA.job_applications || {}, rows = j.rows || [];
@@ -104,10 +109,13 @@ function renderJobApplications(){
       tone === 'job-accepted' ? 'Offer / accepted' : label(r.status) + (isScreening ? ' (Proceeding)' : '');
     return `<details class="rd-row${tone ? ' ' + tone : ''}"><summary><span class="t">${esc(r.company)} · ${esc(r.role)}</span>
       <span class="m">${esc(status)} · ${verified?'verified submission':'unverified'}</span></summary>
-      <p>Submission: ${esc(r.submitted_at || 'not verified')} ${jobEvidence(r.submission_evidence,'submitted')}</p>
+      <p>Submission recorded: ${esc(r.submitted_at || 'not verified')} ${jobEvidence(r.submission_evidence,'submitted')}</p>
       ${r.interview_at ? `<p>Interview: ${esc(r.interview_at)} ${jobEvidence(r.interview_evidence,'interview')}</p>` : ''}
       ${r.followup_at ? `<p>Follow-up: ${esc(r.followup_at)}</p>` : ''}
-      <ul class="list">${r.events.map(e => `<li><div>${esc(label(e.kind))} · ${esc(e.at)}
+      <ul class="list">${r.events.map(e => `<li><div>${esc(label(e.kind))} · Recorded: ${esc(e.at)}
+      ${e.kind === 'submitted' ? (e.occurred_at
+        ? `<p>Evidence time (${esc(e.occurred_at_source)}): ${esc(e.occurred_at)}</p>`
+        : '<p>Occurrence unknown; recorded time is the goal proxy.</p>') : ''}
       ${e.note ? `<p>${esc(e.note)}</p>` : ''}${e.when ? `<p>Scheduled: ${esc(e.when)}</p>` : ''}
       ${jobEvidence(e.evidence,e.kind)}</div></li>`).join('')}</ul></details>`;
   }).join('');
