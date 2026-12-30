@@ -353,3 +353,146 @@ def test_digest_empty_and_missing_avoid_false_counts(tmp_path):
     digest = applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 6))
     assert 'No new recorded events' in digest and 'Today  0/150' in digest
     assert 'No recorded interview or follow-up' in digest
+
+
+def test_occurrence_goals_and_recorded_digest_are_distinct(tmp_path):
+    records = [
+        row(f"record-{i}", "submitted", "2027-01-05T12:00:00+01:00", f"fixture-{i}",
+            company="Synthetic Studio", role="Intern", evidence=f"receipt:sample-{i}",
+            occurred_at=("2027-01-04T11:00:00+01:00" if i < 5 else "2027-01-05T11:00:00+01:00"),
+            occurred_at_source="receipt")
+        for i in range(7)
+    ]
+    save(tmp_path, records + records)
+    snap = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 5, 22), display=True)
+    assert snap["invalid"] == 0
+    assert snap["goals"]["verified"] == snap["confirmed"] == 7
+    assert snap["goals"]["today"] == 2 and snap["goals"]["week"] == 7
+    assert snap["recorded_goals"]["today"] == snap["recorded_goals"]["week"] == 7
+    assert "New verified submissions: 0" in applications.job_brief(tmp_path, dt.datetime(2027, 1, 4, 22))
+    assert "New verified submissions: 7" in applications.job_brief(tmp_path, dt.datetime(2027, 1, 5, 22))
+    assert all(e["occurred_at_source"] == "receipt" for a in snap["rows"] for e in a["events"])
+
+
+def test_occurrence_validation_is_paired_and_submission_only():
+    import pytest
+    base = row("one", "submitted", "2027-01-05T12:00:00+01:00", company="Example", role="Intern", evidence="receipt:sample")
+    pair = {"occurred_at":"2027-01-04T11:00:00+01:00", "occurred_at_source":"dispatch"}
+    assert applications._job_event(base) == base
+    assert applications._job_event(dict(base, **pair))["occurred_at_source"] == "dispatch"
+    for fields in [
+        {"occurred_at": pair["occurred_at"]}, {"occurred_at_source": "receipt"},
+        dict(pair, occurred_at_source="unknown"), dict(pair, occurred_at_source=[]),
+        dict(pair, occurred_at="2027-01-05T13:00:00+01:00"),
+        dict(pair, occurred_at="2027-01-04T11:00:00"),
+        dict(pair, occurred_at="2027-01-04T11:00:00+00:00"),
+        dict(pair, kind="feedback"),
+    ]:
+        with pytest.raises(ValueError):
+            applications._job_event(dict(base, **fields))
+
+
+def test_occurrence_preserves_bounce_and_legacy_proxy(tmp_path):
+    base = dict(company="Example Studio", role="Intern", evidence="receipt:example")
+    records = [
+        row("old", "submitted", "2027-01-04T09:00:00+01:00", "old", **base),
+        row("first", "submitted", "2027-01-05T10:00:00+01:00", "retry", **base,
+            occurred_at="2027-01-04T10:00:00+01:00", occurred_at_source="receipt"),
+        row("bounce-retry", "pending", "2027-01-05T11:00:00+01:00", "retry"),
+        row("retry", "submitted", "2027-01-05T12:00:00+01:00", "retry", **base,
+            occurred_at="2027-01-05T11:30:00+01:00", occurred_at_source="dispatch"),
+    ]
+    save(tmp_path, records)
+    snap = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 5, 22), display=True)
+    assert snap["goals"]["verified"] == snap["goals"]["week"] == 2
+    assert snap["goals"]["today"] == 1
+    assert snap["invalid"] == 0
+
+
+def test_occurrence_cockpit_renders_evidence_recorded_and_proxy_times(tmp_path):
+    import shutil
+    import subprocess
+    import pytest
+    from lifeos.radarui import RADAR_JS
+    if not shutil.which("node"):
+        pytest.skip("Node required for actual renderer")
+    base = dict(company="Example Studio", role="Intern", evidence="receipt:example")
+    records = [
+        row("old", "submitted", "2027-01-04T09:00:00+01:00", "old", **base),
+        row("new", "submitted", "2027-01-05T12:00:00+01:00", "new", **base,
+            occurred_at="2027-01-04T11:00:00+01:00", occurred_at_source="receipt"),
+    ]
+    save(tmp_path, records)
+    snap = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 5, 22), display=True)
+    script = "const DATA={job_applications:" + json.dumps(snap) + "}; const esc=s=>String(s??'');" + RADAR_JS
+    script += "\\nconsole.log(renderJobApplications());"
+    result = subprocess.run(["node","-e",script.replace("\\nconsole", "\nconsole")], capture_output=True, text=True, check=True, encoding="utf-8")
+    assert "Evidence time (receipt): 2027-01-04T11:00:00+01:00" in result.stdout
+    assert "Recorded: 2027-01-05T12:00:00+01:00" in result.stdout
+    assert "Occurrence unknown; recorded time is the goal proxy." in result.stdout
+    assert "0 / 150" in result.stdout and "2 / 1000" in result.stdout
+
+
+def test_private_campaign_goals_use_active_days_and_keep_event_windows(tmp_path):
+    cfg = tmp_path / "life" / "job-application-goals.json"
+    cfg.parent.mkdir()
+    cfg.write_text(json.dumps({"start": "2027-02-03", "end": "2027-02-14", "daily_target": 50}), encoding="utf-8")
+    records = [
+        row(f"ev-{i}", "submitted", "2027-02-05T12:00:00+01:00", f"job-{i}",
+            company="Example Studio", role="Intern", evidence=f"receipt:sample-{i}",
+            occurred_at=f"2027-02-0{day}T10:00:00+01:00", occurred_at_source="receipt")
+        for i, day in enumerate((1, 2, 3, 5))
+    ]
+    save(tmp_path, records)
+    snap = applications.job_snapshot(tmp_path, dt.datetime(2027, 2, 5, 22), display=True)
+    goals = snap["goals"]
+    assert (goals["today"], goals["week"], goals["campaign_week"]) == (1, 4, 2)
+    assert (goals["daily_target"], goals["weekly_target"], goals["campaign_status"]) == (50, 250, "active")
+    assert snap["recorded_goals"]["today"] == 4
+    digest = applications.job_brief(tmp_path, dt.datetime(2027, 2, 5, 22))
+    assert "New verified submissions: 4" in digest and "Today  1/50" in digest and "Week  2/250" in digest
+    nextweek = applications.job_snapshot(tmp_path, dt.datetime(2027, 2, 8, 22))["goals"]
+    assert (nextweek["weekly_target"], nextweek["campaign_week"]) == (350, 0)
+    final = applications.job_snapshot(tmp_path, dt.datetime(2027, 2, 14, 22))["goals"]
+    assert final["campaign_status"] == "active" and final["weekly_target"] == 350
+    expired = applications.job_snapshot(tmp_path, dt.datetime(2027, 2, 15, 22))["goals"]
+    assert expired["daily_target"] == expired["weekly_target"] == 0
+    assert "no active quota" in applications.job_brief(tmp_path, dt.datetime(2027, 2, 15, 22))
+    before = applications.job_snapshot(tmp_path, dt.datetime(2027, 2, 2, 22))["goals"]
+    assert before["campaign_status"] == "inactive"
+
+
+def test_invalid_campaign_does_not_invent_goal(tmp_path):
+    cfg = tmp_path / "life" / "job-application-goals.json"
+    cfg.parent.mkdir()
+    save(tmp_path, [])
+    for value in ('{}', '{"start":"2027-02-03","end":"2027-02-14","daily_target":true}',
+                  '{"start":"2027-02-03","end":"2027-02-14","daily_target":50,"daily_target":60}',
+                  '{"start":"2027-02-30","end":"2027-02-14","daily_target":50}'):
+        cfg.write_text(value, encoding="utf-8")
+        goals = applications.job_snapshot(tmp_path, dt.datetime(2027, 2, 5, 22))["goals"]
+        assert goals["campaign_status"] == "unavailable" and goals["daily_target"] == 0
+
+def test_campaign_renderer_active_and_expired(tmp_path):
+    import shutil
+    import subprocess
+    import pytest
+    from lifeos.radarui import RADAR_JS
+    if not shutil.which("node"):
+        pytest.skip("Node required for actual renderer")
+    cfg = tmp_path / "life" / "job-application-goals.json"
+    cfg.parent.mkdir()
+    cfg.write_text(json.dumps({"start": "2027-02-03", "end": "2027-02-14", "daily_target": 50}), encoding="utf-8")
+    save(tmp_path, [])
+    def render(date):
+        snap = applications.job_snapshot(tmp_path, date, display=True)
+        script = "const DATA={job_applications:" + json.dumps(snap) + "}; const esc=s=>String(s??'');" + RADAR_JS
+        result = subprocess.run(["node", "-e", script + "\nconsole.log(renderJobApplications());"],
+                                capture_output=True, text=True, check=True, encoding="utf-8")
+        return result.stdout
+    active = render(dt.datetime(2027, 2, 5, 22))
+    assert "0 / 50" in active and "0 / 250" in active and "Campaign week" in active
+    expired = render(dt.datetime(2027, 2, 15, 22))
+    assert "No active quota" in expired and "0 / 150" not in expired
+    cfg.write_text("{}", encoding="utf-8")
+    assert "Goal settings unavailable" in render(dt.datetime(2027, 2, 5, 22))

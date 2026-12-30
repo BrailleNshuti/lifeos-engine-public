@@ -146,6 +146,17 @@ def _job_event(row):
         event["evidence"] = _evidence(row["evidence"])
     if row["kind"] in JOB_EVIDENCE and "evidence" not in event:
         raise ValueError("Evidence reference required")
+    if "occurred_at" in row or "occurred_at_source" in row:
+        if row["kind"] != "submitted" or "occurred_at" not in row or "occurred_at_source" not in row:
+            raise ValueError("Occurrence time and source pair allowed only for submitted events")
+        source = row["occurred_at_source"]
+        if not isinstance(source, str) or source not in {"dispatch", "portal", "receipt"}:
+            raise ValueError("Invalid submission occurrence source")
+        occurred = _berlin_time(row["occurred_at"])
+        if occurred > _berlin_time(row["at"]):
+            raise ValueError("Submission occurrence follows recording time")
+        event["occurred_at"] = occurred.isoformat(timespec="seconds")
+        event["occurred_at_source"] = source
     if row["kind"] in {"interview", "followup"}:
         event["when"] = _berlin_time(row.get("when")).isoformat(timespec="seconds")
     return event
@@ -216,28 +227,71 @@ def _apply_job_event(app, event):
         app["status"] = kind
 
 
-def _first_job_delivery(app):
+def _first_job_delivery(app, *, use_occurrence=True):
     first = None
     for event in app["events"]:
         if event["kind"] == "pending" and event["event_id"].startswith("bounce-"):
             first = None  # A failed dispatch is not a successful application.
         elif event["kind"] == "submitted" and first is None:
-            first = _berlin_time(event["at"]).date()
+            first = _berlin_time(event.get("occurred_at", event["at"]) if use_occurrence else event["at"]).date()
     return first
 
 
-def _job_goal_counts(rows, now):
+def _job_campaign(home):
+    """Optional private goal settings; invalid settings never imply a quota."""
+    path = Path(home) / "life" / "job-application-goals.json"
+    try:
+        if not path.exists():
+            return None
+        with path.open("rb") as source:
+            raw = source.read(2049)
+        if len(raw) > 2048:
+            raise ValueError("config too large")
+        pairs = json.loads(raw.decode("utf-8"), object_pairs_hook=list)
+        if not isinstance(pairs, list) or len(pairs) != 3:
+            raise ValueError("config shape")
+        if not all(isinstance(pair, tuple) and len(pair) == 2 for pair in pairs):
+            raise ValueError("config shape")
+        cfg = dict(pairs)
+        if set(cfg) != {"start", "end", "daily_target"}:
+            raise ValueError("config keys")
+        start, end = (dt.date.fromisoformat(cfg[k]) for k in ("start", "end"))
+        if any(cfg[k] != d.isoformat() for k, d in (("start", start), ("end", end))):
+            raise ValueError("config dates")
+        daily = cfg["daily_target"]
+        if type(daily) is not int or not 1 <= daily <= 1000 or end < start:
+            raise ValueError("config bounds")
+        return (start, end, daily)
+    except (OSError, UnicodeError, ValueError, TypeError):
+        return ()
+
+
+def _campaign_counts(submitted, today, monday, campaign):
+    if not campaign or not campaign[0] <= today <= campaign[1]:
+        return {"daily_target": 0, "weekly_target": 0,
+                "campaign_status": "inactive" if campaign else "unavailable"}
+    start, end, daily = campaign
+    first = max(start, monday)
+    last = min(end, monday + dt.timedelta(days=6))
+    return {"daily_target": daily, "weekly_target": daily * ((last - first).days + 1),
+            "campaign_week": sum(first <= d <= today for d in submitted), "campaign_status": "active"}
+
+
+def _job_goal_counts(rows, now, *, use_occurrence=True, campaign=None):
     """Use Berlin wall-clock dates and first evidenced delivery after the latest known bounce."""
     today = now.date()
     monday = today - dt.timedelta(days=today.weekday())
     submitted = []
     for app in rows:
-        first = _first_job_delivery(app)
+        first = _first_job_delivery(app, use_occurrence=use_occurrence)
         app["goal_verified"] = first is not None  # display-only; digest projection is unchanged
         if first is not None:
             submitted.append(first)
-    return {"today": sum(d == today for d in submitted), "week": sum(monday <= d <= today for d in submitted),
-            "verified": len(submitted), "date": today.isoformat(), "week_start": monday.isoformat()}
+    counts = {"today": sum(d == today for d in submitted), "week": sum(monday <= d <= today for d in submitted),
+              "verified": len(submitted), "date": today.isoformat(), "week_start": monday.isoformat()}
+    if campaign is not None:
+        counts.update(_campaign_counts(submitted, today, monday, campaign))
+    return counts
 
 
 def job_snapshot(home, now, display=False):
@@ -261,8 +315,10 @@ def job_snapshot(home, now, display=False):
             continue
         _apply_job_event(rows[aid], event)
     listing = sorted(rows.values(), key=lambda r: _berlin_time(r["updated_at"]), reverse=True)
+    campaign = _job_campaign(home)
     data.update(rows=listing, invalid=invalid, confirmed=sum(r["confirmed"] for r in listing),
-                pending=sum(not r["confirmed"] for r in listing), goals=_job_goal_counts(listing, now))
+                pending=sum(not r["confirmed"] for r in listing), goals=_job_goal_counts(listing, now, campaign=campaign),
+                recorded_goals=_job_goal_counts(listing, now, use_occurrence=False))
     return data
 
 
@@ -368,13 +424,17 @@ def _job_proceeding(app):
 
 
 def _job_goal_line(label, count, target):
+    if not target:
+        return f"{label}  {count} (no active quota)"
     filled = min(10, count * 10 // target)
     bar = "█" * filled + "░" * (10 - filled)
     return f"{label}  {count}/{target} · {count / target:.0%}  {bar}"
 
 
 def _job_digest_summary(data, submitted, other):
-    rows, goals = data["rows"], data["goals"]
+    rows = data["rows"]
+    configured = "campaign_status" in data["goals"]
+    goals = data["goals"] if configured else data.get("recorded_goals", data["goals"])
     rejected = sum(app["status"] == "rejected" for app in rows)
     proceeding = sum(_job_proceeding(app) for app in rows)
     offers = sum(app["status"] == "offer" for app in rows)
@@ -384,9 +444,9 @@ def _job_digest_summary(data, submitted, other):
         f"All time: {data['confirmed']} verified submissions; {data['pending']} unverified.",
         f"Other recorded events: {len(other)}",
         "",
-        "🎯 APPLICATION GOALS",
-        _job_goal_line("Today", goals["today"], 150),
-        _job_goal_line("Week", goals["week"], 1000),
+        "🎯 APPLICATION GOALS (" + ("evidence time)" if configured else "recorded time)"),
+        _job_goal_line("Today", goals["today"], goals.get("daily_target", 150)),
+        _job_goal_line("Week", goals.get("campaign_week", goals["week"]), goals.get("weekly_target", 1000)),
         "",
         "📊 APPLICATION STATUS",
         f"🟢 Proceeding {proceeding}  ·  🔴 Rejected {rejected}",
