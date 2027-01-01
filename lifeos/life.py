@@ -128,6 +128,45 @@ def _load_fitness(path):
         return {"status": "invalid"}
 
 
+def _optional_plan(path, convert):
+    if not path.is_file():
+        return None
+    try:
+        if path.stat().st_size > 16384:
+            raise ValueError("Plan file too large")
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(raw, dict) or type(raw.get("version")) is not int or raw["version"] != 1:
+            raise ValueError("Unsupported plan version")
+        return {"status": "ready", **convert(raw)}
+    except (OSError, UnicodeError, TypeError, ValueError, KeyError):
+        return {"status": "invalid"}
+
+
+def _home_item(raw):
+    item = {key: _kitchen_text(raw[key], 120) for key in ("id", "name")}
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", item["id"]):
+        raise ValueError("Invalid task ID")
+    return item
+
+
+def _home_plan(raw):
+    daily = _kitchen_list(raw, "daily", _home_item, 1, 8)
+    weekly = _kitchen_list(raw, "weekly", _home_item, 1, 12)
+    items = daily + weekly
+    if len({item["id"] for item in items}) != len(items):
+        raise ValueError("Duplicate task ID")
+    return {"daily": daily, "weekly": weekly, "optional": _kitchen_list(raw, "optional", _kitchen_text, 0, 8)}
+
+
+def _exercise_day(raw):
+    return {"title": _kitchen_text(raw["title"], 120),
+            "steps": _kitchen_list(raw, "steps", _kitchen_text, 0, 10)}
+
+
+def _exercise_plan(raw):
+    return {"days": _kitchen_list(raw, "days", _exercise_day, 7, 7)}
+
+
 def load_life(home):
     base = Path(home) / "life"
     gym = {}
@@ -163,6 +202,13 @@ def load_life(home):
     fitness = _load_fitness(base / "fitness.json")
     if fitness is not None:
         result["fitness"] = fitness
+    for key, filename, convert in (
+        ("home_care", "home-care.json", _home_plan),
+        ("exercises", "fitness-exercises.json", _exercise_plan),
+    ):
+        plan = _optional_plan(base / filename, convert)
+        if plan is not None:
+            result[key] = plan
     return result
 
 
