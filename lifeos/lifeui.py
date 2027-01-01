@@ -35,6 +35,7 @@ function lifeStyle(){
   background:color-mix(in srgb,var(--moss) 16%,var(--paper));font-weight:750}
 .kitchen-controls button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .kitchen-sources{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+.fitness-choices{display:flex;flex-wrap:wrap;gap:8px}.fitness-choices button{min-height:44px;flex:1 1 7rem}
 .kitchen-sources a{color:var(--blue)}.kitchen-label{font:.76rem var(--font-mono);color:var(--muted)}
 `;
   document.head.appendChild(st);
@@ -152,6 +153,50 @@ function renderKitchen(k, now){
     (kitchenGroup(k,now) || '<p class="empty">No items in this view.</p>') +
     `<p class="kitchen-sources">${sources || 'No price links supplied.'}</p></section>` + kitchenPrep(k);
 }
+// Fitness choices are session-only, never scored, logged or sent.
+let fitnessState = {day:'', choice:'', previous:''};
+function fitnessDay(now){ return now.toDateString(); }
+function fitnessCurrent(now){
+  if(fitnessState.day !== fitnessDay(now)){
+    fitnessState = {day:fitnessDay(now), choice:'', previous:''};
+  }
+  return fitnessState.choice;
+}
+function fitnessChoose(choice,now){
+  if(!['easy','planned','rest','finished'].includes(choice)) return;
+  fitnessCurrent(now || new Date());
+  fitnessState.previous = fitnessState.choice;
+  fitnessState.choice = choice;
+  render();
+}
+function fitnessUndo(){
+  fitnessState.choice = fitnessState.previous;
+  fitnessState.previous = '';
+  render();
+}
+function renderFitness(f,now){
+  if(f.status !== 'ready') return '<section class="card"><h2>Fitness</h2><p>Check private configuration.</p></section>';
+  const choice = fitnessCurrent(now);
+  const plans = {easy:'Easy',planned:'As planned',rest:'Rest'};
+  const buttons = Object.entries(plans).map(([v,label]) =>
+    `<button type="button" aria-pressed="${v===choice}" onclick="fitnessChoose('${v}')">${label}</button>`
+  ).join('');
+  const plan = f.week[(now.getDay()+6)%7];
+  const status = choice === 'finished' ? 'Enough for today.' : (plans[choice] || 'Choose what suits you today.');
+  const routine = f.routine.map(s => `<div class="slot"><span class="t">${esc(s.time)}</span><span>${esc(s.what)}</span></div>`).join('');
+  const week = f.week.map((w,i) => `<li><b>${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]}</b> - ${esc(w)}</li>`).join('');
+  return '<section class="card kitchen fitness"><span class="eyebrow">Fitness</span>' +
+    `<h2>${esc(plan)}</h2><p class="lf-note">A flexible idea, not a required session.</p>` +
+    `<div class="fitness-choices kitchen-controls" role="group" aria-label="Choose today">${buttons}</div>` +
+    `<p role="status">${status}</p>` +
+    `<div class="fitness-choices"><button class="btn" type="button" onclick="fitnessChoose('finished')">Enough for today</button>` +
+    (choice ? '<button class="btn" type="button" onclick="fitnessUndo()">Undo</button>' : '') + '</div>' +
+    '<p class="lf-note">No makeup session. Choices stay temporary in this tab. Leave time to eat, rest and travel.</p>' +
+    '<details class="lf-fold"><summary>Morning routine</summary>' + routine + '</details>' +
+    '<details class="lf-fold"><summary>Flexible week</summary><ul>' + week + '</ul></details>' +
+    (f.event_date ? `<p class="lf-note">Optional event: ${esc(f.event_date)}. Distance undecided.</p>` : '') +
+    '<p class="lf-note">No automatic progression.</p></section>';
+}
 function toggleGrocery(i){ const g = (DATA.life.groceries || [])[i] || {}, k = 'lifeos_groc_' + i + '_' + (g.item || ''); localStorage.setItem(k, localStorage.getItem(k) === '1' ? '0' : '1'); render(); }
 const QUICK_AREAS = {german: 'German', study: 'Study', lab: 'Lab'};
 let quickBusy = false;
@@ -228,14 +273,15 @@ function renderLife(now){
   const ruleFold = rules.length ? `<details class="lf-fold"><summary>Rules and notes (${rules.length})</summary>${rules.map(x => `<p class="lf-note"><b>${esc(x.what)}</b> ${esc(x.detail)}</p>`).join('')}</details>` : '';
   const mealCard = meals.length ? `<section class="card"><span class="eyebrow">Today’s meals</span>${kcal ? `<div class="lf-chips"><span class="lf-chip">${kcal} kcal</span>${prot ? `<span class="lf-chip">${prot} g protein</span>` : ''}</div>` : ''}${todays.map(mealRow).join('') || '<p class="empty">No meals planned for today.</p>'}${more('meals', 'Dinner: rice and lentils', 'Add meal')}${fold}${ruleFold}</section>`
     : `<section class="card"><span class="eyebrow">Meals</span>${emptyState('No meals planned yet.', addForm('meals', 'Sunday prep: rice, chicken, lentils', 'Add meal'))}</section>`;
+  const fitnessCard = life.fitness ? renderFitness(life.fitness,now) : '';
   const kitchenCard = life.kitchen ? renderKitchen(life.kitchen, now) : '';
   const shownMeals = life.kitchen ? '' : mealCard;
   const shownGroceries = life.kitchen ? '' :
     `<section class="card"><span class="eyebrow">Groceries</span>${groceries}</section>`;
   const heatCard = DATA.heat ? `<section class="card"><span class="eyebrow">Evidence · last ${DATA.heat.weeks.length} weeks</span>${renderHeat(DATA.heat)}</section>` : '';
   const quickCard = `<section class="card"><span class="eyebrow">Log a 30-minute block</span><div class="chips">${Object.keys(QUICK_AREAS).map(a => `<button class="btn" onclick="quickLog('${a}')">${esc(QUICK_AREAS[a])}</button>`).join('')}</div><p class="lf-note">One tap adds one row of 0.5 hours to today’s hours log. Rows are never edited from here, so tap once.</p></section>`;
-  return `<div class="lf"><section class="lf-hero"><span class="eyebrow">${esc(dn)} · ${esc(iso)}</span><h1>Life</h1><p class="lead">${esc(title(gym[dn]) || (hasGym ? 'Rest day' : 'No training plan yet'))}</p>${(gym[dn] || '').match(/\(.*\)/) ? `<span class="mono">${esc((gym[dn].match(/\((.*)\)/) || [])[1])}</span>` : ''}<div class="lf-sub">${nextLine}${classLine}</div><div class="lf-week">${strip}</div></section>
-    ${kitchenCard}<div class="lf-grid"><section class="card"><span class="eyebrow">Your day</span>${sched}</section>${shownMeals}</div>
+  return `<div class="lf"><section class="lf-hero"><span class="eyebrow">${esc(dn)} · ${esc(iso)}</span><h1>Life</h1><p class="lead">${life.fitness ? 'Choose your pace' : esc(title(gym[dn]) || (hasGym ? 'Rest day' : 'No training plan yet'))}</p>${!life.fitness && (gym[dn] || '').match(/\(.*\)/) ? `<span class="mono">${esc((gym[dn].match(/\((.*)\)/) || [])[1])}</span>` : ''}<div class="lf-sub">${nextLine}${classLine}</div>${life.fitness ? '' : '<div class="lf-week">' + strip + '</div>'}</section>
+    ${fitnessCard}${kitchenCard}<div class="lf-grid"><section class="card"><span class="eyebrow">Your day</span>${sched}</section>${shownMeals}</div>
     <div class="lf-grid">${heatCard}${quickCard}</div>
     ${shownGroceries}</div>`;
 }

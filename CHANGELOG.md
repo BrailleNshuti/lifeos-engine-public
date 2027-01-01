@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Optional private fitness view: flexible routine, equal choice of easy, planned or rest, and reversible session-only choices.
+
 - Optional private Kitchen view: price-range basket, Saturday refill check and Sunday prep guide; weekly Telegram reminders can have daytime delivery times.
 
 - Telegram job digest: mobile-first goal bars and red/green/gold outcomes; urgent updates and follow-ups precede compact named submissions. Busy windows preserve company names and report exact overflow counts.
