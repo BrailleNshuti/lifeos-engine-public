@@ -35,6 +35,7 @@ function lifeStyle(){
   background:color-mix(in srgb,var(--moss) 16%,var(--paper));font-weight:750}
 .kitchen-controls button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .kitchen-sources{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+.care-guide{border:1px solid var(--line);padding:12px;border-radius:10px}.care-guide .chk{min-height:44px}
 .fitness-choices{display:flex;flex-wrap:wrap;gap:8px}.fitness-choices button{min-height:44px;flex:1 1 7rem}
 .kitchen-sources a{color:var(--blue)}.kitchen-label{font:.76rem var(--font-mono);color:var(--muted)}
 `;
@@ -174,7 +175,90 @@ function fitnessUndo(){
   fitnessState.previous = '';
   render();
 }
-function renderFitness(f,now){
+// Exercise checklist never leaves this tab and has no score or history.
+let exerciseState = {day:'', items:[]};
+function exerciseCurrent(now){
+  const day = fitnessDay(now);
+  if(day !== exerciseState.day) exerciseState = {day,items:[]};
+  return exerciseState.items;
+}
+function exerciseToggle(i,now){
+  now = now || new Date();
+  const e = (DATA.life || {}).exercises;
+  if(!e || e.status !== 'ready' || fitnessCurrent(now) !== 'planned') return;
+  const steps = e.days[(now.getDay()+6)%7].steps;
+  if(!Number.isInteger(i) || i<0 || i>=steps.length) return;
+  const done = exerciseCurrent(now);
+  exerciseState.items = done.includes(i) ? done.filter(x=>x!==i) : [...done,i];
+  render();
+}
+function renderExerciseGuide(e,now){
+  if(e.status !== 'ready') return '<p class="lf-note">Exercise guide unavailable; check private configuration.</p>';
+  const plan = e.days[(now.getDay()+6)%7], choice = fitnessCurrent(now);
+  if(!plan.steps.length) return `<p class="lf-note">${esc(plan.title)}. Rest is a valid choice.</p>`;
+  if(choice==='rest' || choice==='finished') return '<p class="lf-note">Guide hidden for now; nothing is missed.</p>';
+  if(choice==='easy') return '<p class="lf-note">Choose gentle movement or mobility, and stop whenever you need.</p>';
+  const done = exerciseCurrent(now);
+  const rows = plan.steps.map((item,i) => choice === 'planned' ?
+    `<label class="chk"><input type="checkbox" ${done.includes(i)?'checked':''} onchange="exerciseToggle(${i})">${esc(item)}</label>` :
+    `<li>${esc(item)}</li>`).join('');
+  return `<div class="care-guide"><h3>${esc(plan.title)}</h3><p class="lf-note">Optional guide. No completion target.</p>` +
+    (choice==='planned'?rows:'<ul>'+rows+'</ul>') + '</div>';
+}
+// Home checklists store only the current period locally, not a diary.
+const homeMemory = {};
+let homeStorageBlocked = false;
+let homeHidden = false;
+function homePeriod(kind,now){
+  const date = new Date(now.getFullYear(),now.getMonth(),now.getDate(),12);
+  if(kind==='weekly') date.setDate(date.getDate()-((date.getDay()+6)%7));
+  return date.toDateString();
+}
+function homeCurrent(kind,now){
+  const period = homePeriod(kind,now);
+  let value = homeMemory[kind];
+  if(!value) {
+    try { value = JSON.parse(localStorage.getItem('lifeos_home_v1_'+kind)); }
+    catch (_) { homeStorageBlocked = true; }
+  }
+  if(!value || value.period!==period || !Array.isArray(value.done)) value={period,done:[]};
+  homeMemory[kind]=value;
+  return value;
+}
+function homeToggle(kind,i,now){
+  const h=(DATA.life||{}).home_care;
+  if(!h || h.status!=='ready' || !['daily','weekly'].includes(kind) || !Number.isInteger(i) || !h[kind][i]) return;
+  const value=homeCurrent(kind,now||new Date()), id=h[kind][i].id;
+  value.done=value.done.includes(id) ? value.done.filter(x=>x!==id) : [...value.done,id];
+  try { localStorage.setItem('lifeos_home_v1_'+kind,JSON.stringify(value)); }
+  catch (_) { homeStorageBlocked=true; }
+  render();
+}
+function homeHide(){
+  homeHidden=!homeHidden; render();
+}
+function homeRows(h,kind,now){
+  const done=homeCurrent(kind,now).done;
+  return h[kind].map((item,i) =>
+    `<label class="chk"><input type="checkbox" ${done.includes(item.id)?'checked':''} onchange="homeToggle('${kind}',${i})">` +
+    `<span>${esc(item.name)}</span></label>`).join('');
+}
+function renderHomeCare(h,now){
+  if(h.status!=='ready') return '<section class="card"><h2>Home &amp; Personal Care</h2><p>Check private configuration.</p></section>';
+  const heading='<section class="card kitchen"><span class="eyebrow">Home &amp; Personal Care</span>';
+  if(homeHidden) return heading+'<p>Paused for now. Nothing is missed.</p><button class="btn" onclick="homeHide()">Show guide</button></section>';
+  const daily=homeRows(h,'daily',now), weekly=homeRows(h,'weekly',now);
+  const suggestion=h.daily.find(x=>!homeCurrent('daily',now).done.includes(x.id));
+  const optional=h.optional.map(x=>`<li>${esc(x)}</li>`).join('');
+  return heading+'<h2>A small reset</h2><p class="lf-note">Pick what helps today; one task is enough. Rest and leisure count too.</p>' +
+    (suggestion ? `<p><b>One idea:</b> ${esc(suggestion.name)}</p>` : '<p>Nothing else needs a check-in today.</p>') +
+    '<details class="lf-fold"><summary>Optional 10-minute daily reset</summary>'+daily+'</details>' +
+    '<details class="lf-fold"><summary>Weekly care</summary>'+weekly+'</details>' +
+    (optional?'<details class="lf-fold"><summary>Optional personal care and admin</summary><ul>'+optional+'</ul></details>':'') +
+    '<p class="lf-note">'+(homeStorageBlocked?'Storage unavailable; changes are temporary.':'Current period only, on this device.')+
+    ' Tap a checked item to undo. No carry-over or score.</p><button class="btn" onclick="homeHide()">Pause for now</button></section>';
+}
+function renderFitness(f,now,e){
   if(f.status !== 'ready') return '<section class="card"><h2>Fitness</h2><p>Check private configuration.</p></section>';
   const choice = fitnessCurrent(now);
   const plans = {easy:'Easy',planned:'As planned',rest:'Rest'};
@@ -192,6 +276,7 @@ function renderFitness(f,now){
     `<div class="fitness-choices"><button class="btn" type="button" onclick="fitnessChoose('finished')">Enough for today</button>` +
     (choice ? '<button class="btn" type="button" onclick="fitnessUndo()">Undo</button>' : '') + '</div>' +
     '<p class="lf-note">No makeup session. Choices stay temporary in this tab. Leave time to eat, rest and travel.</p>' +
+    (e ? renderExerciseGuide(e,now) : '') +
     '<details class="lf-fold"><summary>Morning routine</summary>' + routine + '</details>' +
     '<details class="lf-fold"><summary>Flexible week</summary><ul>' + week + '</ul></details>' +
     (f.event_date ? `<p class="lf-note">Optional event: ${esc(f.event_date)}. Distance undecided.</p>` : '') +
@@ -273,7 +358,8 @@ function renderLife(now){
   const ruleFold = rules.length ? `<details class="lf-fold"><summary>Rules and notes (${rules.length})</summary>${rules.map(x => `<p class="lf-note"><b>${esc(x.what)}</b> ${esc(x.detail)}</p>`).join('')}</details>` : '';
   const mealCard = meals.length ? `<section class="card"><span class="eyebrow">Today’s meals</span>${kcal ? `<div class="lf-chips"><span class="lf-chip">${kcal} kcal</span>${prot ? `<span class="lf-chip">${prot} g protein</span>` : ''}</div>` : ''}${todays.map(mealRow).join('') || '<p class="empty">No meals planned for today.</p>'}${more('meals', 'Dinner: rice and lentils', 'Add meal')}${fold}${ruleFold}</section>`
     : `<section class="card"><span class="eyebrow">Meals</span>${emptyState('No meals planned yet.', addForm('meals', 'Sunday prep: rice, chicken, lentils', 'Add meal'))}</section>`;
-  const fitnessCard = life.fitness ? renderFitness(life.fitness,now) : '';
+  const fitnessCard = life.fitness ? renderFitness(life.fitness,now,life.exercises) : '';
+  const homeCard = life.home_care ? renderHomeCare(life.home_care,now) : '';
   const kitchenCard = life.kitchen ? renderKitchen(life.kitchen, now) : '';
   const shownMeals = life.kitchen ? '' : mealCard;
   const shownGroceries = life.kitchen ? '' :
@@ -281,7 +367,7 @@ function renderLife(now){
   const heatCard = DATA.heat ? `<section class="card"><span class="eyebrow">Evidence · last ${DATA.heat.weeks.length} weeks</span>${renderHeat(DATA.heat)}</section>` : '';
   const quickCard = `<section class="card"><span class="eyebrow">Log a 30-minute block</span><div class="chips">${Object.keys(QUICK_AREAS).map(a => `<button class="btn" onclick="quickLog('${a}')">${esc(QUICK_AREAS[a])}</button>`).join('')}</div><p class="lf-note">One tap adds one row of 0.5 hours to today’s hours log. Rows are never edited from here, so tap once.</p></section>`;
   return `<div class="lf"><section class="lf-hero"><span class="eyebrow">${esc(dn)} · ${esc(iso)}</span><h1>Life</h1><p class="lead">${life.fitness ? 'Choose your pace' : esc(title(gym[dn]) || (hasGym ? 'Rest day' : 'No training plan yet'))}</p>${!life.fitness && (gym[dn] || '').match(/\(.*\)/) ? `<span class="mono">${esc((gym[dn].match(/\((.*)\)/) || [])[1])}</span>` : ''}<div class="lf-sub">${nextLine}${classLine}</div>${life.fitness ? '' : '<div class="lf-week">' + strip + '</div>'}</section>
-    ${fitnessCard}${kitchenCard}<div class="lf-grid"><section class="card"><span class="eyebrow">Your day</span>${sched}</section>${shownMeals}</div>
+    ${fitnessCard}${homeCard}${kitchenCard}<div class="lf-grid"><section class="card"><span class="eyebrow">Your day</span>${sched}</section>${shownMeals}</div>
     <div class="lf-grid">${heatCard}${quickCard}</div>
     ${shownGroceries}</div>`;
 }

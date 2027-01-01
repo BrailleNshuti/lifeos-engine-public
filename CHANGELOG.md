@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Optional private home care and exercise guides with reversible checklists and neutral pause/rest.
+
 - Optional private fitness view: flexible routine, equal choice of easy, planned or rest, and reversible session-only choices.
 
 - Optional private Kitchen view: price-range basket, Saturday refill check and Sunday prep guide; weekly Telegram reminders can have daytime delivery times.
