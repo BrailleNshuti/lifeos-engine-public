@@ -79,7 +79,7 @@ console.log(renderHomeCare(DATA.life.home_care,tue));
 const following=new Date(2030,0,14,12);
 console.log(renderHomeCare(DATA.life.home_care,following));
 """
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    out = subprocess.run(["node"], input=code, capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert "Clear a &lt;surface>" in out
     assert out.count('type="checkbox" checked') == 2
     assert out.count("First movement") == 1

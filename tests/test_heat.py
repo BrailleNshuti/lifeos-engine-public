@@ -79,7 +79,7 @@ ESC = "const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace
 
 def run(js, pre=""):
     base = "const state={tab:'life'};const DATA={};" + ESC + "const toast=m=>{toasts.push(m)};const toasts=[];let refreshed=0;const refreshState=()=>{refreshed++};" + pre
-    p = subprocess.run(["node", "-e", base + lifeui.LIFE_JS + js], capture_output=True, text=True, encoding="utf-8")
+    p = subprocess.run(["node"], input=base + lifeui.LIFE_JS + js, capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 0, p.stderr[:500]
     return p.stdout
 

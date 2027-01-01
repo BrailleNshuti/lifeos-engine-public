@@ -167,6 +167,29 @@ def _exercise_plan(raw):
     return {"days": _kitchen_list(raw, "days", _exercise_day, 7, 7)}
 
 
+def _equipment_item(raw):
+    item = {key: _kitchen_text(raw[key], 160) for key in ("name", "german", "cue", "alternative")}
+    if "step" in raw:
+        if type(raw["step"]) is not int or not 0 <= raw["step"] < 10:
+            raise ValueError("Invalid exercise step index")
+        item["step"] = raw["step"]
+    return item
+
+
+def _equipment_day(raw):
+    if not isinstance(raw, list) or len(raw) > 10:
+        raise ValueError("Invalid equipment day")
+    items = [_equipment_item(item) for item in raw]
+    indexes = [item["step"] for item in items if "step" in item]
+    if len(set(indexes)) != len(indexes):
+        raise ValueError("Duplicate exercise step index")
+    return items
+
+
+def _equipment_plan(raw):
+    return {"days": _kitchen_list(raw, "days", _equipment_day, 7, 7)}
+
+
 def load_life(home):
     base = Path(home) / "life"
     gym = {}
@@ -205,6 +228,7 @@ def load_life(home):
     for key, filename, convert in (
         ("home_care", "home-care.json", _home_plan),
         ("exercises", "fitness-exercises.json", _exercise_plan),
+        ("equipment", "fitness-equipment.json", _equipment_plan),
     ):
         plan = _optional_plan(base / filename, convert)
         if plan is not None:

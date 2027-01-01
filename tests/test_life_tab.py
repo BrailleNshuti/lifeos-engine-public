@@ -37,7 +37,7 @@ def run_life(life=LIFE, local_storage="{}"):
 
 def test_page_wires_the_life_script_once(demo):
     html = cockpit.render_cockpit_html(demo)
-    assert html.count("function renderLife") == 1 and "state.tab === 'life'" in html
+    assert html.count("function renderLife(") == 1 and html.count("function renderLifeOverview(") == 1 and "state.tab === 'life'" in html
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
