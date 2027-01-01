@@ -98,6 +98,36 @@ def _load_kitchen(path):
         return {"status": "invalid"}
 
 
+def _load_fitness(path):
+    if not path.is_file():
+        return None
+    try:
+        if path.stat().st_size > 16384:
+            raise ValueError("Fitness file too large")
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(raw, dict) or type(raw.get("version")) is not int or raw["version"] != 1:
+            raise ValueError("Unsupported fitness version")
+        week = _kitchen_list(raw, "week", _kitchen_text, 7, 7)
+        routine = raw["routine"]
+        if not isinstance(routine, list) or not 1 <= len(routine) <= 12:
+            raise ValueError("Invalid routine")
+        slots = []
+        for row in routine:
+            when = row["time"]
+            if not isinstance(when, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", when):
+                raise ValueError("Invalid routine time")
+            if slots and when <= slots[-1]["time"]:
+                raise ValueError("Routine times must be increasing")
+            slots.append({"time": when, "what": _kitchen_text(row["what"], 120)})
+        event_date = raw.get("event_date")
+        if event_date is not None and (not isinstance(event_date, str)
+                                       or dt.date.fromisoformat(event_date).isoformat() != event_date):
+            raise ValueError("Invalid event date")
+        return {"status": "ready", "week": week, "routine": slots, "event_date": event_date}
+    except (OSError, UnicodeError, TypeError, ValueError, KeyError):
+        return {"status": "invalid"}
+
+
 def load_life(home):
     base = Path(home) / "life"
     gym = {}
@@ -130,6 +160,9 @@ def load_life(home):
     kitchen = _load_kitchen(base / "kitchen.json")
     if kitchen is not None:
         result["kitchen"] = kitchen
+    fitness = _load_fitness(base / "fitness.json")
+    if fitness is not None:
+        result["fitness"] = fitness
     return result
 
 
