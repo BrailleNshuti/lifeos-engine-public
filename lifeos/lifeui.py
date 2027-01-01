@@ -391,7 +391,7 @@ function lifeOverviewStyle(){
   const st=document.createElement('style'); st.id='life-overview-css';
   st.textContent = `
 .life-overview{display:grid;gap:14px;max-width:1180px;margin:0 auto}
-.life-top{display:grid;gap:14px;padding:clamp(20px,4vw,36px);border:1px solid var(--line);border-radius:24px;
+.life-top{display:grid;gap:12px;padding:clamp(16px,3vw,26px);border:1px solid var(--line);border-radius:24px;
 background:linear-gradient(125deg,color-mix(in srgb,var(--moss) 14%,var(--paper)),var(--paper) 60%)}
 .life-tophead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .life-top h1{font:750 clamp(1.9rem,5vw,3rem)/1.1 var(--font-display);margin:4px 0}
@@ -400,7 +400,7 @@ background:linear-gradient(125deg,color-mix(in srgb,var(--moss) 14%,var(--paper)
 .life-weeknav button,.life-arrow{border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--text);
 cursor:pointer;min-height:44px;padding:6px;display:grid;place-items:center;gap:2px}
 .life-weeknav button[aria-pressed=true]{border:2px solid var(--moss);background:color-mix(in srgb,var(--moss) 14%,var(--paper))}
-.life-weeknav small{font-size:.68rem;color:var(--muted)}.life-weeknav b{font:700 1.05rem var(--font-display)}
+.life-arrow{min-width:44px}.life-weeknav small{font-size:.68rem;color:var(--muted)}.life-weeknav b{font:700 1.05rem var(--font-display)}
 .life-weeknav button[aria-current=date] small{font-weight:750;color:var(--text)}
 .life-navhead{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .life-switch{display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:8px;padding:3px}
@@ -414,9 +414,12 @@ padding:12px;display:grid;gap:7px;cursor:pointer;min-height:86px;flex:1 0 124px;
 .life-heroidea p{margin:5px 0;color:var(--muted)}.life-heroidea>div{flex:1 1 190px}
 .life-simple-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
 .life-simple-card{border:1px solid var(--line);padding:16px;border-radius:16px;background:var(--paper);display:grid;gap:6px}
+.life-simple-card.life-heroidea{display:flex;background:color-mix(in srgb,var(--moss) 5%,var(--paper))}
 .life-simple-card h3{margin:0;font:700 1rem var(--font-display)}.life-simple-card p{margin:0;color:var(--muted);font-size:.9rem}
 .life-simple-card .btn{justify-self:start;min-height:44px}.life-detail{display:grid;gap:12px}
 .life-equipment{display:grid;gap:8px}.life-equipment article{border:1px solid var(--line);border-radius:12px;padding:12px}
+.fitness .fitness-choices.kitchen-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.exercise-row,[id^=equipment-step-]{scroll-margin-top:85px}
 .exercise-row{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--hair)}
 .exercise-row .btn{min-height:44px;flex-shrink:0}
 .life-equipment h4{margin:0 0 3px;font-size:1rem}.life-equipment p{margin:5px 0;font-size:.84rem;color:var(--muted)}
@@ -425,13 +428,15 @@ padding:12px;display:grid;gap:7px;cursor:pointer;min-height:86px;flex:1 0 124px;
 .card.life-today-summary{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .life-today-summary>div{flex:1 1 180px}.life-today-summary p{margin:4px 0}
 @media(min-width:850px){.life-simple-grid{grid-template-columns:1fr 1fr}.life-switch{display:grid;grid-template-columns:repeat(5,1fr)}}
-@media(max-width:480px){.life-tile{flex:0 0 104px;min-height:64px;padding:8px}.life-tile small{display:none}
-.life-weeknav{gap:3px}.life-weeknav button{padding:4px 2px}}
+@media(max-width:480px){.life-switch{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible}
+.life-tile{min-height:64px;padding:6px;place-items:center;text-align:center;gap:3px}.life-tile b{font-size:.72rem}
+.life-tile small{display:none}.life-weeknav{gap:3px}.life-weeknav button{padding:4px 2px}}
+@media(max-width:340px){.life-switch{display:flex;overflow-x:auto}.life-tile{flex:0 0 82px}}
 `;
   document.head.appendChild(st);
 }
 // Overview navigation stays separate from actual-day checklist state.
-let lifeOffset=0, lifePanel='overview', lifeKitchenView='meals';
+let lifeOffset=0, lifePanel='overview', lifeKitchenView='auto';
 const LIFE_PANELS=['overview','fitness','kitchen','home','schedule'];
 function lifeIntegrated(l){ return [l.fitness,l.kitchen,l.home_care].filter(Boolean).length>=2; }
 function lifeShift(now,n){
@@ -455,13 +460,18 @@ function lifeKitchenSelect(view){
   if(['meals','shopping'].includes(view)){ lifeKitchenView=view; render(); lifeFocus('.life-kitchen-switch [aria-pressed=true]'); }
 }
 function lifeKitchenPanel(k,now){
+  const view=lifeKitchenView==='auto'?(now.getDay()===6?'shopping':'meals'):lifeKitchenView;
   const tabs='<div class="kitchen-controls life-kitchen-switch" role="group" aria-label="Kitchen sections">'+
     [['meals','Meals & prep'],['shopping','Shopping list']].map(([key,label])=>
-       `<button aria-pressed="${lifeKitchenView===key}" onclick="lifeKitchenSelect('${key}')">${label}</button>`).join('')+'</div>';
-  return tabs+renderKitchen(k,now,lifeKitchenView);
+       `<button aria-pressed="${view===key}" onclick="lifeKitchenSelect('${key}')">${label}</button>`).join('')+'</div>';
+  const next=now.getDay()===6?'<button class="btn" onclick="lifeSelectDay(1)">Preview Sunday prep &rarr;</button>':'';
+  return tabs+next+renderKitchen(k,now,view);
 }
 function lifeOpenPanel(panel){
-  if(LIFE_PANELS.includes(panel)){lifePanel=panel; if(panel==='kitchen') lifeKitchenView='meals'; render(); lifeFocus('.life-switch [aria-pressed=true]');}
+  if(LIFE_PANELS.includes(panel)){lifePanel=panel; if(panel==='kitchen') lifeKitchenView='auto'; render(); lifeFocus('.life-switch [aria-pressed=true]');}
+}
+function lifeDetailKeys(event){
+  if(event.key==='Escape' && lifePanel!=='overview'){event.preventDefault();lifeOpenPanel('overview');}
 }
 function lifeOpenFromToday(panel){
   lifeOffset=0; lifePanel=LIFE_PANELS.includes(panel)?panel:'overview'; setTab('life');
@@ -503,7 +513,8 @@ function lifeNav(now,day){
   const first=lifeOffset-lifeWeekIndex(day);
   const buttons=Array.from({length:7},(_,i)=>{
     const offset=first+i, d=lifeShift(now,offset), label=lifeDayName(d)+' '+lifeDayKey(d);
-    return `<button type="button" aria-label="${label}" ${offset===0?'aria-current="date"':''} aria-pressed="${offset===lifeOffset}"`+
+    return `<button type="button" aria-label="${label}" ${offset===0?'aria-current="date"':''}`+
+      ` aria-pressed="${offset===lifeOffset}" tabindex="${offset===lifeOffset?0:-1}"`+
       ` onclick="lifeSelectDay(${offset})"><small>${lifeDayName(d).slice(0,3)}</small><b>${d.getDate()}</b></button>`;
   }).join('');
   return '<div class="life-navhead"><button class="life-arrow" aria-label="Previous day" onclick="lifeSelectDay('+
@@ -529,7 +540,7 @@ function renderLifeAgenda(l,day){
 function lifeScroll(id){
   if(typeof document==='undefined') return;
   const target=document.getElementById(id)||document.querySelector('.fitness');
-  if(target){target.setAttribute('tabindex','-1');target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}
+  if(target){target.setAttribute('tabindex','-1');target.scrollIntoView({block:'start',behavior:'instant'});target.focus({preventScroll:true});}
 }
 function lifeEquipmentLink(e,day,i){
   const found=e?.status==='ready'&&e.days[lifeWeekIndex(day)].some(x=>x.step===i);
@@ -564,7 +575,11 @@ function lifeReadonly(l,day,panel){
     const refill=restock.sort((a,b)=>kitchenPriority(a.group)-kitchenPriority(b.group))
       .map(x=>`<li>${esc(x.name)} - ${esc(x.pack)}</li>`).join('');
     const check=refill?'<p>Check existing pantry stock, expiry dates and storage first. Buy only what is needed.</p><ul>'+refill+'</ul>':'';
-    return note+`<section class="card"><h2>${lifeKitchenTitle(day)}</h2><ul>${guide}</ul><ol>${prep}</ol>`+check+'</section>';
+    const nearby=day.getDay()===6?`<button class="btn" onclick="lifeSelectDay(${lifeOffset+1})">Preview Sunday prep &rarr;</button>`:
+      day.getDay()===0?`<button class="btn" onclick="lifeSelectDay(${lifeOffset-1})">&larr; Saturday refill</button>`:'';
+    const meals=(refill||prep)?'<details class="lf-fold"><summary>Meal ideas</summary><ul>'+guide+'</ul></details>':'<ul>'+guide+'</ul>';
+    return note+`<section class="card"><h2>${lifeKitchenTitle(day)}</h2>`+nearby+check+
+      (prep?'<ol>'+prep+'</ol>':'')+meals+'</section>';
   }
   if(panel==='home'){
     const h=l.home_care, items=h?.status==='ready'?[...h.daily,...(day.getDay()===0?h.weekly:[])]:[];
@@ -601,12 +616,12 @@ function renderLifeOverview(l,now){
   const day=lifeShift(now,lifeOffset), mark=lifeOffset===0?'Today':'Plan preview';
   const date=day.toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'});
   return '<div class="life-overview"><header class="life-top"><div class="life-tophead"><div>'+
-    `<span class="eyebrow">Life overview / ${mark}</span><h1>${lifeDayName(day)}</h1><p>${esc(date)}</p></div></div>`+
+    `<span class="eyebrow">Life overview / ${mark}</span><h1>${lifeDayName(day)}</h1><p aria-live="polite">${esc(date)}</p></div></div>`+
     lifeNav(now,day)+'</header><nav class="life-switch" aria-label="Life sections">'+
     lifeTile('overview','Overview','A calm daily view')+lifeTile('fitness','Fitness','Exercises and equipment')+
     lifeTile('kitchen','Kitchen','Meals, shopping and prep')+lifeTile('home','Home','Care and reset')+
     lifeTile('schedule','Schedule','Routine and classes')+'</nav>'+
-    '<section class="life-detail" aria-label="Selected life section">'+lifeDetail(l,now,day)+'</section></div>';
+    '<section class="life-detail" aria-label="Selected life section" onkeydown="lifeDetailKeys(event)">'+lifeDetail(l,now,day)+'</section></div>';
 }
 function renderLifeTodaySummary(l,now){
   if(!lifeIntegrated(l)) return '';
