@@ -29,7 +29,7 @@ from .store import atomic_write_bytes
 from . import applications, appplan, itemstats, surecal, bothealth, drill, examstyle, focus, fullexam, heat, quizbank, radar, scorecard, study, syllabus, yieldplan
 from .drillui import DRILL_JS, NAV_BUTTON
 from .buildui import BUILD_JS, NAV_BUTTON as BUILD_NAV
-from .lifeui import LIFE_JS
+from .lifeui import LIFE_JS, LIFE_OVERVIEW_JS
 from .beyondui import BEYOND_JS, BEYOND_CSS
 from .adventuresui import ADVENTURES_JS
 from . import adventures
@@ -282,6 +282,7 @@ def build_cockpit_data(home, week=None, month=None):
 
 def render_cockpit_html(home, week=None, month=None, write_nonce=""):
     """Render the self-contained LifeOS cockpit HTML after scanning embedded data with the privacy guard."""
+    life_script = LIFE_JS + LIFE_OVERVIEW_JS
     stamp = versions(home) if write_nonce else None
     data = build_cockpit_data(home, week=week, month=month)
     if stamp:
@@ -297,7 +298,7 @@ def render_cockpit_html(home, week=None, month=None, write_nonce=""):
             .replace("__LIFEOS_DRILL_NAV__", NAV_BUTTON)
             .replace("__LIFEOS_RADAR_NAV__", RADAR_NAV)
             .replace("__LIFEOS_BUILD_NAV__", BUILD_NAV + MOCK_NAV)
-            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + LIFE_JS + BEYOND_JS + ADVENTURES_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + PROJECT_FOCUS_JS + PRIORITY_JS + WEEKLY_JS + LEARN_JS)
+            .replace("__LIFEOS_DRILL_JS__", DRILL_JS + MOCK_JS + RADAR_JS + life_script + BEYOND_JS + ADVENTURES_JS + GOALS_JS + CAPTURE_JS + BUILD_JS + NAV_JS + PROJECT_FOCUS_JS + PRIORITY_JS + WEEKLY_JS + LEARN_JS)
             .replace("__LIFEOS_LIVE_JS__", LIVE_JS)
             .replace("/*__LIFEOS_TOKENS_CSS__*/", TOKENS_CSS).replace("/*__LIFEOS_POLISH_CSS__*/", POLISH_CSS + NAV_CSS + BASE_CSS + GOALS_CSS + CAPTURE_CSS + WEEKLY_CSS + LAYOUT_CSS + LEARN_CSS + BEYOND_CSS)
             .replace("__LIFEOS_DATA_JSON__", payload_json)
