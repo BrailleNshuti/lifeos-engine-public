@@ -16,7 +16,141 @@ function lifeStyle(){
 .slot.past{opacity:.45}.slot.next .t{color:var(--moss)}.slot.next{background:color-mix(in srgb,var(--moss) 8%,transparent);border-radius:8px;padding-left:8px}
 .lf-fold{border-top:1px solid var(--hair);padding-top:8px}.lf-fold summary{cursor:pointer;color:var(--mute);font-size:.84rem;padding:4px 0}.lf-fold[open] summary{color:var(--text)}.lf-fold .lf-day{margin-top:10px}.lf-fold h4{margin:12px 0 2px;font-size:.78rem;color:var(--blue)}
 .lf-list{display:grid;column-gap:28px}@media (min-width:1000px){.lf-list{grid-template-columns:1fr 1fr}}.lf-list .chk{padding:7px 0}.lf-progress{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.lf-progress b{display:block;height:100%;background:var(--moss)}.lf-note{font-size:.84rem;color:var(--muted);padding:5px 0}.hm-wrap{display:flex;gap:3px;overflow-x:auto;padding:4px 0}.hm-col{display:grid;gap:3px}.hm,.hk{display:block;width:14px;height:14px;border-radius:3px;background:var(--line)}.hm.l1,.hk.l1{background:color-mix(in srgb,var(--moss) 28%,var(--paper))}.hm.l2,.hk.l2{background:color-mix(in srgb,var(--moss) 48%,var(--paper))}.hm.l3,.hk.l3{background:color-mix(in srgb,var(--moss) 72%,var(--paper))}.hm.l4,.hk.l4{background:var(--moss)}.hm.fut{background:transparent;border:1px dashed var(--hair)}.hm-lab i{width:auto;height:14px;font:normal .7rem/14px var(--font-mono);color:var(--faint);padding-right:4px}.hm-key{display:flex;align-items:center;gap:4px;font:.7rem var(--font-mono);color:var(--faint);margin:6px 0}.hm-tab{width:100%;border-collapse:collapse;font-size:.8rem}.hm-tab td,.hm-tab th{padding:4px 8px;text-align:left;border-top:1px solid var(--hair)}`;
+  st.textContent += `
+.kitchen{display:grid;gap:14px}.kitchen h2{margin:0;font:700 1.4rem var(--font-display)}
+.kitchen h3{margin:0;font-size:1rem}.kitchen p{margin:0}
+.kitchen-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:10px}
+.kitchen-price{font:700 clamp(1.15rem,4vw,1.5rem) var(--font-mono);color:var(--moss)}
+.kitchen-plan{display:grid;gap:10px}.kitchen-plan li{line-height:1.55;margin-bottom:5px}
+.kitchen-group{border-top:1px solid var(--hair);padding-top:12px}
+.kitchen-group h4{margin:0 0 4px;color:var(--muted);font-size:.84rem}
+.kitchen-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;
+  padding:12px 0;border-top:1px solid var(--hair);align-items:center}
+.kitchen-item{flex:1 1 11rem;min-width:0;overflow-wrap:anywhere;display:grid;gap:3px}
+.kitchen-item small{font-size:.8rem;color:var(--muted)}
+.kitchen-controls{display:flex;flex-wrap:wrap;gap:5px}
+.kitchen-controls button{border:1px solid var(--line);border-radius:8px;background:var(--paper);
+  color:var(--text);min-height:44px;padding:8px;cursor:pointer;font:600 .77rem var(--font-display)}
+.kitchen-controls button[aria-pressed=true]{border-color:var(--moss);
+  background:color-mix(in srgb,var(--moss) 16%,var(--paper));font-weight:750}
+.kitchen-controls button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.kitchen-sources{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+.kitchen-sources a{color:var(--blue)}.kitchen-label{font:.76rem var(--font-mono);color:var(--muted)}
+`;
   document.head.appendChild(st);
+}
+// Local checklist: a new Saturday starts an unchecked list, not a buying obligation.
+const KITCHEN_STATES = ['needed', 'stock', 'bought'];
+const kitchenMemory = {};
+let kitchenStoreBlocked = false;
+let kitchenFilter = 'all';
+let kitchenPrepHidden = false;
+function kitchenCycle(now){
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  day.setDate(day.getDate() - ((day.getDay() + 1) % 7));
+  return day.getFullYear() + '-' + String(day.getMonth()+1).padStart(2,'0') +
+    '-' + String(day.getDate()).padStart(2,'0');
+}
+function kitchenKey(item, now){
+  return 'lifeos_kitchen_v1_' + kitchenCycle(now) + '_' + item.id;
+}
+function kitchenStatus(item, now){
+  const key = kitchenKey(item, now);
+  let value;
+  if(Object.prototype.hasOwnProperty.call(kitchenMemory, key)) value = kitchenMemory[key];
+  else {
+    try { value = localStorage.getItem(key); }
+    catch (_) { kitchenStoreBlocked = true; }
+  }
+  return KITCHEN_STATES.includes(value) ? value : 'unchecked';
+}
+function kitchenSet(i, value, now){
+  const k = (DATA.life || {}).kitchen;
+  if(!k || k.status !== 'ready' || !Number.isInteger(i) || !k.items[i] || !KITCHEN_STATES.includes(value)) return;
+  now = now || new Date();
+  const item = k.items[i], key = kitchenKey(item, now);
+  const next = kitchenStatus(item, now) === value ? 'unchecked' : value;
+  try { localStorage.setItem(key, next); delete kitchenMemory[key]; }
+  catch (_) { kitchenStoreBlocked = true; kitchenMemory[key] = next; }
+  render();
+}
+function kitchenMoney(low, high){
+  const fmt = n => (n/100).toFixed(2);
+  return 'EUR ' + fmt(low) + (low === high ? '' : ' - ' + fmt(high));
+}
+function kitchenItem(item, i, now){
+  const status = kitchenStatus(item, now);
+  const labels = {needed:'Need refill',stock:'Have enough',bought:'Bought'};
+  const buttons = KITCHEN_STATES.map(v =>
+    `<button type="button" aria-pressed="${v === status}" onclick="kitchenSet(${i},'${v}')">${labels[v]}</button>`
+  ).join('');
+  return `<div class="kitchen-row"><div class="kitchen-item"><b>${esc(item.name)}</b>` +
+    `<small>${esc(item.pack)} | ${kitchenMoney(item.min_cents,item.max_cents)}</small></div>` +
+    `<div class="kitchen-controls" role="group" aria-label="Refill status for ${esc(item.name)}">${buttons}</div></div>`;
+}
+function kitchenView(value){
+  if(['all','needed','unchecked','bought'].includes(value)){ kitchenFilter = value; render(); }
+}
+function kitchenViewControls(){
+  const views = {all:'All',needed:'Need refill',unchecked:'Check at home',bought:'Bought'};
+  return '<div class="kitchen-controls" role="group" aria-label="Filter shopping list">' +
+    Object.entries(views).map(([v,label]) =>
+      `<button type="button" aria-pressed="${v===kitchenFilter}" onclick="kitchenView('${v}')">${label}</button>`
+    ).join('') + '</div>';
+}
+function kitchenGroup(k, now){
+  const groups = [...new Set(k.items.map(item => item.group))];
+  return groups.map(group => {
+    const rows = k.items.map((item, i) => {
+      const shown = kitchenFilter === 'all' || kitchenStatus(item,now) === kitchenFilter;
+      return item.group === group && shown ? kitchenItem(item,i,now) : '';
+    }).join('');
+    return rows ? `<section class="kitchen-group"><h4>${esc(group)}</h4>${rows}</section>` : '';
+  }).join('');
+}
+function kitchenPrepToggle(){
+  kitchenPrepHidden = !kitchenPrepHidden;
+  render();
+}
+function kitchenPrep(k){
+  if(kitchenPrepHidden){
+    return '<section class="card kitchen"><span class="eyebrow">Sunday prep</span>' +
+      '<p class="lf-note">Guide hidden for now; nothing is marked missed.</p>' +
+      '<button class="btn" type="button" onclick="kitchenPrepToggle()">Show prep guide</button></section>';
+  }
+  const meals = k.meals.map(m => `<li>${esc(m)}</li>`).join('');
+  const steps = k.steps.map(m => `<li>${esc(m)}</li>`).join('');
+  return `<section class="card kitchen"><span class="eyebrow">Sunday prep</span>` +
+    `<h2>Make the week easier</h2><div class="kitchen-plan"><h3>Meal ideas</h3><ul>${meals}</ul>` +
+        `<h3>Sunday evening checklist</h3><ol>${steps}</ol></div>` +
+    '<button class="btn" type="button" onclick="kitchenPrepToggle()">Skip for now</button></section>';
+}
+function renderKitchen(k, now){
+  if(k.status !== 'ready') {
+    return '<section class="card"><h2>Kitchen</h2><p>Shopping plan unavailable. Check the private configuration.</p></section>';
+  }
+  const state = k.items.map(i => kitchenStatus(i,now));
+  const checked = state.filter(s => s !== 'unchecked').length;
+  const selected = k.items.filter((_,i) => state[i] === 'needed');
+  const needs = selected.length;
+  const listedLow = selected.reduce((sum,item) => sum + item.min_cents,0);
+  const listedHigh = selected.reduce((sum,item) => sum + item.max_cents,0);
+  const refill = needs ? kitchenMoney(listedLow,listedHigh) : 'Nothing marked';
+  const bought = state.filter(s => s === 'bought').length;
+  const total = kitchenMoney(k.min_cents,k.max_cents);
+  const sources = k.sources.map(s => `<a href="${esc(s.url)}" rel="noopener noreferrer">${esc(s.label)}</a>`).join(' | ');
+  const info = kitchenStoreBlocked ? 'Browser storage unavailable: changes are temporary.' :
+    'Status stays on this device. Tap a selected button again to undo.';
+  return `<section class="card kitchen"><div class="kitchen-head"><div><span class="eyebrow">Kitchen</span>` +
+    `<h2>Monthly shopping list</h2></div><div><div class="kitchen-price">${total}</div>` +
+    `<span class="kitchen-label">Estimated full restock</span></div></div>` +
+    `<p class="lf-note">Reference basket, not a limit. Prices estimated ${esc(k.checked_on)}; shop prices may vary.</p>` +
+    `<h3>Saturday refill check</h3><p class="lf-note">Week starting ${kitchenCycle(now)}. Check the pantry first.</p>` +
+    `<span class="kitchen-label" role="status">${checked} checked / ${k.items.length} | ${needs} need refill | ${bought} bought</span>` +
+    `<p class="lf-note">Marked refill reference: <b>${refill}</b>. Full listed packs only; choose what you actually need.</p>` +
+    `<p class="lf-note">${info}</p>${kitchenViewControls()}` +
+    (kitchenGroup(k,now) || '<p class="empty">No items in this view.</p>') +
+    `<p class="kitchen-sources">${sources || 'No price links supplied.'}</p></section>` + kitchenPrep(k);
 }
 function toggleGrocery(i){ const g = (DATA.life.groceries || [])[i] || {}, k = 'lifeos_groc_' + i + '_' + (g.item || ''); localStorage.setItem(k, localStorage.getItem(k) === '1' ? '0' : '1'); render(); }
 const QUICK_AREAS = {german: 'German', study: 'Study', lab: 'Lab'};
@@ -59,7 +193,7 @@ function renderLife(now){
   const iso = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
   const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'), gym = life.gym || {}, hasGym = Object.keys(gym).length > 0;
   const title = s => String(s || '').replace(/\s*\(.*\)\s*/, '');
-  const meals = (life.meals || []).map(m => {
+  const meals = (life.kitchen ? [] : life.meals || []).map(m => {
     const n = String(m.name), mo = n.match(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b\s*(.*)$/i), kc = n.match(/about ([\d,]+) kcal(?:, (\d+) g protein)?/i);
     const kind = /^(Breakfast|Snack)\b/i.test(n) ? 'daily' : (mo ? 'day' : 'note'), what = mo ? mo[2].replace(/\(.*$/, '').trim() : n.replace(/\(.*$/, '').trim();
     return {kind, day: mo ? mo[1][0].toUpperCase() + mo[1].slice(1).toLowerCase() : '', what: what || n, detail: m.detail, kcal: kc ? Number(kc[1].replace(',', '')) : 0, protein: kc && kc[2] ? Number(kc[2]) : 0};
@@ -77,7 +211,8 @@ function renderLife(now){
   const classLine = classToday.length ? `<span>Class today <b>${esc(classToday.join(' · '))}</b></span>` : (nextClass ? `<span>Next class <b>${esc(nextClass.date)}</b> ${esc(nextClass.what)}</span>` : '');
   const short = x => x.length > 18 ? x.slice(0, 17) + '…' : x;
   const strip = order.map(d => `<span class="${d === dn ? 'today' : ''}" title="${esc(title(gym[d]) || (hasGym ? 'rest' : '·'))}">${d} · ${esc(short(title(gym[d]) || (hasGym ? 'rest' : '·')))}</span>`).join('');
-  const noteRe = /^(budget|shopping days|main shop|check day|check your)/i, groc = (life.groceries || []).map((g, i) => Object.assign({i}, g));
+  const noteRe = /^(budget|shopping days|main shop|check day|check your)/i;
+  const groc = (life.kitchen ? [] : life.groceries || []).map((g, i) => Object.assign({i}, g));
   const items = groc.filter(g => !noteRe.test(g.item)), notes = groc.filter(g => noteRe.test(g.item));
   const isOn = g => { const v = localStorage.getItem('lifeos_groc_' + g.i + '_' + g.item); return v ? v === '1' : g.done; };
   const box = g => `<label class="chk ${isOn(g) ? 'done' : ''}"><input type="checkbox" ${isOn(g) ? 'checked' : ''} onchange="toggleGrocery(${g.i})"><span>${esc(g.item)}</span></label>`;
@@ -93,11 +228,15 @@ function renderLife(now){
   const ruleFold = rules.length ? `<details class="lf-fold"><summary>Rules and notes (${rules.length})</summary>${rules.map(x => `<p class="lf-note"><b>${esc(x.what)}</b> ${esc(x.detail)}</p>`).join('')}</details>` : '';
   const mealCard = meals.length ? `<section class="card"><span class="eyebrow">Today’s meals</span>${kcal ? `<div class="lf-chips"><span class="lf-chip">${kcal} kcal</span>${prot ? `<span class="lf-chip">${prot} g protein</span>` : ''}</div>` : ''}${todays.map(mealRow).join('') || '<p class="empty">No meals planned for today.</p>'}${more('meals', 'Dinner: rice and lentils', 'Add meal')}${fold}${ruleFold}</section>`
     : `<section class="card"><span class="eyebrow">Meals</span>${emptyState('No meals planned yet.', addForm('meals', 'Sunday prep: rice, chicken, lentils', 'Add meal'))}</section>`;
+  const kitchenCard = life.kitchen ? renderKitchen(life.kitchen, now) : '';
+  const shownMeals = life.kitchen ? '' : mealCard;
+  const shownGroceries = life.kitchen ? '' :
+    `<section class="card"><span class="eyebrow">Groceries</span>${groceries}</section>`;
   const heatCard = DATA.heat ? `<section class="card"><span class="eyebrow">Evidence · last ${DATA.heat.weeks.length} weeks</span>${renderHeat(DATA.heat)}</section>` : '';
   const quickCard = `<section class="card"><span class="eyebrow">Log a 30-minute block</span><div class="chips">${Object.keys(QUICK_AREAS).map(a => `<button class="btn" onclick="quickLog('${a}')">${esc(QUICK_AREAS[a])}</button>`).join('')}</div><p class="lf-note">One tap adds one row of 0.5 hours to today’s hours log. Rows are never edited from here, so tap once.</p></section>`;
   return `<div class="lf"><section class="lf-hero"><span class="eyebrow">${esc(dn)} · ${esc(iso)}</span><h1>Life</h1><p class="lead">${esc(title(gym[dn]) || (hasGym ? 'Rest day' : 'No training plan yet'))}</p>${(gym[dn] || '').match(/\(.*\)/) ? `<span class="mono">${esc((gym[dn].match(/\((.*)\)/) || [])[1])}</span>` : ''}<div class="lf-sub">${nextLine}${classLine}</div><div class="lf-week">${strip}</div></section>
-    <div class="lf-grid"><section class="card"><span class="eyebrow">Your day</span>${sched}</section>${mealCard}</div>
+    ${kitchenCard}<div class="lf-grid"><section class="card"><span class="eyebrow">Your day</span>${sched}</section>${shownMeals}</div>
     <div class="lf-grid">${heatCard}${quickCard}</div>
-    <section class="card"><span class="eyebrow">Groceries</span>${groceries}</section></div>`;
+    ${shownGroceries}</div>`;
 }
 """

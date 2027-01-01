@@ -5,8 +5,12 @@ Files in `<home>/life/` (all optional, all Markdown bullet lists you edit by han
   week.md       - 05:00 Wake, water, gym bag
   meals.md      - Sunday prep: rice, chicken, lentils
   groceries.md  - [ ] Eggs   (a checked item is [x])
+  kitchen.json  - optional private shopping plan, prices and preparation checklist
   classes.md    - 2026-12-04 Fri: 13:15-18:15 Neural Nets (class days, from your calendar)"""
+import datetime as dt
+import json
 import re
+from urllib.parse import urlsplit
 from pathlib import Path
 
 from .store import atomic_write_bytes
@@ -25,6 +29,73 @@ def _bullets(path):
         if line.startswith(("- ", "* ")):
             out.append(line[2:].strip()[:MAX_TEXT])
     return out[:MAX_ITEMS]
+
+
+def _kitchen_text(value, limit=280):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ValueError("Invalid kitchen text")
+    return value.strip()
+
+
+def _kitchen_item(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("Invalid kitchen item")
+    item = {key: _kitchen_text(raw[key], 120) for key in ("id", "group", "name", "pack")}
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,39}", item["id"]):
+        raise ValueError("Invalid kitchen ID")
+    low, high = raw["min_cents"], raw["max_cents"]
+    if type(low) is not int or type(high) is not int or not 0 <= low <= high <= 100000:
+        raise ValueError("Invalid kitchen price range")
+    item.update(min_cents=low, max_cents=high)
+    return item
+
+
+def _kitchen_source(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("Invalid kitchen source")
+    label = _kitchen_text(raw["label"], 120)
+    url = _kitchen_text(raw["url"], 500)
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Invalid kitchen source URL")
+    if any(ord(c) < 33 or c in '<>"' for c in url):
+        raise ValueError("Invalid kitchen source URL")
+    return {"label": label, "url": url}
+
+
+def _kitchen_list(raw, key, convert, minimum, maximum):
+    values = raw[key]
+    if not isinstance(values, list) or not minimum <= len(values) <= maximum:
+        raise ValueError("Invalid kitchen list")
+    return [convert(value) for value in values]
+
+
+def _load_kitchen(path):
+    if not path.is_file():
+        return None
+    try:
+        # Keep private config bounded; fail closed on invalid or unsupported format.
+        if path.stat().st_size > 65536:
+            raise ValueError("Kitchen file too large")
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(raw, dict) or type(raw.get("version")) is not int or raw["version"] != 1:
+            raise ValueError("Unsupported kitchen version")
+        checked = _kitchen_text(raw["checked_on"], 10)
+        if dt.date.fromisoformat(checked).isoformat() != checked:
+            raise ValueError("Invalid kitchen date")
+        items = _kitchen_list(raw, "items", _kitchen_item, 1, 50)
+        if len({item["id"] for item in items}) != len(items):
+            raise ValueError("Duplicate kitchen IDs")
+        return {
+            "status": "ready", "checked_on": checked, "items": items,
+            "min_cents": sum(i["min_cents"] for i in items),
+            "max_cents": sum(i["max_cents"] for i in items),
+            "meals": _kitchen_list(raw, "meals", _kitchen_text, 1, 12),
+            "steps": _kitchen_list(raw, "steps", _kitchen_text, 1, 20),
+            "sources": _kitchen_list(raw, "sources", _kitchen_source, 0, 10),
+        }
+    except (OSError, UnicodeError, TypeError, ValueError, KeyError):
+        return {"status": "invalid"}
 
 
 def load_life(home):
@@ -55,7 +126,11 @@ def load_life(home):
         day, sep, what = item.partition(" ")
         if len(day) == 10 and day[4] == "-" and day[7] == "-" and ":" in what:
             classes.append({"date": day, "what": what.partition(":")[2].strip()})
-    return {"gym": gym, "schedule": schedule, "meals": meals, "groceries": groceries, "classes": classes}
+    result = {"gym": gym, "schedule": schedule, "meals": meals, "groceries": groceries, "classes": classes}
+    kitchen = _load_kitchen(base / "kitchen.json")
+    if kitchen is not None:
+        result["kitchen"] = kitchen
+    return result
 
 
 _KINDS = {"week": "- {}", "groceries": "- [ ] {}", "meals": "- {}"}
