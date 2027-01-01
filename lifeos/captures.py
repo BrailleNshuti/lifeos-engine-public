@@ -1,5 +1,6 @@
 """Quick capture inbox (captures.md) and wins log (wins.md) in the owner's private home."""
 import datetime as dt
+import json
 import re
 from hashlib import sha256
 from pathlib import Path
@@ -111,6 +112,37 @@ def reminder_rows(home, *, strict=False):
         lines = _lines(home, "reminders.md")
     rows = (row for _, opened, row in _entries(lines, _REMINDERS) if opened)
     return sorted(rows, key=lambda row: row["date"])
+
+
+def weekly_reminder_row(raw):
+    """Validate a private weekly schedule row; dates anchor the weekday, not an end date."""
+    if not isinstance(raw, dict) or raw.get("repeat_weekly") is not True:
+        raise ValueError("Invalid weekly reminder")
+    date, hour, text = raw.get("date"), raw.get("not_before"), raw.get("text")
+    if not isinstance(date, str) or dt.date.fromisoformat(date).isoformat() != date:
+        raise ValueError("Weekly reminder requires an ISO date")
+    if not isinstance(hour, str) or not re.fullmatch(r"(?:0[6-9]|1[0-9]|2[01]):[0-5][0-9]", hour):
+        raise ValueError("Weekly reminder time must be in daytime hours")
+    if not isinstance(text, str):
+        raise ValueError("Weekly reminder requires text")
+    return {"date": date, "text": _clean(text), "not_before": hour, "repeat_weekly": True}
+
+
+def weekly_reminder_rows(home):
+    """Optional untracked local schedule; do not silently publish an incomplete invalid schedule."""
+    path = Path(home) / "weekly-reminders.json"
+    try:
+        if path.stat().st_size > 32768:
+            raise ValueError("Weekly reminder schedule too large")
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return []
+    if not isinstance(raw, dict) or type(raw.get("version")) is not int or raw["version"] != 1:
+        raise ValueError("Unsupported weekly reminder schedule")
+    rows = raw.get("weekly")
+    if not isinstance(rows, list) or len(rows) > 20:
+        raise ValueError("Invalid weekly reminder list")
+    return [weekly_reminder_row(row) for row in rows]
 
 
 def _finish(home, action, identity):

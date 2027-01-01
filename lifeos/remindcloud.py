@@ -18,7 +18,8 @@ def snapshot(home):
     home = Path(home)
     if (home / "reminders-off").exists():
         return []
-    return [{"date": row["date"], "text": row["text"]} for row in captures.reminder_rows(home, strict=True)]
+    dated = [{"date": row["date"], "text": row["text"]} for row in captures.reminder_rows(home, strict=True)]
+    return dated + captures.weekly_reminder_rows(home)
 
 
 def _run(args, *, cwd=None, payload=None, missing_code=None):
@@ -63,6 +64,9 @@ def read_queue(home):
         for row in rows
     ):
         raise ValueError("Invalid private Telegram reminder queue.")
+    for row in rows:
+        if "repeat_weekly" in row or "not_before" in row:
+            captures.weekly_reminder_row(row)
     return rows
 
 

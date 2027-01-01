@@ -37,6 +37,18 @@ def _digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _occurrence(item, now):
+    """Resolve today's weekly occurrence, or the original due date for a one-time reminder."""
+    if "repeat_weekly" in item or "not_before" in item:
+        item = captures.weekly_reminder_row(item)
+        anchor = dt.date.fromisoformat(item["date"])
+        today = now.date()
+        if today < anchor or today.weekday() != anchor.weekday() or now.strftime("%H:%M") < item["not_before"]:
+            return None
+        return today
+    return dt.date.fromisoformat(item["date"])
+
+
 def due(home, now, sent, sent_today=None, *, rows=None):
     """Return pairs of delivery ID and message, including overdue items."""
     if is_off(home) or not QUIET_TO <= now.hour < QUIET_FROM:
@@ -44,15 +56,19 @@ def due(home, now, sent, sent_today=None, *, rows=None):
     seen = set(sent)
     room = MAX_PER_DAY - (len(sent) if sent_today is None else sent_today)
     today, out = now.date(), []
-    for item in captures.reminder_rows(home) if rows is None else rows:
+    if rows is None:
+        rows = captures.reminder_rows(home) + captures.weekly_reminder_rows(home)
+    for item in rows:
         if len(out) >= room:
             break
         try:
-            when = dt.date.fromisoformat(item["date"])
-        except ValueError:
+            when = _occurrence(item, now)
+        except (ValueError, KeyError, TypeError):
             continue
-        identity = _digest(f"{item['date']}|{item['text']}")
-        if identity in seen or when > today:
+        if when is None or when > today:
+            continue
+        identity = _digest(f"{when.isoformat()}|{item['text']}")
+        if identity in seen:
             continue
         seen.add(identity)
         late = f" (overdue, was {when})" if when < today else ""
