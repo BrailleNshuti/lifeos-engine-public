@@ -194,7 +194,7 @@ m.eligibilityAt=Date.now();let before=JSON.stringify([m.sheet,m.picks,m.endAt,m.
 mockPick('database:mini');await mockBuild();assert.equal(requests.length,1);assert.equal(JSON.stringify([m.sheet,m.picks,m.endAt,m.startedAt]),before);
 assert.equal(writes,0);console.log('PASS');})().catch(e=>{console.error(e);process.exit(1)});
 """
-    run = subprocess.run([node], input=script, text=True, capture_output=True)
+    run = subprocess.run([node], input=script, text=True, encoding="utf-8", capture_output=True)
     assert run.returncode == 0, run.stderr
 
 
@@ -219,5 +219,5 @@ loading=mockLoad(true);saver(payload);await loading;assert.equal(disabled(),true
 assert.equal(requests,3);assert.equal(writes,0);assert.equal(m.sheet,null);console.log('PASS');
 })().catch(e=>{console.error(e);process.exit(1)});
 """
-    run = subprocess.run([node], input=script, text=True, capture_output=True)
+    run = subprocess.run([node], input=script, text=True, encoding="utf-8", capture_output=True)
     assert run.returncode == 0, run.stderr
