@@ -85,7 +85,7 @@ kitchenSet(0,'stock',sunday);
 console.log(kitchenStatus(k.items[0],sunday));
 console.log(renderLife(saturday));
 """)
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    out = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert out.startswith("2026-12-26 2027-01-02 2027-01-02\nneeded unchecked\nstock\nunchecked\n")
     assert "Fruit &lt;fresh>" in out
     assert "Saturday refill" in out and "Sunday prep" in out
@@ -133,7 +133,7 @@ console.log(kitchenPrep(DATA.life.kitchen));
 kitchenPrepToggle();
 console.log(kitchenPrep(DATA.life.kitchen));
 """)
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    out = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert "Browser storage unavailable" in out
     assert "Grain" in out and "Fruit &lt;fresh>" not in out
     assert "Legacy grocery" not in out and "Legacy meal" not in out

@@ -34,7 +34,7 @@ def run(script, **overrides):
     '''
     source = (prefix + captureui.CAPTURE_JS + weeklyui.WEEKLY_JS + projectfocusui.PROJECT_FOCUS_JS
               + drillui.DRILL_JS + priorityui.PRIORITY_JS)
-    result = subprocess.run([NODE, '-e', source + script], capture_output=True, text=True, encoding='utf-8')
+    result = subprocess.run([NODE, '-'], input=source + script, capture_output=True, text=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr[-2500:]
     return json.loads(result.stdout)
 

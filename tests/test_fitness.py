@@ -62,7 +62,7 @@ fitnessUndo();
 console.log(renderFitness(DATA.life.fitness,mon));
 console.log(renderFitness(DATA.life.fitness,tue));
 """
-    out = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    out = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert "Easy" in out and "As planned" in out and "Rest" in out
     assert "Enough for today" in out and "Undo" in out
     assert "No makeup session" in out and "Distance undecided" in out
