@@ -44,10 +44,11 @@ def test_today_columns_are_not_start_aligned_when_stacked():
     assert ".today-cols" not in rule
 
 
-def test_today_schedule_is_open_by_day_and_capture_placeholder_fits_a_phone():
+def test_today_tools_are_closed_by_default_and_capture_placeholder_fits_a_phone():
     from lifeos.cockpit_page import COCKPIT_HTML_TEMPLATE
     from lifeos.captureui import CAPTURE_JS
-    assert "now-card\" ${hour < 18 ? 'open' : ''}" in COCKPIT_HTML_TEMPLATE
+    assert 'id="today-tools"><summary>More tools' in COCKPIT_HTML_TEMPLATE
+    assert "${hour < 18 ? 'open' : ''}" not in COCKPIT_HTML_TEMPLATE
     assert 'placeholder="Idea or win"' in CAPTURE_JS
 
 
@@ -57,5 +58,5 @@ def test_today_design_pass_hooks_exist():
     from lifeos.layoutui import LAYOUT_CSS
     assert "data-due=" in CAPTURE_JS and 'title="${esc(item.text)}"' in CAPTURE_JS
     assert '.week-budget .btn[aria-pressed="true"]' in LAYOUT_CSS and ".quiet-details>summary::before" in LAYOUT_CSS
-    assert "split(' (tasks/')[0]" in COCKPIT_HTML_TEMPLATE and "energy_avg ? h.energy_avg + '/5'" in COCKPIT_HTML_TEMPLATE
+    assert "todayMain(ctx)" in COCKPIT_HTML_TEMPLATE and "energy_avg ? h.energy_avg + '/5'" not in COCKPIT_HTML_TEMPLATE
     assert '<div class="slot next"><span class="t">Class' not in COCKPIT_HTML_TEMPLATE

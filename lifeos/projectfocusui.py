@@ -132,7 +132,7 @@ function projectLaunchCard(tasks, compact=false){
     <p data-project-step aria-live="polite">${esc(projectStep(row)||'No finish line set for this size yet.')}</p>
     ${row.checkpoint?`<p><b>Resume here:</b> ${esc(row.checkpoint)}</p>`:''}
     <div class="chips">
-      ${href?`<a class="btn primary" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Open work section ↗</a>`:''}
+      ${href?`<a class="btn${compact?'':' primary'}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Open work section ↗</a>`:''}
       ${brief?`<a class="btn" href="${esc(brief)}" target="_blank" rel="noopener noreferrer">Open brief ↗</a>`:''}
       <button class="btn" data-project="${esc(t.id)}" onclick="projectEdit(this.dataset.project)">Edit work card</button>
       <button class="btn" data-project="${esc(t.id)}" onclick="projectCopyBrief(this)">Copy draft work brief</button>

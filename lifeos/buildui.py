@@ -35,7 +35,12 @@ function buildStyle(){
   document.head.appendChild(st);
 }
 function shippedSet(){ try{ return new Set(JSON.parse(localStorage.getItem('lifeos_shipped_v1') || '[]')); }catch(e){ return new Set(); } }
-function toggleShipped(id){ const s = shippedSet(); if(s.has(id)) s.delete(id); else s.add(id); try{ localStorage.setItem('lifeos_shipped_v1', JSON.stringify([...s])); }catch(e){} render(); }
+function toggleShipped(id){
+  const s=shippedSet();if(s.has(id))s.delete(id);else s.add(id);
+  try{localStorage.setItem('lifeos_shipped_v1',JSON.stringify([...s]));toast('Marked on this device.');}
+  catch(e){toast('Could not save this device status.');}
+  render();
+}
 function projectFold(title, body, open, key){ return `<details class="card pj-fold" ${open ? 'open' : ''} ${key ? `ontoggle="state.${key}=this.open"` : ''}><summary>${esc(title)}</summary>${body}</details>`; }
 function planEvidence(text){
   setTab('projects');

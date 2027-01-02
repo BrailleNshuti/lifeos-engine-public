@@ -117,5 +117,6 @@ def test_load_life_reads_class_days(tmp_path):
 
 
 def test_cockpit_page_shows_class_days():
-    from lifeos import cockpit_page
-    assert "classToday" in cockpit_page.COCKPIT_HTML_TEMPLATE
+    from lifeos import captureui
+    assert "(life.classes||[]).filter(c=>c.date===date)" in captureui.CAPTURE_JS
+    assert "No class listed for this date." in captureui.CAPTURE_JS

@@ -94,7 +94,7 @@ def test_live_script_is_wired_once_and_labels_file_exports(demo):
     html = cockpit.render_cockpit_html(demo)
     assert html.count("function liveRefresh") == 1
     assert "/api/version" in liveui.LIVE_JS
-    assert "Read-only" in liveui.LIVE_JS and "Last server check:" in liveui.LIVE_JS
+    assert "Read-only" in liveui.LIVE_JS and "Last reachable:" in liveui.LIVE_JS and "Data generated:" in liveui.LIVE_JS
 
 
 def test_version_ignores_lock_and_temp_files_and_splits_code_from_data(tmp_path):

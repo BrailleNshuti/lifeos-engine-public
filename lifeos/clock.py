@@ -9,6 +9,23 @@ def _utc_now():
     return dt.datetime.now(dt.timezone.utc)
 
 
+def utc_now():
+    """Aware UTC wall time for observed generation timestamps."""
+    return _utc_now()
+
+
+def display_zone():
+    """The configured zone only when resolvable; otherwise the server's local civil date."""
+    name = os.environ.get("LIFEOS_TZ", "").strip()
+    if name:
+        try:
+            from zoneinfo import ZoneInfo
+            return ZoneInfo(name).key
+        except Exception:
+            pass
+    return "server local"
+
+
 def now():
     name = os.environ.get("LIFEOS_TZ", "").strip()
     if name:

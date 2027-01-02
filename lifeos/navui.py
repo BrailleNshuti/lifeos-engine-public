@@ -149,10 +149,18 @@ function findGroupRows(rows){
   rows.forEach(row=>{ if(!groups.has(row.kind)) groups.set(row.kind,[]); groups.get(row.kind).push(row); });
   return [...groups].map(([kind,rows])=>({kind,rows}));
 }
-let findFrom = null, findPick = 0, findList = [];
-function findClose(){
-  const box = document.getElementById('find'); if(box) box.remove();
-  if(findFrom && findFrom.focus) findFrom.focus(); findFrom = null;
+let findFrom=null, findPick=0, findList=[], findFocusGuard=null;
+function findClose(restore=true){
+  const box=document.getElementById('find');if(!box)return;
+  if(findFocusGuard)document.removeEventListener('focusin',findFocusGuard);
+  findFocusGuard=null;box.remove();
+  const from=findFrom;findFrom=null;
+  if(!restore)return;
+  if(from?.isConnected&&from!==document.body&&from.focus){
+    from.focus({preventScroll:true});if(document.activeElement===from)return;
+  }
+  const heading=document.querySelector('#view h1');
+  if(heading){heading.setAttribute('tabindex','-1');heading.focus({preventScroll:true});}
 }
 function openTask(id){
   if(typeof navigateStudio==='function' && typeof location!=='undefined'){
@@ -207,9 +215,9 @@ function findMark(scroll=false){
   input.setAttribute('aria-activedescendant',id);
   if(scroll) document.getElementById(id)?.scrollIntoView({block:'nearest'});
 }
-function findOpen(){
-  if(document.getElementById('find')) return;
-  findFrom = document.activeElement; findPick = 0;
+function findOpen(from){
+  if(document.getElementById('find')){document.getElementById('find-q')?.focus();return;}
+  findFrom=from||document.activeElement;findPick=0;
   const box = document.createElement('div');
   box.id = 'find'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Find');
   box.innerHTML = '<div class="find-card"><div class="find-top"><input id="find-q" class="input" placeholder="Find tasks, goals, captures or sources" autocomplete="off" aria-label="Find" role="combobox" aria-expanded="true" aria-controls="find-list" aria-autocomplete="list"><button class="find-x" type="button" aria-label="Close finder" onclick="findClose()">Close</button></div><div class="find-tools"><label for="find-kind">Show</label><select class="input" id="find-kind"><option value="all">Everything</option>' + Object.entries(FIND_KINDS).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('') + '</select></div><div id="find-list" role="listbox" aria-label="Search results"></div><p id="find-status" class="empty" role="status"></p></div>';
@@ -218,6 +226,8 @@ function findOpen(){
   const input = document.getElementById('find-q');
   const close = box.querySelector('.find-x'), kind=document.getElementById('find-kind');
   const cycle=[input,close,kind];
+  findFocusGuard=e=>{if(!box.contains(e.target))input.focus({preventScroll:true});};
+  document.addEventListener('focusin',findFocusGuard);
   kind.addEventListener('change',()=>{findPick=0;findPaint();});
   box.addEventListener('keydown', e => {
     if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); findClose(); }
@@ -256,32 +266,114 @@ function subnavHtml(tab){
   const label={learn:'Learn',direction:'Direction',review:'Review'}[g.id] || g.id;
   return '<nav class="subnav" aria-label="' + esc(label) + ' views"><span class="workspace-context" aria-hidden="true">' + esc(label) + '</span>' + g.tabs.map(p => '<button class="chip' + (p[0] === t ? ' on' : '') + '"' + (p[0] === t ? ' aria-current="page"' : '') + ' onclick="setTab(\'' + p[0] + '\')">' + esc(p[1]) + (tabCount(p[0]) ? '<span class="mono">' + esc(tabCount(p[0])) + '</span>' : '') + '</button>').join('') + '</nav>';
 }
+function readLocal(key){
+  if(deviceFallback.has(key)) return deviceFallback.get(key);
+  try{return localStorage.getItem(key);}catch(e){return null;}
+}
+function writeLocal(key,value){
+  try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);deviceFallback.delete(key);return true;}
+  catch(e){deviceFallback.set(key,value);return false;}
+}
+function localArray(key){try{const rows=JSON.parse(readLocal(key)||'[]');return Array.isArray(rows)?rows:[];}catch(e){return [];}}
+function localAttemptId(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);}
+const pendingPosts=new Set();
+function postKey(path,body){
+  if(path==='/api/log')return path+':'+body.action;
+  if(['/api/study/submit','/api/study/attempt'].includes(path))return path+':'+body.question_id;
+  if(['/api/task','/api/study/note','/api/study/exam','/api/study/bank','/api/study/refresh',
+      '/api/drill/grade','/api/choice/grade','/api/life/add'].includes(path))return path;
+  return '';
+}
+function postNeedsAck(path,fields){
+  return fields.length||path.startsWith('/api/study/')||['/api/task','/api/log','/api/capture','/api/weekly',
+    '/api/goals/edit','/api/life/add','/api/beyond','/api/drill/grade','/api/choice/grade'].includes(path);
+}
+function postAcknowledged(path,body,d){
+  const text=v=>typeof v==='string'&&v.trim().length>0;
+  const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+  if(['/api/drill/grade','/api/choice/grade'].includes(path)){
+    const shape=Array.isArray(d.items)&&Number.isInteger(d.score)&&d.total===d.items.length&&d.score>=0&&d.score<=d.total;
+    if(path==='/api/choice/grade')return shape&&d.kind==='choice'&&(d.total>0||text(d.error));
+    return shape&&d.seed===body.seed&&d.items.length===Object.keys(body.answers||{}).length&&
+      new Set(d.items.map(it=>it?.id)).size===d.items.length&&d.items.every(it=>Object.hasOwn(body.answers||{},it?.id));
+  }
+  if(d.ok!==true)return false;
+  if(['/api/task','/api/study/note','/api/study/bank'].includes(path))return text(d.path);
+  if(path==='/api/log')return text(d.line);
+  if(path==='/api/study/exam')return text(d.exam_id)&&text(d.exam_path)&&text(d.key_path);
+  if(path==='/api/study/submit')return d.question_id===body.question_id&&typeof d.recorded==='boolean'&&object(d.evaluation)&&
+    typeof d.answer==='string'&&(!d.recorded||(object(d.attempt)&&d.attempt.question_id===body.question_id));
+  if(path==='/api/study/attempt')return d.question_id===body.question_id&&d.rating===body.rating&&text(d.due);
+  if(path==='/api/study/trust')return d.question_id===body.question_id&&d.trust===body.trust;
+  if(path==='/api/study/refresh')return Number.isInteger(d.created)&&Array.isArray(d.paths);
+  if(['/api/study/answer','/api/study/review-answer'].includes(path))return d.question_id===body.question_id&&typeof d.answer==='string';
+  if(path==='/api/capture')return ['clear','remind_done'].includes(body.action)?d.result===null:text(d.result);
+  if(path==='/api/weekly')return object(d.result)&&text(d.result.id)&&(!body.id||d.result.id===body.id);
+  if(path==='/api/life/add')return text(d.result);
+  if(path==='/api/goals/edit')return d.result===null;
+  if(path==='/api/beyond')return object(d.result)&&Number.isInteger(d.result.revision);
+  return true;
+}
 state.drafts = state.drafts || {};
 const DRAFT_KEY = 'lifeos_drafts_v1';
 function draftOk(f){ return !!(f && f.id && !f.id.startsWith('bw-') && !String(draftKey(f)).startsWith('bw-') &&
   (f.tagName === 'TEXTAREA' || f.tagName === 'INPUT') && !['password','hidden','checkbox','radio','button','file','submit'].includes(f.type)); }
-function draftStore(){ try{ return typeof sessionStorage !== 'undefined' ? sessionStorage : null; }catch(e){ return null; } }
+let draftTemporary=false;
+function draftStore(){try{return typeof sessionStorage!=='undefined'?sessionStorage:null;}catch(e){return null;}}
 function dropBeyondDraftKeys(){
   let removed=false;
   for(const key of Object.keys(state.drafts)){if(key.startsWith('bw-')){delete state.drafts[key];removed=true;}}
   return removed;
 }
-function draftPersist(){ dropBeyondDraftKeys(); const s = draftStore(); if(s){ try{ s.setItem(DRAFT_KEY, JSON.stringify(state.drafts)); }catch(e){} } }
+function draftScope(){
+  return Object.keys(state.drafts).length?(draftTemporary?'Temporary draft in this tab · not recorded':'Draft in this tab · not recorded'):'';
+}
+function draftPersist(){
+  dropBeyondDraftKeys();const box=draftStore();
+  try{if(!box)throw Error('Storage unavailable');box.setItem(DRAFT_KEY,JSON.stringify(state.drafts));draftTemporary=false;}
+  catch(e){draftTemporary=true;}
+}
 function clearBeyondDrafts(){if(dropBeyondDraftKeys())draftPersist();}
 function draftsLoad(){
-  const s = draftStore();
-  if(s){try{Object.assign(state.drafts, JSON.parse(s.getItem(DRAFT_KEY) || '{}'));}
-    catch(e){dropBeyondDraftKeys();return;}}
+  const box=draftStore();
+  try{
+    if(!box)throw Error('Storage unavailable');
+    const data=JSON.parse(box.getItem(DRAFT_KEY)||'{}');
+    if(!data || typeof data!=='object' || Array.isArray(data))throw Error('Invalid drafts');
+    for(const [key,value] of Object.entries(data)){
+      if(typeof value==='string'&&!['__proto__','constructor','prototype'].includes(key)) state.drafts[key]=value;
+    }
+  }catch(e){draftTemporary=true;}
   clearBeyondDrafts();
 }
 function draftKey(f){ return f.dataset?.draftKey || f.id; }
-function draftSave(f){ if(!draftOk(f)) return; const k=draftKey(f); if(f.value) state.drafts[k] = f.value; else delete state.drafts[k]; draftPersist(); }
-function clearDraft(id){ delete state.drafts[id]; draftPersist(); }
-function draftsSent(payload){
-  const vals = [], walk = o => { if(typeof o === 'string') vals.push(o); else if(o && typeof o === 'object') Object.values(o).forEach(walk); };
-  walk(payload);
-  Object.keys(state.drafts).forEach(id => { if(id.startsWith('recall-draft-') || id.startsWith('session:')) return; const v = state.drafts[id]; if(vals.some(x => x === v || (v.length >= 3 && x.includes(v)))) delete state.drafts[id]; });
+function draftSave(f){
+  if(!draftOk(f))return;
+  const scope=draftScope(),k=draftKey(f);
+  if(['reply-draft','reply-context'].includes(k))state.replyDraftSession={...state.replyDraftSession,[k]:f.value};
+  if(f.value)state.drafts[k]=f.value;else delete state.drafts[k];
   draftPersist();
+  if(scope!==draftScope()&&!studioPending)studioSaveStatus(draftScope());
+}
+function clearDraft(id){
+  delete state.drafts[id];draftPersist();
+  if(draftTemporary&&!studioPending)studioSaveStatus('Draft cleared in this tab · older draft may remain on reload');
+}
+function draftReceipt(ids){
+  return ids.map(id=>document.getElementById(id)).filter(draftOk)
+    .map(f=>({id:f.id,key:draftKey(f),value:f.value}));
+}
+function draftsSent(records){
+  let cleared=false;
+  for(const {id,key,value} of records){
+    if(Object.hasOwn(state.drafts,key)&&state.drafts[key]!==value)continue;
+    const field=document.getElementById(id);
+    if(field&&draftKey(field)===key&&field.value!==value)continue;
+    if(field&&draftKey(field)===key)field.value='';
+    delete state.drafts[key];cleared=true;
+  }
+  if(cleared)draftPersist();
+  return cleared&&draftTemporary;
 }
 draftsLoad();
 function scrollActiveSubnav(el){
@@ -314,22 +406,43 @@ function openPanelStates(){
   });
 }
 let refreshRequest=0;
+function validSnapshotUpdate(current,next){
+  if(!next || typeof next!=='object' || Array.isArray(next)) return false;
+  if(!current.snapshot) return true; // legacy pages never infer a generation time
+  const a=current.snapshot, b=next.snapshot, version=next.live_version;
+  if(a.kind!=='live' || b?.kind!=='live' || !version || version.stale!==false || version.code!==current.live_version?.code) return false;
+  if(!Object.keys(current).every(key=>Object.prototype.hasOwnProperty.call(next,key))) return false;
+  if(typeof version.data!=='string' || !/^[a-f0-9]{12}$/.test(version.data) || b.source_revision!==version.data) return false;
+  const generated=t=>typeof t==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(t) &&
+    Number.isFinite(Date.parse(t)) && new Date(t).toISOString()===t;
+  if(typeof next.as_of_date!=='string' || !generated(next.as_of_date+'T00:00:00.000Z')) return false;
+  return generated(b.generated_at) && (!generated(a.generated_at) || b.generated_at>=a.generated_at);
+}
+function replaceSnapshot(next){
+  Object.keys(DATA).forEach(k => { delete DATA[k]; });
+  Object.assign(DATA,next);
+}
 async function refreshState({canApply=()=>true,quiet=false,preservePanels=false}={}){
-  if(typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return false;
+  if(typeof location==='undefined'||!/^https?:$/.test(location.protocol)||DATA.snapshot?.kind==='saved'||
+    (typeof WRITE_NONCE!=='undefined'&&!WRITE_NONCE)) return false;
   const request=++refreshRequest;
   try{
+    const ticket=typeof window!=='undefined' && window.liveRequestStart?.();
     const r = await fetch('/api/state', {cache:'no-store'});
     if(!r.ok) throw new Error('state ' + r.status);
     const next = await r.json();
     if(request!==refreshRequest || !canApply()) return false;
+    if(!validSnapshotUpdate(DATA,next)) throw Error('Invalid or older snapshot');
+    if(typeof window!=='undefined' && window.liveCanApply && !window.liveCanApply(next.live_version,ticket,next)) return false;
     const panels=preservePanels ? new Map(openPanelStates().map(([key,el])=>[key,el.open])) : null;
-    Object.keys(DATA).forEach(k => { delete DATA[k]; });
-    Object.assign(DATA, next);
-    render();
-    if(panels) openPanelStates().forEach(([key,el])=>{if(panels.has(key)) el.open=panels.get(key);});
+    const previous={...DATA};
+    replaceSnapshot(next);
+    const restorePanels=()=>{if(panels) openPanelStates().forEach(([key,el])=>{if(panels.has(key)) el.open=panels.get(key);});};
+    try{ render(); restorePanels(); }
+    catch(e){ replaceSnapshot(previous); try{render(); restorePanels();}catch(ignored){} throw e; }
     if(typeof window!=='undefined' && window.liveAck) window.liveAck(next.live_version);
     return true;
-  }catch(e){ if(!quiet) toast('Could not refresh. Your screen is unchanged.'); return false; }
+  }catch(e){ if(!quiet) toast('Could not refresh. Your previous data is kept.'); return false; }
 }
 function practiceView(s, want){
   const due = (s.due || []).length; let verify = 0;
@@ -378,22 +491,40 @@ function studioRoute(hash){
 }
 function loadStudioRoute(hash){
   const route=studioRoute(hash);
-  if(route.task && (DATA.tasks||[]).some(t=>t.id===route.task)){
-    state.lane='all'; state.status='all'; state.highlightTask=route.task;
+  if(route.tab==='projects') state.highlightTask='';
+  if(route.task){
+    if((DATA.tasks||[]).some(t=>t.id===route.task)){
+      state.lane='all';state.status='all';state.highlightTask=route.task;
+    }else route.unavailable='task';
   }
-  if(route.source) selectExactSource(route.source);
+  if(route.source&&!selectExactSource(route.source)){
+    state.selectedSource=-1;state.soloSource='';state.studyReading=false;route.unavailable='source';
+  }
   return route;
 }
 function navigateStudio(tab,param,value){
   const hash='#'+tab+'?'+new URLSearchParams([[param,value]]).toString();
-  if(location.hash!==hash) location.hash=hash;
-  applyStudioRoute(hash);
+  const same=location.hash===hash;
+  const sourceMoved=same&&tab==='study'&&param==='source'&&typeof currentStudySource==='function'&&currentStudySource()?.path!==value;
+  const taskHidden=same&&tab==='projects'&&param==='task'&&!document.getElementById('task-'+value);
+  if(!same)location.hash=hash;
+  applyStudioRoute(hash,same&&(sourceMoved||taskHidden));
 }
+const studioMemory=new Map();
 function readStudioRecord(key){
-  try { const row=JSON.parse(window.localStorage.getItem('lifeos_studio_'+key) || 'null'); return row && typeof row==='object' ? row : null; } catch(e){ return null; }
+  if(studioMemory.has(key)) return studioMemory.get(key);
+  try{const row=JSON.parse(window.localStorage.getItem('lifeos_studio_'+key)||'null');
+    return row&&typeof row==='object'&&!Array.isArray(row)?row:null;}catch(e){return null;}
 }
 function writeStudioRecord(key,row){
-  try{ if(row) window.localStorage.setItem('lifeos_studio_'+key, JSON.stringify(row)); else window.localStorage.removeItem('lifeos_studio_'+key); }catch(e){}
+  try{
+    const storage=window.localStorage,k='lifeos_studio_'+key;
+    if(row)storage.setItem(k,JSON.stringify(row));else storage.removeItem(k);
+    studioMemory.delete(key);
+  }catch(e){
+    if(!studioMemory.has(key)&&!studioPending)studioSaveStatus('Session changes temporary in this tab.');
+    studioMemory.set(key,row);
+  }
 }
 function studioRemaining(row, now=Date.now()){
   return Math.max(0, Math.ceil(Number.isFinite(row.ends) ? (row.ends-now)/1000 : (Number(row.seconds)||0)));
@@ -455,6 +586,7 @@ function studioHandrailMarkup(view){
   return `<span><b>${esc(view.label)}</b>${view.name ? '<small>'+esc(view.name)+'</small>' : ''}</span><button class="btn" type="button" onclick="studioReturn()">${cta}</button>`;
 }
 function studioHandrailState(){
+  if(state.tab==='today') return null;  // Today owns active work and its optional return links.
   const row=typeof validWeeklyFocus==='function' ? validWeeklyFocus(state.weeklyFocus) : null;
   const item=row ? weeklyItems(row.week).find(x=>x.id===row.id) : null;
   const wk=item ? {...row,title:item.title} : null;
@@ -474,6 +606,7 @@ function studioReturn(){
   const view=studioHandrailState(); if(!view) return;
   if(view.kind==='proof'){ openWeeklyProof(state.weeklyFocus.id); return; }
   if(view.kind==='study') state.studyToolsOpen=true;
+  if(view.kind==='weekly') state.todayOverride=null; // explicit return, not an automatic restart
   setTab(view.kind==='weekly'?'today':'learning');
   document.getElementById(view.kind==='weekly'?'week-focus-clock':'timer-toggle')?.focus();
 }
@@ -489,7 +622,11 @@ function studioSaveStatus(stateText){
   if(node){
     clearTimeout(studioStatusTimer);
     node.textContent=studioPending>0 ? 'Saving…' : stateText;
-    if(!studioPending) studioStatusTimer=setTimeout(()=>{node.textContent='';},3500);
+    if(!studioPending&&!stateText.startsWith('Could not confirm')) studioStatusTimer=setTimeout(()=>{node.textContent='';},3500);
   }
 }
+"""
+
+NAV_CSS += """
+.focus-mode #view .today-layout>:not(.today-main){display:none!important}
 """

@@ -46,7 +46,8 @@ def test_toast_is_a_live_region_and_timers_do_not_pile_up(demo):
 
 def test_submitted_pulse_draft_is_cleared_and_loops_text_is_escaped(demo):
     html = page(demo)
-    assert "clearDraft('p-answer')" in fn(html, "submitPulse")
+    assert "false,['p-answer']" in fn(html, "submitPulse")
+    assert "draftsSent(receipt)" in fn(html, "apiPost")
     loops = fn(html, "renderLoops")
     assert "${k.top_change}" not in loops and "${esc(plainCmd(k.top_change))}" in loops and "7A4A1E" not in loops
 

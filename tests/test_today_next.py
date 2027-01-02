@@ -14,4 +14,6 @@ def test_drill_script_has_start_next():
 
 def test_today_renders_next_card_from_exam_radar():
     src = open(cockpit_page.__file__, encoding="utf-8").read()
-    assert "next-card" in src and "startNext(" in src and "DATA.exam_radar" in src
+    from lifeos.priorityui import PRIORITY_JS
+    assert "todayMain(ctx)" in src and "todaySprintCandidate" in PRIORITY_JS
+    assert "startNext(c.topic,'')" in PRIORITY_JS and "c.days" in PRIORITY_JS

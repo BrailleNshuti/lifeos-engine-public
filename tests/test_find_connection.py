@@ -86,7 +86,7 @@ def test_connection_updates_automatically_after_active_work_and_recovers():
       querySelectorAll(){return [];}
     };
     const fetch=async()=>{if(down) throw new Error('offline'); const stamp={...version}; return {ok:true,json:async()=>stamp};};
-    const refreshState=async()=>{refreshes++;return true;};
+    const refreshState=async()=>{refreshes++;window.liveAck({...version});return true;};
     """
     assert js(script + liveui.LIVE_JS + """
       (async()=>{

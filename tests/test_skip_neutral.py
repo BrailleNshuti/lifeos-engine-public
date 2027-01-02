@@ -150,6 +150,7 @@ def test_best_hour_button_routes_by_part():
     page = cockpit_page.PAGE if hasattr(cockpit_page, "PAGE") else ""
     src = open(cockpit_page.__file__, encoding="utf-8").read() + open(drillui.__file__, encoding="utf-8").read()
     assert "part === 'C'" in src and "setTab('mock')" in src and "b.part" in src
+    assert "startNext(this.dataset.topic,this.dataset.part)" in src and "${optionalPractice()}" in src
 
 
 def test_finish_creates_logs_folder_for_the_lock(tmp_path):

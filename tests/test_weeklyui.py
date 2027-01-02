@@ -29,6 +29,7 @@ def test_both_entry_points_use_the_shared_ledger(tmp_path):
     from lifeos import cockpit
 
     page = cockpit.render_cockpit_html(tmp_path)
-    assert "${fieldDesk(next || rescueCard(hour),priority)}" in page and "${weeklySummary()}" in page
+    assert "${todayMain(ctx)}" in page and "${weeklySummary()}" in page
+    assert "chooseWeeklyStep(weeklyItems()" in page and "startWeeklyFocus(c.id,c.minutes)" in page
     assert "${weeklyReview()}" in page
     assert "Save proof" in page
