@@ -226,14 +226,8 @@ function renderLearning(){
   const conceptVerified = (audit.curricula || []).reduce((n,c)=>n+(c.verified_concepts||0),0);
   const streak = s.streak || {current:0,longest:0,active_days_7:0,nudge:'Complete one recall today.'};
   const weather = verified ? 'Verified questions available for practice' : 'No verified questions available';
-  return `
-    <header class="page-heading"><div><p class="mono">One question or one focused block</p><h1>Learn</h1></div></header>
-    ${learnReceipt()}
-    ${learnMission()}
-    ${recallDesk(s,true)}
-    <details class="week-sheet" ${state.studyToolsOpen || state.timerRunning || state.sessionInterrupted?'open':''} ontoggle="state.studyToolsOpen=this.open"><summary>Study timer and evidence</summary>
-    <div class="atelier study-first">
-      <section class="work-surface desk-paper focus-card">
+  const choice=learnDeskChoice(s);
+  const timer=`      <section class="work-surface desk-paper focus-card" aria-label="Study session">
         <h2>Study session</h2>
         ${goal ? `<div class="studio-proof"><b>${esc(goal.goal)}</b>${goal.done_when ? '<p>Done when: '+esc(goal.done_when)+'</p>' : ''}<button class="chip" data-task="${esc(goal.id)}" onclick="openTask(this.dataset.task)">Open exact task</button></div>` : ''}
         <div class="session-clock" id="session-clock" role="timer">${mins}:${secs}</div>
@@ -244,8 +238,25 @@ function renderLearning(){
           ${studyTopicOptions(l.focus_tasks||[],goal)}</select>
         <input id="session-proof" data-draft-key="session:${esc(goal?.id||'general')}" class="input" placeholder="One proof: query, code or explanation">
         <div class="chips"><button class="btn" onclick="finishStudySession()">Log session</button><button class="btn" onclick="toggleFocus()">Focus mode</button></div>
-        <div class="radar-box">${examRadar()}</div>
+        <details class="quiet-details"><summary>Practice topics, ranked by need</summary>${examRadar()}</details>
       </section>
+`;
+  const proofOpen=!!(state.sessionReceipt||state.receiptSaving||state.drafts?.['receipt-next']);
+  const evidenceOpen=!!(state.drafts?.['q-hours']||state.drafts?.['q-note']);
+  const timerOpen=!!(state.studyToolsOpen||state.drafts?.['session:'+(goal?.id||'general')]);
+  return `
+    <header class="page-heading"><div><p class="mono">One question or one focused block</p><h1>Study desk</h1></div></header>
+    <div class="learn-desk">
+      <div class="learn-main">${learnPrimary(choice,s,timer)}${learnReturnLinks(choice)}</div>
+      ${studySittings()}
+      ${DATA.covered_recall&&choice.kind!=='covered'?`<p><button class="btn"
+        onclick="state.practiceMode='recall';setTab('practice')">Covered-unit recall and codes</button></p>`:''}
+      ${choice.kind!=='timer'?`<details class="week-sheet" ${timerOpen?'open':''}
+        ontoggle="state.studyToolsOpen=this.open"><summary>Study timer and evidence</summary>${timer}</details>`:''}
+      ${proofOpen?`<details class="week-sheet" open><summary>Proof receipt</summary>${learnReceipt()}</details>`:''}
+      <details class="week-sheet"><summary>Career practice</summary>${learnMission()}</details>
+      <details class="week-sheet" ${evidenceOpen?'open':''}><summary>Study queue and evidence details</summary>
+        <div class="learn-support">
       <aside class="syllabus" aria-label="Queue and sources">
         <span class="eyebrow">Study queue</span>
         <ul class="list">${focus}</ul>
@@ -264,13 +275,14 @@ function renderLearning(){
         <div class="margin-note"><b>Study streak</b>${streak.current} day${streak.current===1?'':'s'} · best ${streak.longest}</div>
         <p class="mono">Ctrl+K finds any page, source or task. Escape leaves focus mode.</p>
       </aside>
-    </div>
+      </div>
     <div class="grid c2" style="margin-top:22px">
-      <section class="card streak-card"><span class="eyebrow">Evidence streak</span>${streak.current ? `<div class="streak-number">${streak.current}</div>` : ""}<h3>${streak.current ? "" : "No streak yet · "}${streak.active_days_7}/7 active days this week</h3><p>${esc(streak.nudge)}</p><button class="btn" onclick="setTab('practice')">Protect the chain</button></section>
+      <section class="card streak-card"><span class="eyebrow">Evidence streak</span>${streak.current ? `<div class="streak-number">${streak.current}</div>` : ""}<h3>${streak.current ? "" : "No streak yet · "}${streak.active_days_7}/7 active days this week</h3><p>${esc(streak.nudge)}</p><button class="btn" onclick="setTab('practice')">Open recall</button></section>
       <section class="card soft"><span class="eyebrow">Quick evidence log</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.25" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What can you now reproduce without help?"><button class="btn primary" onclick="submitHours()">Place proof on the shelf</button></section>
     </div>
-    </details>
-    ${learnProgress(s,verified)}
+      </details>
+      <details class="week-sheet"><summary>Learning progress</summary>${learnProgress(s,verified)}</details>
+    </div>
   `;
 }
 
@@ -430,7 +442,8 @@ function renderTasks(){
   return `
     <section class="hero"><h1>Plan</h1><p>${filtered.length} of ${DATA.tasks.length} tasks · open a work card to set a finish line.</p></section>
     <div class="grid c2">${select('lane','Lane',lanes)}${select('status','Status',statuses)}</div>
-    <details class="card quiet-details" ${!DATA.tasks.length?'open':''}><summary>New task</summary>
+    <details class="card quiet-details" id="task-composer" ${(state.taskComposerOpen??!DATA.tasks.length)?'open':''}
+      ontoggle="if(this.isConnected)state.taskComposerOpen=this.open"><summary>New task</summary>
       <div class="grid c3">
         <label class="mono">Task<input id="t-sentence" class="input" placeholder="What needs to be done?"></label>
         <label class="mono">Level<select id="t-level" class="input"><option value="L2">L2 (branch / PR)</option><option value="L1">L1 (organize)</option><option value="L3">L3 (needs my explicit yes)</option></select></label>
@@ -498,22 +511,12 @@ function quickExamReport(results){
 function renderExam(){
   const s = DATA.study_engine;
   const verified = (s.trust_counts.verified||0) + (s.trust_counts.trusted||0);
-  const subjects = [...new Set((s.sources||[]).map(x=>x.subject).filter(Boolean))];
-  const exams = (s.exams||[]).map(e=>`<li><span><b>${esc(e.title)}</b><br><span class="mono">${esc(e.path)}</span></span><button class="chip" onclick="copyText(${esc(JSON.stringify(e.path))})">Copy path</button></li>`).join('');
   if(state.examSession){
     const session=state.examSession, q=session.questions[session.index];
     if(!q) return quickExamReport(state.examResults);
-    return `<section class="hero"><div class="eyebrow">Interactive test · ${session.index+1} of ${session.questions.length}</div><h1>Commit before feedback.</h1><p>The answer stays sealed until submission. Each rubric-scored answer updates your gap and streak evidence.</p></section><section class="desk-paper" style="max-width:900px;margin:auto"><div class="bar"><b style="width:${Math.round(100*session.index/session.questions.length)}%"></b></div><div class="review-prompt" style="margin:30px 0">${esc(q.prompt)}</div><textarea id="exam-answer" data-draft-key="${esc(quickExamDraftKey(session,q))}" class="input" rows="10" ${session.busy?'readonly':''} placeholder="Write the complete answer from memory..."></textarea><button id="exam-submit" class="btn primary" onclick="submitExamAnswer()" ${session.busy?'disabled':''}>Lock answer and grade</button></section>`;
+    return `<section class="hero"><div class="eyebrow">Interactive test · ${session.index+1} of ${session.questions.length}</div><h1>Commit before feedback.</h1><p>The answer stays sealed until submission. Each scored answer provides evidence of what to practise next.</p></section><section class="desk-paper" style="max-width:900px;margin:auto"><div class="bar"><b style="width:${Math.round(100*session.index/session.questions.length)}%"></b></div><div class="review-prompt" style="margin:30px 0">${esc(q.prompt)}</div><textarea id="exam-answer" data-draft-key="${esc(quickExamDraftKey(session,q))}" class="input" rows="10" ${session.busy?'readonly':''} placeholder="Write the complete answer from memory..."></textarea><button id="exam-submit" class="btn primary" onclick="submitExamAnswer()" ${session.busy?'disabled':''}>Lock answer and grade</button></section>`;
   }
-  return `
-    <section class="hero"><div class="eyebrow">Exam Forge · blueprint before questions · separate sealed key</div><h1>Exams</h1><p>Only human-verified, source-grounded questions can enter a mock. The printable paper contains no answers; its answer key is kept apart from the questions.</p></section>
-    <div class="trust-pipeline"><div class="trust-step"><strong>Draft · ${s.trust_counts.draft||0}</strong>Not eligible</div><div class="trust-step"><strong>Grounded · ${s.trust_counts.grounded||0}</strong>Exact source span</div><div class="trust-step"><strong>Verified · ${s.trust_counts.verified||0}</strong>Human checked</div><div class="trust-step"><strong>Trusted · ${s.trust_counts.trusted||0}</strong>Clean practice history</div></div>
-    <div class="atelier">
-      <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Blueprint coverage</span>${subjects.map(subject=>`<div class="margin-note"><b>${esc(subject)}</b>${(s.sources||[]).filter(x=>x.subject===subject).length} source(s)</div>`).join('')||'<p class="mono">Capture sources first.</p>'}</aside>
-      <section class="desk-paper work-surface"><span class="eyebrow">Test now or freeze a paper</span><h2>Exam Blueprint</h2><label class="mono">Name</label><input id="exam-title" class="input" value="Practice Exam"><label class="mono">Subject or module</label><select id="exam-subject" class="input"><option value="">Mixed verified questions</option>${subjects.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select><div class="grid c2"><div><label class="mono">Questions</label><input id="exam-count" class="input" type="number" min="1" max="50" value="10"></div><div><label class="mono">Minutes</label><input id="exam-minutes" class="input" type="number" min="5" max="240" value="60"></div></div><div class="exam-seal">${verified} verified questions currently available. The engine refuses an exam larger than verified coverage.</div><div class="chips"><button class="btn primary" onclick="startQuickExam()"${verified ? '' : ' disabled'}>Start interactive test</button><button class="btn" onclick="forgeExam()"${verified ? '' : ' disabled'}>Create printable paper & key</button></div></section>
-      <aside class="evidence-margin" aria-label="Evidence notes"><span class="eyebrow">Exam weather</span><div class="margin-note"><b>${verified>=10?'Ready for a mixed mock':'Coverage still building'}</b>${verified>=10?'You have enough verified items for a ten-question paper.':'Verify grounded questions in Recall Studio first.'}</div><div class="margin-note"><b>Realism rule</b>Match the real exam format, points, allowed aids and time before treating a score as evidence.</div><button class="btn" onclick="setTab('practice')">Review question trust</button></aside>
-    </div>
-    <section class="card" style="margin-top:20px"><span class="eyebrow">Frozen exam papers</span><ul class="list">${exams||'<li>No frozen source-grounded exam yet.</li>'}</ul></section>`;
+  return examBlueprint(s,verified);
 }
 
 function beginInterview(projectIndex, questionIndex){

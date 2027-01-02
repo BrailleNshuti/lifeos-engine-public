@@ -18,7 +18,7 @@ def page_functions(start, end, module=cockpit_page):
 
 
 def run(js):
-    result = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8")
+    result = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8")
     assert result.returncode == 0, result.stderr
     return result.stdout
 
@@ -101,13 +101,13 @@ console.log(renderLearning());
 """)
 
 
-def test_learning_home_leads_with_one_executable_career_mission():
+def test_learning_home_leads_with_recall_and_keeps_career_mission_disclosed():
     html = render_learning()
     assert "Today’s career mission" in html
     assert "AI Engineering" in html and "Model evaluation" in html
     assert "Build a golden evaluation set" in html
     assert "Start 25-minute proof sprint" in html and "startCareerMission()" in html
-    assert html.index("Today’s career mission") < html.index("Recall desk")
+    assert html.index("Recall desk") < html.index("Career practice") < html.index("Today’s career mission")
 
 
 def test_low_energy_days_offer_a_smaller_contract_without_changing_the_goal():

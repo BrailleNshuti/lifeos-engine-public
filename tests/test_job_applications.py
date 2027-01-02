@@ -147,7 +147,6 @@ def test_empty_ledger_sends_truthful_summary(tmp_path):
 
 
 def test_cockpit_job_renderer_shows_status_history_and_scrubs_markup(tmp_path):
-    import re
     import shutil
     import subprocess
     import pytest
@@ -158,12 +157,10 @@ def test_cockpit_job_renderer_shows_status_history_and_scrubs_markup(tmp_path):
     save(tmp_path, stamps())
     data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 4, 22))
     data["rows"][0]["role"] = "<unsafe-markup>"
-    code = "\n".join(re.search(r"function " + name + r"\(.*?\n}\n", RADAR_JS, re.S).group(0)
-                     for name in ("jobEvidence", "jobTone", "jobGoals", "renderJobApplications"))
-    script = "const DATA={job_applications:" + json.dumps(data) + "};"
-    script += "const esc=s=>String(s??'').replaceAll('<','&lt;').replaceAll('>','&gt;');\n" + code
+    script = "const DATA={job_applications:" + json.dumps(data) + "};const state={};"
+    script += "const esc=s=>String(s??'').replaceAll('<','&lt;').replaceAll('>','&gt;');\n" + RADAR_JS
     script += "\nconsole.log(JSON.stringify([renderJobApplications(),(DATA.job_applications={status:'missing'},renderJobApplications()),jobEvidence('gmail:synthetic','submitted'),jobEvidence('gmail:synthetic','feedback')]));"
-    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True, encoding="utf-8")
+    result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, check=True, encoding="utf-8")
     ready, missing, email_evidence, feedback_evidence = json.loads(result.stdout)
     assert "Verified submissions: 1" in ready and "receipt:example" in ready
     assert "&lt;unsafe-markup&gt;" in ready and "<unsafe-markup>" not in ready
@@ -269,10 +266,11 @@ def test_cockpit_job_colours_distinguish_progress_from_acknowledgment(tmp_path):
                             evidence='reply:example', **fields))
     save(tmp_path, rows)
     data = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 4, 22))
-    script = 'const DATA={job_applications:' + json.dumps(data) + '}; const esc=s=>String(s??\'\');\n' + RADAR_JS
+    script = 'const DATA={job_applications:' + json.dumps(data) + '}; const state={}; const esc=s=>String(s??\'\');\n' + RADAR_JS
     script += '\nconsole.log(renderJobApplications());'
-    result = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True, encoding='utf-8')
-    classes = dict((company, css) for css, company in re.findall(r'<details class="([^"]+)"><summary><span class="t">(\w+)', result.stdout))
+    result = subprocess.run(['node', '-'], input=script, capture_output=True, text=True, check=True, encoding='utf-8')
+    classes = dict((company, css) for css, company in re.findall(
+        r'<details class="(rd-row[^"]*)"[^>]*><summary[^>]*>\s*<span class="t">(\w+)', result.stdout))
     for name in ('Waiting', 'Receipt', 'Unknown', 'Cancelled', 'Withdrawn', 'Followed', 'Bounced'):
         assert classes[name] == 'rd-row'
     for name in ('Screening', 'Legacy', 'Interview'):
@@ -424,9 +422,9 @@ def test_occurrence_cockpit_renders_evidence_recorded_and_proxy_times(tmp_path):
     ]
     save(tmp_path, records)
     snap = applications.job_snapshot(tmp_path, dt.datetime(2027, 1, 5, 22), display=True)
-    script = "const DATA={job_applications:" + json.dumps(snap) + "}; const esc=s=>String(s??'');" + RADAR_JS
+    script = "const DATA={job_applications:" + json.dumps(snap) + "}; const state={}; const esc=s=>String(s??'');" + RADAR_JS
     script += "\\nconsole.log(renderJobApplications());"
-    result = subprocess.run(["node","-e",script.replace("\\nconsole", "\nconsole")], capture_output=True, text=True, check=True, encoding="utf-8")
+    result = subprocess.run(["node","-"],input=script.replace("\\nconsole", "\nconsole"), capture_output=True, text=True, check=True, encoding="utf-8")
     assert "Evidence time (receipt): 2027-01-04T11:00:00+01:00" in result.stdout
     assert "Recorded: 2027-01-05T12:00:00+01:00" in result.stdout
     assert "Occurrence unknown; recorded time is the goal proxy." in result.stdout
@@ -486,8 +484,8 @@ def test_campaign_renderer_active_and_expired(tmp_path):
     save(tmp_path, [])
     def render(date):
         snap = applications.job_snapshot(tmp_path, date, display=True)
-        script = "const DATA={job_applications:" + json.dumps(snap) + "}; const esc=s=>String(s??'');" + RADAR_JS
-        result = subprocess.run(["node", "-e", script + "\nconsole.log(renderJobApplications());"],
+        script = "const DATA={job_applications:" + json.dumps(snap) + "}; const state={}; const esc=s=>String(s??'');" + RADAR_JS
+        result = subprocess.run(["node", "-"], input=script + "\nconsole.log(renderJobApplications());",
                                 capture_output=True, text=True, check=True, encoding="utf-8")
         return result.stdout
     active = render(dt.datetime(2027, 2, 5, 22))
