@@ -4,6 +4,8 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Preserve exact current quiz callbacks when opaque references resemble private data; scan the resolved answer and reject unbound inputs.
+
 - Make application deadlines visible first, keep job evidence locally searchable in a bounded list, and open the Plan composer for a drafted project proof.
 
 - Find restores the actual opener, keeps focus inside while open, closes on route navigation, reports unavailable deep-link targets, and reselects an item hidden by the current filters or source picker.

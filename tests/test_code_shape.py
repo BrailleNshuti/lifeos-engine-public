@@ -71,7 +71,7 @@ LONG_FUNCTIONS = {
     ("mcp.py", "_run_tool"): 109,
     ("study.py", "study_snapshot"): 95,
     ("study.py", "build_question_candidates"): 92,
-    ("telegram.py", "_handle_reply"): 88,
+    ("telegram.py", "_handle_reply"): 87,
 }
 
 

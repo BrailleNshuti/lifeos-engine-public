@@ -1,9 +1,10 @@
 """Render the existing Telegram task without asking, grading, or revealing its answer."""
 import hashlib
 import json
+import re
 from pathlib import Path
 
-from . import sqldrill, writing
+from . import choices, sqldrill, writing
 
 
 def fingerprint(task):
@@ -76,3 +77,33 @@ def studycard_block(pending, drill, rnd):
 
 def no_card_text(topic):
     return f"No verified Study card yet for {topic}. Use /round or /concept." if topic else "No verified Study card yet. Use /round or /concept."
+
+
+def pick_scope(text, pending, askref, ref):
+    pick = re.fullmatch(r"/pick (?:(\S{1,80}) )?(\d)", text)
+    salt = pending.get("ask_id", pending["at"]) if pending else ""
+    refs = {askref(pending["qid"], salt)} if pending else set()
+    if pending and "ask_id" not in pending:
+        refs.add(ref(pending["qid"]))  # transition: legacy open question, not a freshly issued one
+    return pick, salt, refs
+
+
+def exact_machine_pick(home, pending, pick, salt, now, events, askref, lookup):
+    """Only exempt a current, version-bound, real selectable callback from the raw privacy scan."""
+    generated = r"[a-f0-9]{12}4[a-f0-9]{3}[89ab][a-f0-9]{15}"  # UUID4 as emitted by _record_question
+    if (not pending or not pick or not re.fullmatch(generated, str(pending.get("ask_id", "")))
+            or pick.group(1) != askref(pending["qid"], salt) or pick.group(2) not in "12345678"):
+        return False
+    question = lookup(home, pending["qid"], now.date(), events)
+    if not question or pending.get("fingerprint") != fingerprint(question):
+        return False
+    num = int(pick.group(2))
+    return 1 <= (num - 4 if num > 4 else num) <= len(choices.options(question, salt))
+
+
+def private_option(api, text, scan_text, private_patterns):
+    # Opaque callback metadata is not the answer. Scan the actual value that would be persisted.
+    if not scan_text(text, private_patterns(), allow_mark=False):
+        return False
+    api.send("Not saved: that looks too long or private. Send a short answer.")
+    return True

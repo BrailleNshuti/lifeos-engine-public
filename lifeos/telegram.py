@@ -432,7 +432,9 @@ def _handle_reply(home, api, text, now, update_id=None):
     text = " ".join(str(text or "").split())[:MAX_ANSWER * 2]
     if not text:
         return
-    if len(text) > MAX_ANSWER or scan_text(text, private_patterns(), allow_mark=False):
+    pick, salt, refs = tgresume.pick_scope(text, pending, _askref, _ref)
+    if len(text) > MAX_ANSWER or (scan_text(text, private_patterns(), allow_mark=False)
+                                and (drill or not tgresume.exact_machine_pick(home, pending, pick, salt, now, events, _askref, _lookup_question))):
         api.send("Not saved: that looks too long or private. Send a short answer.")
         return
     if text == "/hint":
@@ -447,11 +449,6 @@ def _handle_reply(home, api, text, now, update_id=None):
     if text == "/skip":
         _skip(home, api, now)
         return
-    pick = re.fullmatch(r"/pick (?:(\S{1,80}) )?(\d)", text)
-    salt = pending.get("ask_id", pending["at"]) if pending else ""
-    refs = {_askref(pending["qid"], salt)} if pending else set()
-    if pending and "ask_id" not in pending:
-        refs.add(_ref(pending["qid"]))  # transition: legacy open question, not a freshly issued one
     if pick and (not pending or (pick.group(1) not in refs and (pick.group(1) or "ask_id" in pending))):
         api.send("That question is already closed. Send next for a new one.")
         return
@@ -468,6 +465,8 @@ def _handle_reply(home, api, text, now, update_id=None):
             api.send("Tap A, B, C or D, or type your answer.")
             return
         text = opts[num - 1]
+        if tgresume.private_option(api, text, scan_text, private_patterns):
+            return
     if not pending and text.endswith("?"):
         api.send("I am a quiz and log bot, not a chat. Send next for a question, /weak or /score for your results, "
                  "/notes for what I saved today, or /help.")
