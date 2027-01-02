@@ -422,6 +422,14 @@ def _post_authorized(handler, owner):
     return True
 
 
+def _mock_topics(home):
+    topics = fullexam.topics(home)
+    today = clock.today()
+    scope = coveredrecall.mock_scope(home, today)
+    eligibility = {topic: fullexam.topic_eligibility(home, topic, today, scope) for topic in topics}
+    return {"topics": topics, "history": fullexam.history(home), "eligibility": eligibility}
+
+
 def make_cockpit_handler(home, allow_hosts=(), owner=""):
     """Create a localhost HTTP handler serving the cockpit UI and JSON write endpoints.
 
@@ -665,7 +673,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                     self._send_json(200, {"ok": ok, "note": note})
                     return
                 if parsed.path == "/api/exam/topics":
-                    self._send_json(200, {"topics": fullexam.topics(home), "history": fullexam.history(home)})
+                    self._send_json(200, _mock_topics(home))
                     return
                 if parsed.path == "/api/exam/new":
                     wanted = str(body.get("topic", "")).strip().lower()

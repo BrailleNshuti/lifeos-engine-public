@@ -85,6 +85,11 @@ def display_events(home):
         except ValueError:
             continue
 
+def confirmed_events(home):
+    """Optional complete event stream for a strict read-only mock eligibility projection."""
+    return eventlog.confirmed_coverage_events(home)
+
+
 def eligible_rows(home, day):
     """Read-only covered lesson evidence for other study surfaces."""
     return list(lessons(home, day, list(display_events(home))))

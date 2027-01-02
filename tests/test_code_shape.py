@@ -39,7 +39,7 @@ LONG_LINES = {
     "lifeui.py": (1196, 32),
     "liveui.py": (292, 1),
     "mcp.py": (335, 7),
-    "mockui.py": (613, 28),
+    "mockui.py": (613, 27),
     "navui.py": (765, 46),
     "numdrill.py": (203, 16),
     "polishui.py": (391, 2),

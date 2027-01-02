@@ -133,6 +133,49 @@ def coverage(home, topic, day):
     return cov if cov["total"] and cov["covered"] < cov["total"] else None
 
 
+def topic_eligibility(home, topic, day, scope):
+    """Read-only setup facts; coverage is not mastery, and a bank is not a guaranteed paper."""
+    topic, mini = split_topic(topic)
+    code = next((c for c, t in lessonplan.COURSES.items() if t == topic), None)
+    row = next((c for c in (scope or {}).get("courses", []) if c["code"] == code), {})
+    progress = row.get("progress")
+    units = {"done": progress["done"], "total": progress["total"], "scope": row["scope"]} if progress else None
+    checkpoint = (scope or {}).get("checkpoint") or {}
+    result = {"state": "unknown", "basis": "explicit" if scope is not None else "served", "mini": mini,
+              "units": units, "lessons": None, "pool_questions": None,
+              "eligible_questions": None, "paper_questions": None,
+              "starts_later": (scope or {}).get("starts") if ((scope or {}).get("starts") or "") > day.isoformat() else None,
+              "checkpoint_locked": code == "db" and bool(checkpoint.get("unit2_covered") and not checkpoint.get("unit2_eligible"))}
+    try:
+        pooled = pool_file(home, topic).is_file()
+        if pooled:
+            result["pool_questions"] = len(pool_questions(home, topic, 10 ** 6, 0))
+        # Unmapped, unreadable or registration-only data are not an authoritative zero of lessons studied.
+        if not code or (scope is not None and (not scope.get("confirmed") or not units or row.get("scope") != "mapped textbook units")):
+            return result
+        if scope is not None:
+            # Use the same validated snapshot for counts and lesson eligibility, not another permissive read.
+            scoped = lessonplan.coverage(home, scope["lesson_rows"], code, day + dt.timedelta(days=1))
+            cov = scoped if not scoped["total"] or scoped["covered"] < scoped["total"] else None
+        else:
+            if not (Path(home) / "logs" / "daily.csv").is_file():
+                return result
+            cov = coverage(home, topic, day)
+        total = sum(lessonplan.code_of(f.stem) == code for f in lessonplan.files(home, lessonplan.TRACK))
+        if not total:
+            return result
+        result["lessons"] = {"eligible": cov["covered"] if cov else total, "total": total}
+        if cov is None:
+            return {**result, "state": "whole", "eligible_questions": result["pool_questions"]}
+        n = len(pool_questions(home, topic, 10 ** 6, 0, cov["tags"])) if pooled else 0
+        paper_n = min(n, MINI_N) if mini else partial_size(home, topic, cov)
+        state = "blocked" if n == 0 else "limited" if paper_n < (MINI_N if mini else PARTIAL_MIN) else "partial"
+        return {**result, "state": state, "eligible_questions": n, "paper_questions": paper_n}
+    except (OSError, ValueError, TypeError, KeyError):
+        # A damaged or changing local bank must not turn uncertainty into a disabled action.
+        return result
+
+
 def partial_size(home, topic, cov):
     """Questions per partial paper: a third of the taught pool lines, so a Sunday's three papers do not overlap; at most a full
     paper's count. Below three a third, all taught lines (the papers then repeat: the pool is too small)."""
