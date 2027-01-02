@@ -5,11 +5,13 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import types
+import uuid
 from urllib.parse import parse_qs
 
 import pytest
 
-from lifeos import cli, clock, cockpit, quizbank, telegram, tgreceipt
+from lifeos import cli, clock, cockpit, guard, quizbank, telegram, tgreceipt
 
 
 NODE = shutil.which("node")
@@ -34,13 +36,21 @@ def tap(uid, data):
 
 
 @pytest.mark.skipif(NODE is None, reason="Node.js 18+ needed for the Worker integration fixture")
-def test_scoped_answer_round_trip(tmp_path, monkeypatch):
+@pytest.mark.parametrize("seed, findings, stale_reply", [
+    pytest.param(0, [], "That question is already closed. Send next for a new one.", id="normal-closed"),
+    pytest.param(2884, ["Card number"], "Not saved: that looks too long or private. Send a short answer.", id="privacy-closed"),
+])
+def test_scoped_answer_round_trip(tmp_path, monkeypatch, seed, findings, stale_reply):
     (tmp_path / "life").mkdir()
     (tmp_path / "life" / "hourly.md").write_text(
         "- sql | Which clause sorts? | order by | ORDER BY sorts. | group by; having; limit\n"
         "- sql | Which clause filters? | where | WHERE filters. | group by; having; limit\n",
         encoding="utf-8")
     monkeypatch.setattr(quizbank, "BANK", ())
+    # Fixed fictional UUIDs exercise both real raw-guard outcomes, not a random privacy-shaped hash.
+    ids = iter([seed, *range(1, 100)])
+    monkeypatch.setattr(telegram, "uuid", types.SimpleNamespace(uuid4=lambda: uuid.UUID(int=next(ids), version=4)))
+    monkeypatch.setattr(guard, "PRIVATE_PATTERNS", tmp_path / "synthetic-patterns.txt")
     monkeypatch.setattr(clock, "now", lambda: NOW)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "synthetic")
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
@@ -69,6 +79,8 @@ def test_scoped_answer_round_trip(tmp_path, monkeypatch):
     answer = telegram.find_question(tmp_path, pending["qid"])["answers"][0]
     letter = next(line[0] for line in sent[-1]["text"].splitlines() if line[1:] == f") {answer}")
     button = next(v["callback_data"] for v in variants[0] if v["text"] == letter)
+    raw = telegram._tap_text(button)
+    assert [f[2] for f in guard.scan_text(raw, ())] == findings
 
     resume = worker(typed(104, "/resume"))
     assert consume(resume["dispatches"][0]) == 0
@@ -104,8 +116,13 @@ def test_scoped_answer_round_trip(tmp_path, monkeypatch):
     reject_telegram = False
     assert consume(worker(update)["dispatches"][0]) == 0
     assert receipt["ref"] in sent[-1]["text"] and "Feedback may have been interrupted" in sent[-1]["text"]
+    before = telegram.read_events(tmp_path)
     assert consume(worker(tap(103, button))["dispatches"][0]) == 0
-    assert "already closed" in sent[-1]["text"]
+    assert sent[-1]["text"] == stale_reply and "reply_markup" not in sent[-1]
+    assert raw not in sent[-1]["text"] and button not in sent[-1]["text"]
+    after = telegram.read_events(tmp_path)
+    assert after == before + [{"t": "seen", "id": 103}]
+    assert raw not in json.dumps(after) and button not in json.dumps(after)
     data = cockpit.build_cockpit_data(tmp_path)
     assert data["telegram_week"]["answered"] == 1 == data["telegram_week"]["right"]
     assert data["telegram_receipts"] == [{**receipt, "feedback_sent": True}]
