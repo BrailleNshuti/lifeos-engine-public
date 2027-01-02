@@ -1,5 +1,47 @@
 """Learn and Recall share the same source-checked study flow."""
 LEARN_JS = r"""
+function examBlueprint(s,verified){
+  const subjects=[...new Set((s.sources||[]).map(x=>x.subject).filter(Boolean))];
+  const exams=(s.exams||[]).map(e=>`<li><span><b>${esc(e.title)}</b><br><span class="mono">${esc(e.path)}</span></span>`+
+    `<button class="chip" onclick="copyText(${esc(JSON.stringify(e.path))})">Copy path</button></li>`).join('');
+  return `
+    <header class="page-heading"><div><h1>Exams</h1>`+
+    `<p class="lead">Build a practice test from verified questions, or save a paper with a separate answer key.</p></div></header>
+    <div class="learn-desk exam-desk">
+      <section class="desk-paper work-surface"><h2>Exam Blueprint</h2>
+        <p>${verified} verified questions currently available. The engine refuses an exam larger than verified coverage.</p>
+        <label class="mono" for="exam-title">Name</label><input id="exam-title" class="input" value="Practice Exam">
+        <label class="mono" for="exam-subject">Subject or module</label>
+        <select id="exam-subject" class="input"><option value="">Mixed verified questions</option>
+          ${subjects.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select>
+        <div class="grid c2"><div><label class="mono" for="exam-count">Questions</label>
+          <input id="exam-count" class="input" type="number" min="1" max="50" value="10"></div>
+          <div><label class="mono" for="exam-minutes">Minutes</label>
+          <input id="exam-minutes" class="input" type="number" min="5" max="240" value="60"></div></div>
+        <div class="chips"><button class="btn primary" onclick="startQuickExam()"${verified ? '' : ' disabled'}>Start interactive test</button>
+          <button class="btn" onclick="forgeExam()"${verified ? '' : ' disabled'}>Create printable paper & key</button></div>
+      </section>
+      ${studySittings()}
+      <details class="week-sheet"><summary>Question trust and subject coverage</summary>
+    <div class="trust-pipeline">`+
+    `<div class="trust-step"><strong>Draft · ${s.trust_counts.draft||0}</strong>Not eligible</div>`+
+    `<div class="trust-step"><strong>Grounded · ${s.trust_counts.grounded||0}</strong>Exact source span</div>`+
+    `<div class="trust-step"><strong>Verified · ${s.trust_counts.verified||0}</strong>Human checked</div>`+
+    `<div class="trust-step"><strong>Trusted · ${s.trust_counts.trusted||0}</strong>Clean practice history</div></div>
+      <div class="learn-support">
+      <aside class="syllabus" aria-label="Queue and sources"><span class="eyebrow">Blueprint coverage</span>`+
+    `${subjects.map(subject=>`<div class="margin-note"><b>${esc(subject)}</b>`+
+      `${(s.sources||[]).filter(x=>x.subject===subject).length} source(s)</div>`).join('')||'<p class="mono">Capture sources first.</p>'}</aside>
+      <aside class="evidence-margin" aria-label="Evidence notes"><span class="eyebrow">Exam weather</span>`+
+    `<div class="margin-note"><b>${verified>=10?'Ready for a mixed mock':'Coverage still building'}</b>`+
+    `${verified>=10?'You have enough verified items for a ten-question paper.':'Verify grounded questions in Recall Studio first.'}</div>`+
+    `<div class="margin-note"><b>Realism rule</b>Match the real exam format, points, allowed aids and time `+
+    `before treating a score as evidence.</div><button class="btn" onclick="setTab('practice')">Review question trust</button></aside>
+      </div></details>
+      <details class="week-sheet"><summary>Frozen exam papers${exams?' · '+(s.exams||[]).length:''}</summary>
+        <ul class="list">${exams||'<li>No frozen source-grounded exam yet.</li>'}</ul></details>
+    </div>`;
+}
 function quickExamDraftKey(session,q){return 'quick-exam:'+(session.run||session.started)+':'+session.index+':'+q.id;}
 async function submitExamAnswer(){
   const session=state.examSession,q=session?.questions?.[session.index];
@@ -52,6 +94,53 @@ function learnMission(){
     <p><b>${esc(track.title)}</b> &middot; ${esc(track.next_skill)}</p>
     <p>${esc(track.next_proof)}</p>
     <button class="btn primary" onclick="startCareerMission()">${action}</button></section>`;
+}
+function learnDeskChoice(study, s=state){
+  const timer=s.timerRunning||s.sessionMission||s.sessionInterrupted||s.studioSaving||
+    Number.isFinite(s.timerSec)&&s.timerSec<s.plannedMin*60;
+  const active=typeof activePracticeTargets==='function'?activePracticeTargets(s):[];
+  if(timer) return {kind:'timer',active};
+  if(active.length) return {kind:active[0].kind==='recall-active'?'recall':'practice-return',active};
+  if(s.studioTask) return {kind:'timer',active};
+  const due=DATA.covered_recall?.total??study.due_count;
+  if(due>0) return {kind:DATA.covered_recall?'covered':'recall',active};
+  return {kind:'source',active};
+}
+function learnReturnTarget(key){
+  const target=activePracticeTargets(state).find(row=>row.key===key);
+  if(target) returnToPracticeTarget(target);
+  else {toast('That practice is no longer open.');render();}
+}
+function learnReturnLinks(choice){
+  const rows=choice.active.filter(row=>choice.kind==='timer'||
+    (choice.kind==='recall'?row.kind!=='recall-active':row!==choice.active[0]));
+  if(!rows.length) return '';
+  return `<details class="quiet-details"><summary>Other open practice</summary>
+    <ul class="list">${rows.map(row=>`<li><span>${esc(row.title)}</span><button class="btn"
+      data-key="${esc(row.key)}" onclick="learnReturnTarget(this.dataset.key)">${esc(row.label)}</button></li>`).join('')}</ul></details>`;
+}
+function learnPrimary(choice,study,timer){
+  if(choice.kind==='timer')return timer;
+  if(choice.kind==='recall')return recallDesk(study,true);
+  if(choice.kind==='covered')return `<section class="week-sheet" aria-label="Next study step">
+    <h2>Answer one covered-unit question</h2>
+    <p>${esc(DATA.covered_recall.total)} source-backed questions. Answer before checking the reference; this view does not grade.</p>
+    <button class="btn primary" onclick="state.practiceMode='recall';setTab('practice')">Open covered-unit recall</button></section>`;
+  if(choice.kind==='practice-return'){
+    const row=choice.active[0];
+    return `<section class="week-sheet" aria-label="Continue practice"><h2>${esc(row.title)} is open</h2>
+      <p>Continue where you left off.</p><button class="btn primary" data-key="${esc(row.key)}"
+      onclick="learnReturnTarget(this.dataset.key)">${esc(row.label)}</button></section>`;
+  }
+  return `<section class="week-sheet" aria-label="Next study step">${recallInactive(study,true)}</section>`;
+}
+function studySittings(){
+  const rows=(DATA.confirmed_sittings||[]).filter(row=>!row.approx&&row.date&&row.topic)
+    .slice().sort((a,b)=>a.date.localeCompare(b.date)||a.topic.localeCompare(b.topic));
+  if(!rows.length)return '';
+  return `<section class="week-sheet study-sittings" aria-label="Confirmed assessment dates"><h2>Confirmed assessment dates</h2>
+    <ul class="list">${rows.map(row=>`<li><span>${esc(row.topic)}</span><time datetime="${esc(row.date)}">${esc(row.date)}</time></li>`).join('')}</ul>
+    <p class="mono">Recorded sittings · not practice readiness.</p></section>`;
 }
 function learnProgress(study, verified){
   const tracks=DATA.career_direction?.tracks || [];

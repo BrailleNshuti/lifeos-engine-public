@@ -194,3 +194,20 @@ LAYOUT_CSS += """
   #view .today-main-cta .primary{width:100%;justify-content:center}
 }
 """
+
+LAYOUT_CSS += """
+/* Study and Exams share a primary desk before supporting evidence. */
+#view .learn-desk{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4);align-items:start}
+#view .learn-desk>*{min-width:0;margin:0}
+#view .learn-main,#view .learn-support{display:grid;gap:var(--sp-4);min-width:0}
+#view .learn-desk summary{min-height:44px}
+#view .learn-desk .btn{min-height:44px;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#view .learn-support :is(.syllabus,.evidence-margin){position:static;border:0;padding:0;min-width:0;margin:0}
+#view .study-sittings li{gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}
+#view .study-sittings time{font-variant-numeric:tabular-nums;color:var(--muted)}
+@media(min-width:1000px){
+  #view .learn-desk:has(>.study-sittings){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+  #view .learn-desk>details{grid-column:1/-1}
+  #view .learn-support{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+"""

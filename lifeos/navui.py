@@ -316,7 +316,7 @@ function postAcknowledged(path,body,d){
 }
 state.drafts = state.drafts || {};
 const DRAFT_KEY = 'lifeos_drafts_v1';
-function draftOk(f){ return !!(f && f.id && !f.id.startsWith('bw-') && !String(draftKey(f)).startsWith('bw-') &&
+function draftOk(f){ return !!(f && f.id && !f.dataset?.noDraft && !f.id.startsWith('bw-') && !String(draftKey(f)).startsWith('bw-') &&
   (f.tagName === 'TEXTAREA' || f.tagName === 'INPUT') && !['password','hidden','checkbox','radio','button','file','submit'].includes(f.type)); }
 let draftTemporary=false;
 function draftStore(){try{return typeof sessionStorage!=='undefined'?sessionStorage:null;}catch(e){return null;}}

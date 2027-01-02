@@ -43,9 +43,12 @@ function toggleShipped(id){
 }
 function projectFold(title, body, open, key){ return `<details class="card pj-fold" ${open ? 'open' : ''} ${key ? `ontoggle="state.${key}=this.open"` : ''}><summary>${esc(title)}</summary>${body}</details>`; }
 function planEvidence(text){
-  setTab('projects');
+  state.taskComposerOpen=true;
+  if(!['projects','tasks'].includes(state.tab)||!document.getElementById('t-sentence'))setTab('projects');
   const field = document.getElementById('t-sentence');
   if(!field) return;
+  const composer=document.getElementById('task-composer');
+  if(composer)composer.open=true;
   if(!field.value.trim()){ field.value = text; draftSave(field); }
   else toast('Your current task draft is open in Plan.');
   field.focus();

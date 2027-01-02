@@ -229,6 +229,29 @@ document.querySelectorAll=selector=>selector.includes('select')?[field]:[];
     assert got == {"blocked": [1, 0, "Updates paused · 2027-01-02"], "after": 3, "renders": 1}
 
 
+def test_application_view_filter_does_not_leave_refresh_paused_after_blur(tmp_path):
+    from lifeos.radarui import RADAR_JS
+
+    html = cockpit.render_cockpit_html(tmp_path)
+    assert RADAR_JS in html
+    got = node(BOOT + """
+const search={id:'job-query',tagName:'INPUT',value:'fictional',defaultValue:'',type:'search'};
+const options=[{value:'all',selected:false,defaultSelected:true},{value:'offer',selected:true,defaultSelected:false}];
+const filter={id:'job-filter',tagName:'SELECT',value:'offer',selectedIndex:1,options};
+document.getElementById=id=>id==='job-query'?search:id==='job-filter'?filter:null;
+document.querySelectorAll=selector=>selector.includes('select')?[search,filter]:[];
+""" + RADAR_JS + emitted_js(html) + """
+(async()=>{await pause();state.tab='applications';document.activeElement=search;
+  jobFind(search.value);jobFilter(filter.value);version.data=stamp('b');await poll();
+  const focused=[renders,elements[0].textContent];document.activeElement=null;
+  const next=poll();await pause();if(waiter)waiter({value:2,as_of_date:'2027-01-02',live_version:ver('b'),
+    snapshot:snap('b','2027-01-02T00:02:00.000Z')});await next;
+  console.log(JSON.stringify({focused,value:DATA.value,renders,query:state.jobQuery,filter:state.jobStatus,draft:state.drafts.note}));})();
+""")
+    assert got == {"focused": [0, "Updates paused · 2027-01-02"], "value": 2, "renders": 1,
+                   "query": "fictional", "filter": "offer", "draft": "keep"}
+
+
 def test_hosted_saved_day_and_practice_never_contact_live_server(tmp_path):
     from lifeos import drillui, mockui
 

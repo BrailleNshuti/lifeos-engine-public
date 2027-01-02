@@ -23,7 +23,7 @@ LONG_LINES = {
     "cliparse_tail.py": (181, 2),
     "cmds_misc.py": (170, 1),
     "cockpit.py": (224, 6),
-    "cockpit_page.py": (2012, 107),
+    "cockpit_page.py": (2012, 99),
     "cockpitdata.py": (168, 1),
     "daily.py": (231, 1),
     "drill.py": (163, 1),
@@ -71,7 +71,7 @@ LONG_FUNCTIONS = {
     ("mcp.py", "_run_tool"): 109,
     ("study.py", "study_snapshot"): 95,
     ("study.py", "build_question_candidates"): 92,
-    ("telegram.py", "_handle_reply"): 88,
+    ("telegram.py", "_handle_reply"): 87,
 }
 
 
