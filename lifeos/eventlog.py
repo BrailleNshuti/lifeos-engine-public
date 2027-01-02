@@ -2,6 +2,7 @@
 
 The hourly job writes `logs/hourly.jsonl` on the `telegram-logs` branch. Writers keep local-first semantics; display readers can
 prefer a fetched continuation of the local history without merging it or mutating either source. Read-only."""
+import datetime as dt
 import json
 import subprocess
 import time
@@ -48,6 +49,52 @@ def display_lines(home):
     raw = fetched if len(fetched) > len(older) and fetched[:len(older)] == older else older
     hit = restart.read(home)
     return [line for line in raw if _live(line) and _counts(hit, line)]
+
+
+def confirmed_coverage_events(home):
+    """Strict read-only evidence for disabling a mock action, not the permissive display reader.
+
+    None means completeness cannot be confirmed. In a Git home require a readable pinned log ref;
+    if a local stream also exists it must be readable and an exact prefix/continuation.
+    """
+    path = Path(home) / "logs" / "hourly.jsonl"
+    try:
+        try:
+            local = path.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            local = None
+        raw = local
+        if (Path(home) / ".git").exists():
+            revision = fetched_revision(home)
+            if not revision:
+                return None
+            r = subprocess.run(["git", "-C", str(home), "show", f"{revision}:logs/hourly.jsonl"],
+                               capture_output=True, text=True, timeout=5, encoding="utf-8")
+            if r.returncode != 0:
+                return None
+            fetched = r.stdout.splitlines()
+            if local is not None and fetched[:len(local)] != local and local[:len(fetched)] != fetched:
+                return None
+            raw = local if local is not None and len(local) > len(fetched) else fetched
+        if raw is None:
+            return None
+        hit = restart.read(home)
+        events = []
+        for line in raw:
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if not isinstance(event, dict):
+                return None
+            if event.get("t") == "covered_unit":
+                dt.date.fromisoformat(str(event.get("at", ""))[:10])
+                if not str(event.get("course") or "") or not str(event.get("unit") or ""):
+                    return None
+            if _live(line) and _counts(hit, line):
+                events.append(event)
+        return events
+    except (OSError, ValueError, UnicodeDecodeError, subprocess.SubprocessError):
+        return None
 
 
 def _lines(home):

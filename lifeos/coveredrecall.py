@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import daily, dbcheckpoint, lessonplan
 from .coveredscope import (CODE as _CODE, config as _config, db_locked as _db_locked, db_tags as _db_tags,
-                           display_events as _display_events, enabled, lessons as _lessons, recorded as _recorded,
+                           confirmed_events as _confirmed_events, display_events as _display_events, enabled, lessons as _lessons, recorded as _recorded,
                            sessions as _sessions, textbook_units as _textbook_units)
 
 
@@ -216,6 +216,18 @@ def _fetch(home):
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError):
         pass
+
+
+def mock_scope(home, day):
+    """The same owner confirmations and checkpoint as Recall, without question or answer text."""
+    if not enabled(home):
+        return None
+    events = _confirmed_events(home)
+    if events is None:
+        return {"confirmed": False}
+    starts, _, _, _, _ = _config(home)
+    return {"confirmed": True, "courses": catalog(home, day, events), "checkpoint": checkpoint(home, day, events),
+            "lesson_rows": list(_lessons(home, day, events)), "starts": starts.isoformat() if starts < dt.date.max else None}
 
 
 def display(home, day):

@@ -20,6 +20,7 @@ function mockStyle(){
 .mk-bars{display:grid;gap:10px;margin:14px 0}.mk-bar2{display:grid;grid-template-columns:150px 1fr 80px;gap:10px;align-items:center;font-size:.9rem}.mk-track{height:12px;border-radius:99px;background:var(--hair);overflow:hidden}.mk-fill{height:100%;background:var(--moss)}
 .mk-grade{font:800 3.2rem var(--font-display);line-height:1}@media (max-width:600px){.mk-bar2{grid-template-columns:100px 1fr 64px}}`;
   st.textContent += `.mk-paper{max-width:76ch;padding:clamp(16px,3vw,30px);margin-bottom:14px}
+.mk-eligibility{padding:10px 0;border-top:1px solid var(--hair);margin:10px 0}.mk-eligibility p{margin:5px 0}
 .mk-setup-control{max-width:48ch}.mk-setup-control label{display:block;font-weight:650;margin-bottom:4px}
 .mk-paper .btn,.mk-bar .btn,.mk-bar a,.mk-opt{min-height:44px}
 .mk-sheet{max-width:85ch;overflow-wrap:anywhere;min-width:0}.mk-sheet .mk-part{font-family:var(--font-display);font-size:1.04rem;scroll-margin-top:118px}
@@ -40,18 +41,55 @@ function mockRestore(){
     if(s && s.sheet){ m.sheet = s.sheet; m.picks = s.picks || {}; m.endAt = s.endAt || 0; m.startedAt = s.startedAt || 0; m.sure = s.sure || {}; mockTick(); }
   }catch(e){}
 }
+function mockDataRevision(){return typeof DATA==='undefined'?null:(DATA.live_version?.data??null);}
 async function mockLoad(retry=false){
   const m = state.mock; if((m.topics && !retry) || m.loading) return; m.loading = true;
   if(retry) render();
+  const revision=mockDataRevision();
   const r = await apiPost('/api/exam/topics', {}); m.loading = false;
   m.loadError=!Array.isArray(r?.topics);
   m.topics=m.loadError ? [] : r.topics;
+  m.eligibility=revision===mockDataRevision()?(r?.eligibility||{}):{}; m.eligibilityAt=Date.now(); m.eligibilityRevision=revision;
   m.history=r?.history || {}; if(m.topics.length && !m.topics.includes(m.topic)) m.topic=m.topics[0]; render();
   if(retry && state.tab==='mock') document.getElementById(m.loadError?'mock-load-retry':'mock-topic')?.focus();
 }
-function mockPick(t){ state.mock.topic = t; }
+function mockPick(t){
+  const m=state.mock;if(m.sheet||m.result||m.busy)return;m.topic=t;m.buildError=false;render();
+  document.getElementById('mock-topic')?.focus();
+}
+function mockAvailability(m){
+  const item=m.eligibility?.[m.topic];
+  const age=Date.now()-m.eligibilityAt;
+  const revision=mockDataRevision();
+  return item && revision && m.eligibilityRevision===revision && Number.isFinite(m.eligibilityAt) && age>=0 && age<=300000 ? item : {state:'unknown'};
+}
+function mockBlocked(m){const item=mockAvailability(m);return item.state==='blocked'&&item.eligible_questions===0;}
+function mockEligibility(m){
+  const item=mockAvailability(m), units=item.units, lessons=item.lessons;
+  const facts=[units?`${esc(units.done)} of ${esc(units.total)} ${esc(units.scope)} recorded`:null,
+    lessons?`${esc(lessons.eligible)} of ${esc(lessons.total)} lessons eligible`:null,
+    Number.isInteger(item.pool_questions)?`${esc(item.pool_questions)} usable bank questions`:null,
+    Number.isInteger(item.eligible_questions)?`${esc(item.eligible_questions)} eligible questions`:null].filter(Boolean).join(' · ');
+  const label={blocked:'Not ready to build',partial:'Partial paper available',limited:'Too few questions for this paper',
+    whole:'Whole-course scope eligible',unknown:'Eligibility not confirmed'}[item.state]||'Eligibility not confirmed';
+  const blocked=item.basis==='served'?'No eligible questions yet. Check recorded lessons and the mapped question bank.':
+    'No eligible questions yet. Record only units you have actually studied, or check mapped sources.';
+  const detail=item.state==='blocked'?blocked:
+    item.state==='partial'?`Up to ${esc(item.paper_questions)} multiple-choice questions from eligible lessons; not a whole-course readiness result.`:
+    item.state==='limited'?'There are some eligible questions, but not enough for this paper. Try Recall or refresh eligibility.':
+    item.state==='whole'?(item.mini?'Mini quiz only; not a whole-course readiness result.':
+      'A full paper is possible when the question bank supports all required parts; otherwise it is practice.'):
+    'Refresh eligibility or try building. The server will check again before creating a paper.';
+  const checkpoint=item.checkpoint_locked?' Database Unit 2 is excluded until the Unit 1 checkpoint reaches 90/100.':'';
+  const starts=item.starts_later?` Covered-unit review starts ${esc(item.starts_later)}.`:'';
+  return `<section class="mk-eligibility"><div id="mock-eligibility" role="status" aria-live="polite"><b>${label}</b>
+    ${facts?`<p>${facts}. Course coverage is not a mastery score.</p>`:''}<p>${detail}${checkpoint}${starts}</p></div>
+    <div class="chips"><button class="btn" onclick="state.practiceMode='recall';setTab('practice')">Coverage codes</button>
+      <button class="btn" onclick="setTab('exam')">Exam Blueprint</button><button class="btn" onclick="setTab('drill')">Practice lab</button>
+      <button class="btn" type="button" onclick="mockLoad(true)" ${m.loading||m.busy?'disabled':''}>Refresh eligibility</button></div></section>`;
+}
 async function mockBuild(){
-  const m=state.mock; if(m.busy || !m.topics?.includes(m.topic)) return; m.busy=true; m.buildError=false; render();
+  const m=state.mock; if(m.busy || m.sheet || m.result || mockBlocked(m) || !m.topics?.includes(m.topic)) return; m.busy=true; m.buildError=false; render();
   const r = await apiPost('/api/exam/new', {topic: m.topic}); m.busy=false; m.buildError=!r;
   if(r){ m.sheet=r; m.picks={}; m.result=null; m.endAt=Date.now()+r.minutes*60000; m.startedAt=Date.now(); m.sure={}; mockTick(); mockSave(); }
   render();
@@ -164,10 +202,12 @@ function mockSetup(m,live){
   if(m.loadError) return '<p role="status">Could not load mock topics. Your saved work is unchanged.</p><button class="btn primary" id="mock-load-retry" onclick="mockLoad(true)">Try loading again</button>';
   if(!m.topics.length) return '<p>No mock topics are available. Try a verified recall question or read a source instead.</p><a class="btn primary" href="#practice">Go to Recall</a>';
   const options=m.topics.map(t=>`<option value="${esc(t)}"${t===m.topic?' selected':''}>${esc(typeof nice==='function' ? nice(t) : t)}</option>`).join('');
-  return `<div class="mk-setup-control"><label for="mock-topic">Choose a topic</label><select class="input" id="mock-topic" onchange="mockPick(this.value)">${options}</select>
-    <p>Allow the full sitting if you can. The clock starts when the paper opens.</p>
+  return `<div class="mk-setup-control"><label for="mock-topic">Choose a topic</label><select class="input" id="mock-topic" aria-describedby="mock-eligibility"
+      onchange="mockPick(this.value)">${options}</select>
+    ${mockEligibility(m)}<p>Allow the full sitting if you can. The clock starts when the paper opens.</p>
     ${m.buildError?'<p role="status">The paper did not open. You can try again.</p>':''}
-    <button class="btn primary" id="mock-build" onclick="mockBuild()" ${m.busy?'disabled':''}>${m.busy?'Building…':'Build a mock exam'}</button></div>`;
+    <button class="btn primary" id="mock-build" aria-describedby="mock-eligibility" onclick="mockBuild()"
+      ${m.busy||mockBlocked(m)?'disabled':''}>${m.busy?'Building…':'Build a mock exam'}</button></div>`;
 }
 function mockJump(part){
   const heading=document.getElementById('mock-part-'+part);
