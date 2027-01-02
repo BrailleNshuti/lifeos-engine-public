@@ -138,9 +138,11 @@ def test_toast_sits_above_the_phone_bar(html):
     assert re.search(r"@media \(max-width:759px\)\{[^@]*\.toast\{[^}]*bottom:calc\(", html)
 
 
-def test_rescue_card_is_calm_and_has_a_real_button(html):
-    card = re.search(r"function rescueCard\([^\n]*", html).group(0)
-    assert 'class="chip"' not in card and 'class="btn primary"' in card and "streak" not in card.lower() and 'class="q"' not in card
+def test_today_card_is_calm_and_has_one_real_primary_button(html):
+    from lifeos.priorityui import PRIORITY_JS
+    card = PRIORITY_JS.split("function todayPrimary(", 1)[1].split("function todayTimeOptions(", 1)[0]
+    assert 'id="today-main-action"' in card and 'class="btn primary"' in card
+    assert 'class="chip"' not in card and 'streak' not in card.lower()
 
 
 def test_five_step_loop_is_folded_and_skip_link_does_not_route(html):

@@ -4,11 +4,10 @@ The strip quotes a goal's why exactly as written and adds only numbers that are 
 
 CAPTURE_JS = r"""
 function capDay(){ const d = new Date(); return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000); }
-function whyStrip(day){
+function whyStrip(day,gentle=false){
   const goals = (DATA.goals || []).filter(g => g.status === 'active' && g.why);
   if(!goals.length) return '';
-  const g = goals[(day === undefined ? capDay() : day) % goals.length], h = (DATA.week || {}).health || {};
-  const gentle = (h.sleep_avg && h.sleep_avg < 6) || (h.energy_avg && h.energy_avg <= 2);
+  const g = goals[(day === undefined ? capDay() : day) % goals.length];
   const facts = gentle ? 'Lighter day: one small step is enough.' : [g.title, g.days_left !== null && g.days_left >= 0 ? g.days_left + ' days to the target' : '', g.week_hours > 0 ? g.week_hours + ' h ' + g.area + ' this week' : ''].filter(Boolean).join(' · ');
   return `<section class="why-strip" aria-label="Your why"><blockquote>${esc(g.why)}</blockquote><p>${esc(facts)}</p></section>`;
 }
@@ -34,55 +33,111 @@ function applicationOpen(status){
   return !['done', 'rejected', 'offer', 'withdrawn', 'submitted'].includes(status);
 }
 function upcomingItems(today = isoLocal(new Date())){
-  const out = [], days = iso => Math.round((Date.parse(iso) - Date.parse(today)) / 86400000);
-  const validDate = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') && Number.isFinite(days(iso));
-  const dueTasks = (DATA.tasks || []).filter(t => !['done', 'archived'].includes(t.status) && validDate(t.due));
-  dueTasks.forEach(t => out.push({text: t.goal || t.id, days: days(t.due), task: t.id, detail: t.done_when, kind: 'Task deadline', hard: true}));
-  const applications = DATA.applications || {};
-  (applications.rows || applications.due || []).filter(a => applicationOpen(a.status)).forEach(a => {
-    const remaining = validDate(a.date) ? days(a.date) : a.days_left;
-    if(a.item && Number.isFinite(remaining)) out.push({text: a.item, days: remaining, detail: a.next, kind: 'Application deadline', hard: true});
+  const out=[], days=iso=>Math.round((Date.parse(iso)-Date.parse(today))/86400000);
+  const validDate=iso=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||'')||!Number.isFinite(days(iso))) return false;
+    const [y,m,d]=iso.split('-').map(Number), date=new Date(iso);
+    return date.getUTCFullYear()===y&&date.getUTCMonth()+1===m&&date.getUTCDate()===d;
+  };
+  const dueTasks=(DATA.tasks||[]).filter(t=>!['done','archived'].includes(t.status)&&validDate(t.due));
+  dueTasks.forEach(t=>out.push({text:t.goal||t.id,date:t.due,days:days(t.due),task:t.id,
+    detail:t.done_when,kind:'Task deadline',hard:true}));
+  const applications=DATA.applications||{};
+  (applications.rows||applications.due||[]).filter(a=>applicationOpen(a.status)).forEach(a=>{
+    const date=validDate(a.date)?a.date:'', remaining=date?days(date):a.days_left;
+    if(a.item && Number.isFinite(remaining)) out.push({text:a.item,date,days:remaining,detail:a.next,
+       kind:'Application deadline',hard:true});
   });
-  (DATA.app_plan || []).filter(s => validDate(s.start_by)).forEach(s => out.push({text: s.item, detail: s.what, days: days(s.start_by), kind: 'Personal target', when: s.start_by, hard: false}));
-  (DATA.plan_deadlines || []).filter(d => validDate(d.date) && (d.hard || d.approx || days(d.date)>=0)).forEach(d => {
-    const hard = d.hard === true && !d.approx && !d.end;
-    const when = d.end ? d.date + ' to ' + d.end : d.approx ? new Date(d.date).toLocaleDateString(undefined, {month: 'short', year: 'numeric', timeZone: 'UTC'}) : hard ? '' : d.date;
-    out.push({text: d.text, days: days(d.date), kind: d.end || d.approx ? 'Planning window' : hard ? 'Weekly deadline' : 'Planning date', hard, when, windowActive: validDate(d.end) && days(d.end)>=0});
+  (DATA.app_plan||[]).filter(s=>validDate(s.start_by)).forEach(s=>out.push({text:s.item,detail:s.what,
+    date:s.start_by,days:days(s.start_by),kind:'Personal target',when:s.start_by,hard:false}));
+  (DATA.plan_deadlines||[]).filter(d=>validDate(d.date)&&(d.hard||d.approx||days(d.date)>=0)).forEach(d=>{
+    const hard=d.hard===true&&!d.approx&&!d.end;
+    const when=d.end?d.date+' to '+d.end:d.approx?new Date(d.date).toLocaleDateString(undefined,
+      {month:'short',year:'numeric',timeZone:'UTC'}):hard?'':d.date;
+    out.push({text:d.text,date:d.date,days:days(d.date),kind:d.end||d.approx?'Planning window':hard?'Weekly deadline':'Planning date',
+      hard,when,windowActive:validDate(d.end)&&days(d.end)>=0});
   });
-  ((DATA.capture || {}).reminders || []).forEach(r => out.push({text: r.text, days: days(r.date), date: r.date, remind: r.id}));
-  (DATA.goals || []).filter(g => g.status === 'active').forEach(g => (g.milestones || []).forEach(m => { if(!m.done && m.date) out.push({text: m.text, days: days(m.date), date: m.date, when:m.date, kind:'Goal target', goal: g.title}); }));
-  (DATA.exam_radar || []).filter(r=>validDate(r.date) && days(r.date)>=0).forEach(r=>{
-    const confirmed=!r.approx && ['confirmed','booked','scheduled-on-demand'].includes(r.status);
+  ((DATA.capture||{}).reminders||[]).filter(r=>validDate(r.date)).forEach(r=>out.push({text:r.text,date:r.date,
+    days:days(r.date),remind:r.id,kind:'Reminder'}));
+  (DATA.goals||[]).filter(g=>g.status==='active').forEach(g=>(g.milestones||[]).forEach(m=>{
+    if(!m.done&&validDate(m.date)) out.push({text:m.text,date:m.date,days:days(m.date),when:m.date,
+      kind:'Goal target',goal:g.title});
+  }));
+  const assessments=[...(DATA.confirmed_sittings||[]),...(DATA.exam_radar||[])], sittingKeys=new Set();
+  assessments.filter(r=>validDate(r.date)&&days(r.date)>=0).forEach(r=>{
+    const confirmed=!r.approx&&['confirmed','booked','scheduled-on-demand'].includes(r.status);
+    const written=['written','written-exam'].includes(r.kind);
+    if(confirmed){const key=JSON.stringify([r.date,r.topic,r.kind]);if(sittingKeys.has(key))return;sittingKeys.add(key);}
     const when=r.approx?new Date(r.date).toLocaleDateString(undefined,{month:'short',year:'numeric',timeZone:'UTC'}):r.date;
-    const label=confirmed?'Confirmed assessment':r.approx||r.status==='window'?'Assessment window':r.status==='target'?'Assessment target':'Unconfirmed assessment date';
-    out.push({text:r.topic,days:days(r.date),kind:label,when:confirmed?'':when,hard:false});
+    const kind=confirmed?'Confirmed assessment':r.approx||r.status==='window'?'Assessment window':
+      r.status==='target'?'Assessment target':'Unconfirmed assessment date';
+    out.push({text:r.topic,date:r.date,days:days(r.date),kind,when:confirmed?'':when,hard:false,confirmed,written});
   });
-  return out.sort((a, b) => a.days - b.days || Number(!!b.hard) - Number(!!a.hard));
+  const sprint=DATA.sprint;
+  if(sprint&&validDate(sprint.date)&&days(sprint.date)>=0&&!out.some(x=>x.confirmed&&x.date===sprint.date&&x.text===sprint.topic)){
+    out.push({text:sprint.topic,date:sprint.date,days:days(sprint.date),kind:'Confirmed assessment',
+      hard:false,confirmed:true,written:true});
+  }
+  return out.sort((a,b)=>a.days-b.days||Number(!!b.hard)-Number(!!a.hard));
 }
 function urgentCommitment(today){
-  return upcomingItems(today).find(item => item.hard && item.days >= 0 && item.days <= 7);
-}
-function commitmentCard(item, gentle){
-  if(!item) return '';
-  return `<h2>${esc(item.text)}</h2><p class="commitment-meta">${esc(item.kind)} · ${deadlineLabel(item.days)}</p>${item.detail ? '<p>' + esc(item.detail) + '</p>' : ''}
-    ${gentle ? '<p>Spend ten minutes on the first step, then decide what to move.</p>' : ''}
-    <div>${item.task ? `<button class="btn primary" data-task="${esc(item.task)}" onclick="openTask(this.dataset.task)">Open task</button>` : item.kind === 'Application deadline' || item.kind === 'Start by' ? '<a class="btn primary" href="#applications">Open applications</a>' : '<a class="btn primary" href="#upcoming" onclick="return openUpcoming()">Open deadlines</a>'}</div>`;
+  return upcomingItems(today).find(item=>item.hard&&item.days>=0&&item.days<=7);
 }
 function openUpcoming(){
-  const section = document.getElementById('upcoming');
-  if(section){ section.focus(); section.scrollIntoView({block: 'start'}); }
+  const section=document.getElementById('upcoming');
+  if(section){ section.focus(); section.scrollIntoView({block:'start'}); }
   return false;
 }
-function upcomingRow(item){
-  const action = item.task ? `<button class="chip" data-task="${esc(item.task)}" onclick="openTask(this.dataset.task)" aria-label="Open task: ${esc(item.text)}">Open</button>` :
-    item.remind ? `<button class="chip" data-id="${esc(item.remind)}" onclick="remindDone(this.dataset.id)" aria-label="Complete reminder: ${esc(item.text)}">Done</button>` : '';
-  return `<li class="${item.days < 0 && !item.when ? 'late' : ''}" data-due="${item.days < 0 ? 'late' : item.days === 0 ? 'today' : item.days <= 3 ? 'soon' : 'later'}"><span class="up-text" title="${esc(item.text)}">${esc(item.text)}${item.detail || item.kind ? '<small>' + esc([item.kind, item.detail].filter(Boolean).join(' · ')) + '</small>' : ''}</span><span class="cap-act"><b>${item.when ? esc(item.when) : deadlineLabel(item.days)}</b>${action}</span></li>`;
+function openUpcomingItem(key){
+  const section=document.getElementById('upcoming');
+  const row=section&&[...section.querySelectorAll('[data-date-key]')].find(el=>el.dataset.dateKey===key);
+  if(!row) return openUpcoming();
+  for(let parent=row.parentElement;parent&&parent!==section;parent=parent.parentElement){
+    if(parent.tagName==='DETAILS') parent.open=true;
+  }
+  row.setAttribute('tabindex','-1');row.focus({preventScroll:true});row.scrollIntoView({block:'center'});
+  return false;
 }
-function upcomingCard(){
-  const items = upcomingItems();
-  const outside=items.filter(x=>!actionablyOverdue(x) && !deadlineHorizon([x],30).length);
-  const more=outside.length?`<details class="quiet-details"><summary>Other dated items · ${outside.length}</summary><ul class="cap-list">${outside.map(upcomingRow).join('')}</ul></details>`:'';
-  return `<section id="upcoming" tabindex="-1" class="card cap-card" aria-label="Upcoming"><h2 class="sub">Upcoming</h2>${deadlineRail(items)}${more}<details class="quiet-details"><summary>Add a reminder</summary><form class="add-line" onsubmit="return remindSubmit(event)"><input id="reminder-text" class="input" name="t" maxlength="300" required placeholder="What to remember" aria-label="Reminder"><input id="reminder-date" class="input date" name="d" type="date" required aria-label="Reminder date"><button class="btn" type="submit">Add</button></form></details></section>`;
+function upcomingRow(item,relative=true,omitTask=''){
+  const action=item.task&&item.task!==omitTask?`<button class="chip" data-task="${esc(item.task)}" onclick="openTask(this.dataset.task)"
+    aria-label="Open task: ${esc(item.text)}">Open</button>`:item.remind&&relative?`<button class="chip" data-id="${esc(item.remind)}"
+    onclick="remindDone(this.dataset.id)" aria-label="Complete reminder: ${esc(item.text)}">Done</button>`:'';
+  const due=item.when||(item.date?(item.date+(relative?' · '+deadlineLabel(item.days):'')):
+    relative?deadlineLabel(item.days)+' · Date not recorded':'Date not recorded');
+  const label=item.days<0?'late':item.days===0?'today':item.days<=3?'soon':'later';
+  const detail=[item.kind,item.detail].filter(Boolean).join(' · ');
+  return `<li class="${item.days<0&&!item.when?'late':''}" data-due="${label}"
+    data-date-key="${esc(todayDateKey(item))}">
+    <span class="up-text" title="${esc(item.text)}">${esc(item.text)}${detail?'<small>'+esc(detail)+'</small>':''}</span>
+    <span class="cap-act"><b>${esc(due)}</b>${action}</span></li>`;
+}
+function upcomingCard(items=upcomingItems(),ctx=null){
+  const date=ctx?.date||isoLocal(new Date()), relative=!ctx?.stale, life=DATA.life||{}, chosen=ctx?.chosen;
+  const omitTask=chosen?.action==='task'||chosen?.action==='project'&&!chosen.href?chosen.id:'';
+  const near=items.filter(x=>actionablyOverdue(x)||x.days>=0&&x.days<=1&&(x.hard||x.remind||x.confirmed));
+  if(!near.length){const next=items.find(x=>x.days>=2&&x.days<=7&&(x.hard||x.confirmed));if(next)near.push(next);}
+  const remaining=items.filter(x=>!near.includes(x));
+  const outside=remaining.filter(x=>!actionablyOverdue(x)&&!deadlineHorizon([x],30).length);
+  const rows=list=>`<ul class="cap-list">${list.map(x=>upcomingRow(x,relative,omitTask)).join('')}</ul>`;
+  const more=outside.length?`<details class="quiet-details"><summary>Other dated items · ${outside.length}</summary>
+    ${rows(outside)}</details>`:'';
+  const classes=(life.classes||[]).filter(c=>c.date===date);
+  const routine=(life.schedule||[]).map(x=>`<li>${esc(x.time)} · ${esc(x.what)}</li>`).join('');
+  const nextClass=(life.classes||[]).find(c=>c.date>date);
+  const show=near.slice(0,3), extra=near.slice(3);
+  const rest=extra.length?`<details class="quiet-details"><summary>More dated commitments · ${extra.length}</summary>${rows(extra)}</details>`:'';
+  return `<section id="upcoming" tabindex="-1" class="card cap-card today-dates" aria-label="Upcoming">
+    <h2>Known dates</h2>${ctx?.stale?`<p class="mono">Dates as of ${esc(date)} · This device ${esc(ctx.localDate)}</p>`:''}
+    ${classes.length?`<ul class="today-classes">${classes.map(c=>`<li><b>Class · ${esc(c.date)}</b> ${esc(c.what)}</li>`).join('')}</ul>`:
+      '<p class="empty">No class listed for this date.</p>'}
+    ${show.length?rows(show):'<p class="empty">No imminent dated items recorded.</p>'}${rest}
+    <details class="quiet-details"><summary>More dates &amp; routine</summary>${deadlineRail(remaining,relative,omitTask)}${more}
+      ${nextClass?`<p>Next listed class · ${esc(nextClass.date)} · ${esc(nextClass.what)}</p>`:''}
+      ${routine?`<p class="mono">General routine (not a booked commitment)</p><ul>${routine}</ul>`:''}</details>
+    ${relative?`<details class="quiet-details"><summary>Add a reminder</summary><form class="add-line" onsubmit="return remindSubmit(event)">
+      <input id="reminder-text" class="input" name="t" maxlength="300" required placeholder="What to remember" aria-label="Reminder">
+      <input id="reminder-date" class="input date" name="d" type="date" required aria-label="Reminder date">
+      <button class="btn" type="submit">Add</button></form></details>`:''}</section>`;
 }
 async function remindSend(date, text){
   const r = await apiPost('/api/capture', {action: 'remind', date, text});
@@ -137,9 +192,11 @@ async function capSend(kind, text){
 }
 const pendingDrafts = new Set();
 function acknowledgeDraft(input, value){
-  const live = (input.id && document.getElementById(input.id)) || input;
-  if(live.value === value) live.value = '';
-  if(typeof state.drafts !== 'undefined' && state.drafts[input.id] === value) clearDraft(input.id);
+  const key=typeof draftKey==='function'?draftKey(input):input.id;
+  const live=(input.id&&document.getElementById(input.id))||input;
+  const same=typeof draftKey!=='function'||draftKey(live)===key;
+  if(same&&live.value===value)live.value='';
+  if(typeof state.drafts!=='undefined'&&state.drafts[key]===value&&(!same||live.value===''))clearDraft(key);
 }
 async function saveDraft(input, post){
   const value = input.value, key = input.id || input;

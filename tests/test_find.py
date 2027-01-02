@@ -44,5 +44,5 @@ def test_finder_searches_task_criteria_captures_and_goal_milestones():
 
 def test_page_has_dialog_ctrl_k_and_a_phone_find_button(demo):
     html = cockpit.render_cockpit_html(demo)
-    assert html.count('onclick="findOpen()">Find') == 2 and "setAttribute('role', 'dialog')" in html and "aria-modal" in html
+    assert html.count('onclick="findOpen(this)">Find') == 2 and "setAttribute('role', 'dialog')" in html and "aria-modal" in html
     assert "document.getElementById('source-search')" not in html

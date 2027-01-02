@@ -1,7 +1,7 @@
 """A short version stamp for the live cockpit: changes when a file in the data home or an engine file changes.
 
 It hashes names, sizes, modification times, and the already-fetched Telegram log revision (never file content). The API
-returns only the combined stamps. The page applies data updates when safe and reloads an idle page for a new engine."""
+returns only the combined stamps. The page applies data updates when safe and offers an explicit reload for a new engine."""
 import hashlib
 import os
 from pathlib import Path

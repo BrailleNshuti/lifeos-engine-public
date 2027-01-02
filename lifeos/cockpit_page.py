@@ -73,7 +73,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
       <span class="mono" id="week-badge"></span>
     </div>
     __LIFEOS_NAV_HTML__
-    <div class="rail-tools" role="group" aria-label="Workspace tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus(this)">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
+    <div class="rail-tools" role="group" aria-label="Workspace tools"><button class="rail-tool" onclick="findOpen(this)">Find</button><button class="rail-tool" onclick="toggleFocus(this)">Focus</button><button class="rail-tool" id="theme-toggle" onclick="toggleTheme()">Use dark</button></div>
     <div class="legacy-nav" hidden>
     __LIFEOS_BUILD_NAV__
     __LIFEOS_RADAR_NAV__
@@ -90,7 +90,7 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
     </details>
     </div>
   </div></aside>
-  <div class="phone-tools" role="group" aria-label="Workspace tools"><button class="rail-tool" onclick="findOpen()">Find</button><button class="rail-tool" onclick="toggleFocus(this)">Focus</button><button class="rail-tool" id="theme-toggle2" onclick="toggleTheme()">Use dark</button></div>
+  <div class="phone-tools" role="group" aria-label="Workspace tools"><button class="rail-tool" onclick="findOpen(this)">Find</button><button class="rail-tool" onclick="toggleFocus(this)">Focus</button><button class="rail-tool" id="theme-toggle2" onclick="toggleTheme()">Use dark</button></div>
   <main class="main" id="view"></main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -98,37 +98,53 @@ h2.sub{font-family:inherit;font-size:1rem;font-weight:700;line-height:1.12;lette
 <script>
 const DATA = __LIFEOS_DATA_JSON__;
 const WRITE_NONCE = "__LIFEOS_WRITE_NONCE__";
-let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'all', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', soloSource: '', highlightTask: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, practiceMode: '', revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: localStorage.getItem('lifeos_checkin_'+isoLocal(new Date())) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
-const savedTheme = localStorage.getItem('lifeos_theme'), systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+const deviceFallback=new Map();
+let state = { tab: (location.hash.replace('#','') || 'today'), lane: 'all', status: 'all', projectTrack: 'all', projectStage: 'all', interviewProject: 0, interviewQuestion: 0, sourceQuery: '', soloSource: '', highlightTask: '', selectedSource: 0, selectedCurriculum: 0, practiceIndex: 0, practiceMode: '', revealedAnswer: null, committedResponse: '', practiceStartedAt: Date.now(), examSession: null, examResults: [], checkin: readLocal('lifeos_checkin_'+isoLocal(new Date())) || '', timerSec: 35*60, plannedMin: 35, timerRunning: false };
+const savedTheme = readLocal('lifeos_theme'), systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 if(savedTheme === 'night' || (!savedTheme && systemDark.matches)) document.body.classList.add('night');
-systemDark.addEventListener('change', e => { if(!localStorage.getItem('lifeos_theme')){ document.body.classList.toggle('night', e.matches); syncThemeButton(); } });
+systemDark.addEventListener('change', e => { if(!readLocal('lifeos_theme')){ document.body.classList.toggle('night', e.matches); syncThemeButton(); } });
 
 function esc(value){
   return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 }
-
 function toast(msg){
   const el = document.getElementById('toast');
   el.textContent = msg; el.style.display = 'block';
   clearTimeout(window._toastTimer);
   window._toastTimer = setTimeout(()=>{ el.style.display = 'none'; }, 3200);
 }
-
-async function apiPost(path, payload, preserveDrafts=false){
-  let status='Not saved · retry'; studioPending++; studioSaveStatus('');
-  try {
-    const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-LifeOS-Nonce':WRITE_NONCE}, body:JSON.stringify(payload)});
-    let d; try{ d = await r.json(); }catch(parseError){ throw new Error('The server did not answer properly (' + r.status + '). Try again.'); }
-    if(!r.ok) throw new Error(d.error || 'Request failed');
-    if(!preserveDrafts && !['/api/capture','/api/weekly','/api/study/submit','/api/study/attempt'].includes(path) && typeof draftsSent === 'function') draftsSent(payload);
-    status='Saved'; return d;
-  } catch(e) {
-    toast(location.protocol === 'file:' ? 'This is a saved copy and cannot write. Open the live Cockpit to save: ' + e.message : 'Not saved: ' + e.message);
-    return null;
-  } finally { studioPending--; studioSaveStatus(status); }
+async function apiPost(path,payload,preserveDrafts=false,fields=[]){
+  if(location.protocol==='file:' || !WRITE_NONCE){
+    toast('This is a saved copy and cannot write. Open the live Cockpit to save.');return null;
+  }
+  const key=postKey(path,payload);
+  if(key&&pendingPosts.has(key)){toast('This action is already being saved. Wait for its result.');return null;}
+  const receipt=preserveDrafts?[]:draftReceipt(fields);if(key)pendingPosts.add(key);
+  let status='Could not confirm · check before retry';
+  studioPending++;studioSaveStatus('');
+  try{
+    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-LifeOS-Nonce':WRITE_NONCE},body:JSON.stringify(payload)});
+    const d=await r.json();
+    if(!d || typeof d!=='object' || Array.isArray(d)) throw Error('Invalid response');
+    if(!r.ok){
+      const known=[400,403,404,409,413,415].includes(r.status)&&typeof d.error==='string'&&d.error!=='Invalid or unsafe request.';
+      if(known){status='Not saved';toast('Not saved: '+d.error);}
+      else toast('Could not confirm the save. Check the record before retry.');
+      return null;
+    }
+    const acknowledged=postAcknowledged(path,payload,d);
+    if(postNeedsAck(path,fields)&&!acknowledged){toast('Could not confirm the save. Check the record before retry.');return null;}
+    const cleanupUnconfirmed=acknowledged&&draftsSent(receipt);
+    const readOnly=['/api/study/answer','/api/study/review-answer','/api/drill/retry'].includes(path)||!!d.error;
+    status=d.recorded===false?'Feedback received · not recorded':acknowledged&&!readOnly?'Saved locally':'Response received';
+    if(cleanupUnconfirmed)status+=' · older draft may remain on reload';
+    return d;
+  }catch(e){toast('Could not confirm the save. Check the record before retry.');return null;}
+  finally{if(key)pendingPosts.delete(key);studioPending--;studioSaveStatus(status);}
 }
-
 function showTab(tab){
+  if(typeof findClose==='function'&&document.getElementById('find')) findClose(false);
+  if(state.tab==='today'&&tab!=='today'){todayDayRequest++;if(state.day?.loading)state.day=null;}
   if(tab!==state.tab && (tab==='life'||state.tab==='life')) bwResetLife();
   state.tab = tab;
     render(); window.scrollTo(0, 0);
@@ -136,14 +152,14 @@ function showTab(tab){
 }
 function setTab(tab){ location.hash='#'+tab; activeStudioHash=location.hash; showTab(tab); }
 let activeStudioHash=null;
-function applyStudioRoute(hash){
-  if(hash===activeStudioHash) return;
+function applyStudioRoute(hash,reapply=false){
+  if(hash===activeStudioHash&&!reapply) return;
   activeStudioHash=hash;
   const route=loadStudioRoute(hash); showTab(route.tab);
-  if(route.task) focusTaskCard(route.task);
+  if(route.unavailable) toast('The requested '+route.unavailable+' is not available in this data. Choose another.');
+  else if(route.task) focusTaskCard(route.task);
 }
 window.addEventListener('hashchange', () => applyStudioRoute(location.hash));
-
 function toggleFocus(from){
   if(!state.focusMode) state.focusReturn=from || (document.activeElement?.tagName==='BUTTON' ? document.activeElement : null);
   state.focusMode=!state.focusMode;
@@ -151,16 +167,16 @@ function toggleFocus(from){
   render();
   const heading=document.querySelector('#view h1');
   if(heading) heading.setAttribute('tabindex','-1');
-  (state.focusMode ? document.getElementById('studio-exit') : (state.focusReturn?.isConnected ? state.focusReturn : heading))?.focus({preventScroll:true});
+  const target=state.focusMode?document.getElementById('studio-exit'):state.focusReturn;
+  if(target?.isConnected)target.focus({preventScroll:true});
+  if(!target||document.activeElement!==target)heading?.focus({preventScroll:true});
   if(!state.focusMode) state.focusReturn=null;
 }
-
 function toggleTheme(){
   document.body.classList.toggle('night');
-  localStorage.setItem('lifeos_theme', document.body.classList.contains('night') ? 'night' : 'day');
+  if(!writeLocal('lifeos_theme',document.body.classList.contains('night')?'night':'day')) toast('Theme is temporary in this tab.');
   syncThemeButton();
 }
-
 function syncThemeButton(){
   const night = document.body.classList.contains('night');
   ['theme-toggle', 'theme-toggle2'].forEach(id => {
@@ -275,16 +291,33 @@ function areaOptions(){
 }
 function isoLocal(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
 function weekStrip(){
-  const h = (DATA.week.health || {}), dates = h.dates || [], p = DATA.week.from.split('-').map(Number), todayIso = isoLocal(new Date());
-  let cells = '', n = 0;
-  for(let i=0;i<7;i++){ const iso = isoLocal(new Date(p[0], p[1]-1, p[2]+i)), done = dates.includes(iso); if(done) n++; cells += `<button class="dot ${done?'done':''} ${iso===todayIso?'today':''}" title="${iso}" aria-label="Open ${iso}" onclick="showDay('${iso}')">${'MTWTFSS'[i]}</button>`; }
-  return {n, html:`<div class="week"><div class="ring" style="--p:${Math.round(n/7*100)}"><b>${n}/7</b></div><div><div class="dots">${cells}</div><p class="mono" style="margin:8px 0 0">${n ? n + ' evening' + (n===1?'':'s') + ' logged this week. Five of seven is a good week.' : 'No evening logged yet this week. One row today starts it.'}</p></div></div>`};
+  const p=DATA.week.from.split('-').map(Number), todayIso=isoLocal(new Date());
+  let cells='';
+  for(let i=0;i<7;i++){
+    const iso=isoLocal(new Date(p[0],p[1]-1,p[2]+i));
+    cells+=`<button class="dot ${iso===todayIso?'today':''}" aria-label="Open ${iso}" ${iso===todayIso?'aria-current="date"':''}
+      id="today-day-${iso}" aria-pressed="${state.day?.date===iso}" onclick="showDay('${iso}')">${'MTWTFSS'[i]}</button>`;
+  }
+  return {html:`<div class="dots" role="group" aria-label="Choose a day">${cells}</div>`};
+}
+let todayDayRequest=0;
+function reopenTodayWeek(iso){
+  for(const id of ['today-tools','today-week']){const el=document.getElementById(id);if(el)el.open=true;}
+  document.getElementById('today-day-'+iso)?.focus({preventScroll:true});
 }
 async function showDay(iso){
-  state.day = {date: iso, loading: true}; render();
-  try{ const r = await fetch('/api/day?date=' + iso); state.day = r.ok ? await r.json() : {date: iso, error: 'Could not load this day.'}; }
-  catch(e){ state.day = {date: iso, error: 'Open the live cockpit (not the saved page) to see a day.'}; }
-  render();
+  const request=++todayDayRequest;
+  if((typeof DATA!=='undefined'&&DATA.snapshot?.kind==='saved')||(typeof WRITE_NONCE!=='undefined'&&!WRITE_NONCE)||
+    (typeof location!=='undefined'&&location.protocol==='file:')){
+    state.day={date:iso,error:'This saved copy has no day detail. Open the live Cockpit to see it.'};
+    render();reopenTodayWeek(iso);return;
+  }
+  state.day={date:iso,loading:true};render();reopenTodayWeek(iso);
+  let result;
+  try{const r=await fetch('/api/day?date='+iso);result=r.ok?await r.json():{date:iso,error:'Could not load this day.'};}
+  catch(e){result={date:iso,error:'Open the live cockpit (not the saved page) to see a day.'};}
+  if(request!==todayDayRequest||state.tab!=='today') return;
+  state.day=result;render();reopenTodayWeek(iso);
 }
 function dayPanel(){
   const d = state.day; if(!d) return '';
@@ -294,43 +327,32 @@ function dayPanel(){
   const h = d.health;
   return `<div class="dayp"><h3>${esc(d.weekday)} ${esc(d.date)}</h3>${d.gym_plan ? `<p><b>Gym plan</b> ${esc(d.gym_plan)}</p>` : ''}${li('Classes', d.classes)}${h ? `<p><b>Evening</b> sleep ${esc(h.sleep_h)} h · gym ${esc(h.gym)} · energy ${esc(h.energy)}${h.note ? ' · ' + esc(h.note) : ''}</p>` : '<p class="mono">No evening check-in for this day.</p>'}${li('Hours', d.hours.map(x => x.hours + ' h ' + x.area + (x.note ? ' (' + x.note + ')' : '')))}${li('Tasks due', d.tasks.map(x => x.id + ' ' + x.goal + ' [' + x.status + ']'))}${li('Answers', d.pulse.map(x => x.time + ' ' + x.answer))}</div>`;
 }
-function scoreCard(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); const pct = c.total ? Math.round(c.done * 100 / c.total) : 0; const tier = {none:'Not started. A minimum day is a check-in plus one answer.', minimum:'Minimum day done. That counts.', solid:'Solid day. Anything more is a bonus.', strong:'Strong day. Close the laptop proud.'}[c.tier || 'none']; return `<section class="card"><span class="eyebrow">Today’s scorecard · ${c.done}/${c.total}</span><div class="bar mint"><b style="width:${pct}%"></b></div><p class="q" style="margin:4px 0 0"><b>${tier}</b>${todo && c.tier !== 'strong' ? ' Next: ' + esc(todo.label) + '.' : ''}</p><details class="quiet-details"><summary>Checklist</summary><ul class="list">${c.items.map(i => `<li><span>${i.done ? '✓' : '○'} ${esc(i.label)}</span><span class="mono">${esc(i.detail)}</span></li>`).join('')}</ul><p class="empty">Misses never carry over. Tomorrow starts clean.</p></details></section>`; }
 function directionExtras(){
   const pf = DATA.profile || {}, dls = (DATA.now.deadlines || []).map(x => `<li><span>${esc(x)}</span><span class="pill clay">Deadline</span></li>`).join('');
   const courses = (pf.courses || []).map(course => `<div class="course"><span class="mono">${esc(course.code)}</span><b>${esc(course.title)}</b>${course.focus ? `<span class="mono">Current focus · ${esc(course.focus)}</span>` : ''}</div>`).join('');
   const direction = (pf.targets || []).slice(0,3).map(t => `<li><span><b>${esc(t.title)}</b><br><span class="mono">${esc(t.when)}${t.detail ? ' · '+esc(t.detail) : ''}</span></span></li>`).join('');
   return `${(pf.owner || pf.focus) ? `<details class="card quiet-details"><summary>Personal focus</summary><p>${pf.owner ? esc(pf.owner) + ' · ' : ''}${esc(pf.focus || 'No focus set.')}</p></details>` : ''}${`<details class="card quiet-details"><summary>Courses, direction, focus hours, deadlines</summary><div class="grid c2"><div><span class="eyebrow">Direction${pf.horizon ? ' · ' + esc(pf.horizon) : ''}</span><ul class="list">${direction || '<li><span>Add targets to cockpit.json.</span></li>'}</ul></div><div><span class="eyebrow">Courses</span><div class="course-grid">${courses || '<p class="mono">Add courses to cockpit.json.</p>'}</div></div></div><div class="grid c2"><div><span class="eyebrow">Focus hours</span><select id="q-area" class="input">${areaOptions()}</select><input id="q-hours" class="input" type="number" step="0.5" placeholder="Focused hours"><input id="q-note" class="input" placeholder="What changed because you showed up?"><button class="btn" onclick="submitHours()">Log hours</button></div><div><span class="eyebrow">External deadlines</span><ul class="list">${dls || '<li><span>No external deadline recorded.</span></li>'}</ul></div></div></details>`}`;
 }
-function scoreLine(){ const c = DATA.scorecard; if(!c) return ''; const todo = c.items.find(i => !i.done); return `<p class="mono">Today ${c.done}/${c.total}${todo && c.tier !== 'strong' ? ' · next: ' + esc(todo.label) : ' · all done'}</p>`; }
-function rescueCard(hour = new Date().getHours()){ const due = DATA.covered_recall?.total ?? (DATA.study_engine || {}).due_count ?? 0; const evening = !due && hour >= 18 && (DATA.scorecard || {}).tier === 'none'; const go = due ? "setTab('practice')" : evening ? "document.getElementById('h-sleep').focus()" : "setTab('learning')"; return `<h2>${due ? 'Answer the next due question without notes' : evening ? 'Evening check-in' : 'Start a focused study block'}</h2><div><button class="btn primary" onclick="${go}">${due ? 'Start recall' : evening ? 'Open check-in' : 'Open study desk'}</button></div>`; }
 function currentSlot(){ const hr = new Date().getHours(); return ((DATA.pulse||{}).slots||[]).find(x => x.hour === hr) || null; }
 function setCk(key, val){ state.ck = Object.assign({gym:null, energy:null}, state.ck||{}, {[key]:val}); document.querySelectorAll('[data-ck="' + key + '"]').forEach(b => b.classList.toggle('on', b.dataset.v === String(val))); }
 async function submitPulse(){
   const answer = document.getElementById('p-answer').value;
-  const res = await apiPost('/api/log', {action:'pulse', answer});
-  if(res){ toast('Saved. Next question on the hour.'); document.getElementById('p-answer').value=''; clearDraft('p-answer'); }
+  const res = await apiPost('/api/log', {action:'pulse', answer},false,['p-answer']);
+  if(res){ toast('Saved. Next question on the hour.'); }
 }
 async function submitCheckin(){
   const ck = Object.assign({gym:null, energy:null}, state.ck||{});
   if(!ck.energy){ toast('Pick your energy, 1 to 5, then save.'); return; }
   if(!ck.gym){ toast('Pick yes or no for moving today, then save.'); return; }
   if(document.getElementById('h-sleep').value === ''){ toast('Add your sleep in hours. A rough number is fine, for example 7.'); return; }
-  const res = await apiPost('/api/log', {action:'health', sleep:document.getElementById('h-sleep').value, gym:ck.gym, energy:ck.energy, note:document.getElementById('h-note').value});
+  const res = await apiPost('/api/log', {action:'health', sleep:document.getElementById('h-sleep').value, gym:ck.gym,
+    energy:ck.energy, note:document.getElementById('h-note').value},false,['h-sleep','h-note']);
   if(res){ toast('Evening logged: ' + res.line); refreshState(); }
-}
-function nextCard(){
-  const b = DATA.best_hour, r = (DATA.exam_radar || [])[0]; if(!r || typeof startNext !== 'function') return '';
-  if(b) return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(b.topic).replace(/[^\\w .-]/g,''))}','${esc(String(b.part_code || '').replace(/[^A-Z]/g,'').slice(0,1))}')">Best next hour: ${esc(b.topic)} · part ${esc(b.part)}</button><span class="mono">about ${b.gain} points to win${b.concepts.length ? ' · missing: ' + esc(b.concepts.join(', ')) : ''}</span></div>`;
-  return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(r.topic).replace(/[^\\w .-]/g,''))}')">Next: ${esc(r.topic)} · quick quiz</button><span class="mono">${!r.approx && ['confirmed','booked','scheduled-on-demand'].includes(r.status) ? r.days_left+' days to '+esc(r.kind||'assessment') : 'Practice suggestion · date not confirmed'}</span></div>`;
 }
 function botCard(){
   const b = DATA.bot || {}; if(!b.state || b.state === 'ok' || b.state === 'paused') return '';
   const msg = b.state === 'unknown' ? 'No Telegram log here yet. Run git fetch in the data repo to see the bot.' : `No Telegram question in the log for ${b.hours_since_ask === null ? 'a long time' : b.hours_since_ask + ' h'} (the bot or the log fetch is stale)${b.errors_7d ? ' · ' + b.errors_7d + ' error(s) this week' : ''}. Check the Actions tab of the data repo.`;
   return `<div class="due-card"><span class="eyebrow">Bot health</span><p>${esc(msg)}</p></div>`;
-}
-function sprintCard(){
-  const s = DATA.sprint; if(!s) return '';
-  return `<div class="next-card"><button class="btn primary" onclick="startNext('${esc(String(s.topic).replace(/[^\\w .-]/g,''))}','')">Exam sprint: ${esc(s.topic)}</button><span class="mono">${s.days_left === 0 ? 'exam today' : 'exam in ' + s.days_left + ' day' + (s.days_left > 1 ? 's' : '')} · every Telegram round is about this exam until it is over</span></div>`;
 }
 function sureCard(){
   const c = DATA.sure_cal || {}, s = c.sure || {n: 0, right: 0}, u = c.unsure || {n: 0, right: 0}; if(!c.verdict) return '';
@@ -342,74 +364,44 @@ function itemCard(){
   return `<div class="due-card"><span class="eyebrow">Check the answer key</span><p>${c.length} question${c.length > 1 ? 's keep' : ' keeps'} getting the same wrong answer. Compare with your notes: ${c.map(x => esc(x.topic) + ' ' + esc(x.qid)).join(' · ')}</p></div>`;
 }
 function renderToday(){
-  const shape = todayShape(state.checkin);
-  const h = DATA.week.health || {}, life = DATA.life || {};
-  const active = (DATA.tasks || []).filter(t => !['done','archived'].includes(t.status));
-  const hour = new Date().getHours();
-  const commitment = urgentCommitment();
-  const sprint = DATA.sprint;
-  const pick = todayPriority(shape.gentle,commitment,sprint), {card:next,priority} = pick;
-  const focusRunning = state.weeklyFocus && weeklyItems().some(item=>item.id===state.weeklyFocus.id && item.status==='open');
-  const projectFirst = !focusRunning && !priority && !shape.gentle && !!projectActive(active);
-  const fitting = chooseWeeklyStep(weeklyItems(),weeklyBudget());
-  const whyDesk = focusRunning ? 'Your open focus block stays first so you can finish it or record proof.' :
-    !projectFirst && !(priority && next) && fitting ? 'This weekly commitment has a step that fits your available time.' :
-    !projectFirst && !(priority && next) && weeklyBudget()===15 ? 'Your 15-minute budget puts one small step first.' : '';
-  const explain = whyDesk ? `<details class="quiet-details"><summary>Why this first?</summary><p>${whyDesk}</p></details>` :
-    explainToday(pick,shape.gentle,commitment,sprint,projectFirst,!!reviewCount());
-  const botAlert = (DATA.bot || {}).state === 'stale';
-  const recommendations = [];
-  if(reviewCount()) recommendations.push({title:`Retrieve ${reviewCount()} due question${reviewCount()===1?'':'s'}`, detail:'Begin with memory, before rereading.', tab:'practice'});
-  if((DATA.now.top3 || []).length) recommendations.push({title:'Move the first weekly priority', detail:String(DATA.now.top3[0]).split(' (tasks/')[0], tab:'projects'});
-  else if(active.length) recommendations.push({title:'Advance the next open outcome', detail:active[0].goal, tab:'projects'});
-  if(lifeIntegrated(life)) recommendations.push({title:'Choose a manageable day',detail:'Easy movement or rest is also an option.',tab:'life'});
-  else if(h.sleep_avg && h.sleep_avg < 7) recommendations.push({title:'Protect tonight’s recovery', detail:`Sleep is averaging ${h.sleep_avg} h. Choose a finish time before adding more work.`, tab:'life'});
-  else recommendations.push({title:'Protect the physical base', detail:`Gym ${h.gym_days || 0} day${h.gym_days===1?'':'s'} this week · energy ${h.energy_avg ? h.energy_avg + '/5' : 'not logged'}.`, tab:'life'});
-  const recs = recommendations.slice(0, shape.moves).map(r => `<div class="recommendation"><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p><button class="chip" onclick="setTab('${r.tab}')">Open ${{practice:'Recall',projects:'Plan',life:'Life'}[r.tab]}</button></div></div>`).join('');
-  const wk = weekStrip(), slot = currentSlot(), ck = Object.assign({gym:null, energy:null}, state.ck||{});
-  const dayName = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getDay()], gymToday = lifeIntegrated(life) ? '' : (life.gym||{})[dayName];
-  const todayIso = isoLocal(new Date()), classToday = (life.classes||[]).filter(c => c.date === todayIso).map(c => c.what), nextClass = (life.classes||[]).find(c => c.date > todayIso), nowHm = new Date().toTimeString().slice(0,5), plan = (life.schedule||[]).filter(x => x.time >= nowHm).slice(0,4);
-  const classHtml = classToday.length ? `<div class="slot"><span class="t">Class</span><span>${esc(classToday.join(' · '))}</span></div>` : (nextClass ? `<p class="empty">No class today. Next: ${esc(nextClass.date)} ${esc(nextClass.what)}</p>` : ''), planHtml0 = plan.length ? plan.map((x,i) => `<div class="slot ${i===0?'next':''}"><span class="t">${esc(x.time)}</span><span>${esc(x.what)}</span></div>`).join('') : `<p class="empty">${(life.schedule||[]).length ? 'Nothing else planned today. Rest counts.' : 'Nothing planned yet. Plan your day on the Life tab.'}</p>`;
-  const planHtml = classHtml + planHtml0;
-  return `
-    <div class="compass">
-      <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div><div class="chips">${shape.gentle ? `<button class="btn" onclick="saveCheckin('100%')">Show full day</button>` : `<button class="btn" onclick="saveCheckin('low-energy')">Gentle day</button>`}</div></header>
-      <div class="today-cols">
-        <div class="col-main">
-      <div class="t-o0">${projectFirst ? projectLaunchCard(active) : fieldDesk(next || rescueCard(hour),priority)}</div>
-      <div class="t-o1">${explain}</div>
-      ${projectFirst ? `<details class="card quiet-details"><summary>Other work options</summary>${fieldDesk(next || rescueCard(hour),priority)}</details>` : projectLaunchCard(active,true)}
-      <div class="t-o4">${renderLifeTodaySummary(life,new Date())}${captureCard()}</div>
-      <div class="t-o6">
-      <details class="card quiet-details now-card" ${hour < 18 ? 'open' : ''}><summary>Schedule and other priorities</summary>
-        <div class="now-grid">
-          <div><span class="eyebrow">Right now${slot ? ' · ' + String(slot.hour).padStart(2,'0') + ':00' : ''}</span>${slot ? `<div class="q">${esc(slot.question)}</div><input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough. Dictation works (Win+H)." onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn" onclick="submitPulse()">Save answer</button>` : '<p class="empty">The hourly questions run 07:00 to 22:00. Outside that window, sleep is the job.</p>'}</div>
-          <div><span class="eyebrow">Today</span>${gymToday ? `<div class="gymday">${esc(gymToday)}</div>` : ''}${planHtml}</div>
-          <div><span class="eyebrow">Other priorities</span>${recs}</div>
-        </div>
-      </details>
-      </div>
-      <div class="t-o9">
-      ${shape.extras ? itemCard() + sureCard() : ''}
-      </div>
-      <div class="t-o10">
-      <details class="card quiet-details" ${hour >= 18 ? 'open' : ''}><summary>Evening check-in</summary><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="One line: what did you prove today?"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn" onclick="submitCheckin()">Save evening check-in</button></details>
-      </div>
-      
-
-        </div>
-        <aside class="col-side" aria-label="Upcoming and learning">
-      <div class="t-o2">${upcomingCard()}</div>
-      <details class="card quiet-details"><summary>Weekly progress and proof</summary>${weeklySummary()}${whyStrip()}</details>
-      <div class="t-o7">${learningCard()}</div>
-      <div class="t-o8">
-      ${!shape.gentle && botAlert ? `<div><button class="btn" onclick="setTab('system')">Check Telegram status</button></div>` : ''}
-      ${shape.week ? `<section class="card"><span class="eyebrow">Your week</span>${wk.html}${dayPanel()}${shape.score ? scoreLine() : ''}</section>` : (shape.score ? scoreLine() : '')}
-      </div>
-        </aside>
-      </div>
-    </div>
-  `;
+  const ctx=todayContext(), active=(DATA.tasks||[]).filter(t=>!['done','archived'].includes(t.status));
+  return `<div class="compass today-page">
+    <header class="page-heading"><div><p class="mono">${new Date().toLocaleDateString(undefined,
+      {weekday:'long',month:'long',day:'numeric'})}</p><h1>Today</h1></div>
+      <button id="today-gentle" class="btn" aria-pressed="${ctx.gentle}"
+        onclick="saveCheckin(this.dataset.mode)" data-mode="${ctx.gentle?'100%':'low-energy'}">
+        ${ctx.gentle?'Gentle day · on':'Gentle day'}</button></header>
+    <div class="today-layout">
+      ${todayMain(ctx)}
+      ${upcomingCard(ctx.entries,ctx)}
+      <div class="today-capture">${captureCard()}</div>
+      ${todayTools(ctx,active)}
+    </div></div>`;
+}
+function optionalPractice(){
+  const b=DATA.best_hour;
+  if(!b?.topic||todayActiveCandidates(new Date()).length) return '';
+  const part=['A','B','C'].includes(b.part_code)?b.part_code:'';
+  return `<div><p>Optional practice · ${esc(b.topic)}${part?' · '+esc(b.part):''}</p>
+    <button class="btn" data-topic="${esc(b.topic)}" data-part="${part}"
+      onclick="startNext(this.dataset.topic,this.dataset.part)">Open practice</button></div>`;
+}
+function todayTools(ctx,active){
+  const slot=currentSlot(), wk=weekStrip(), ck=Object.assign({gym:null,energy:null},state.ck||{});
+  return `<details class="card quiet-details today-tools" id="today-tools"><summary>More tools &amp; review</summary>
+    ${projectLaunchCard(active,true)}
+    <details class="quiet-details"><summary>Weekly progress and proof</summary>
+      ${weeklySummary()}${whyStrip(undefined,ctx.gentle)}</details>
+    <details class="quiet-details" id="today-week"><summary>Your week</summary>${wk.html}${dayPanel()}</details>
+    <details class="quiet-details"><summary>Learning history</summary>${learningCard()}${itemCard()}${sureCard()}${optionalPractice()}</details>
+    <details class="quiet-details"><summary>Hourly question</summary>${slot?`<p>${esc(slot.question)}</p>
+      <input id="p-answer" class="input" maxlength="200" placeholder="A few words is enough."
+        onkeydown="if(event.key==='Enter')submitPulse()"><button class="btn" onclick="submitPulse()">Save answer</button>`:
+      '<p class="empty">No hourly question is listed right now.</p>'}</details>
+    <div class="chips"><button class="btn" onclick="setTab('life')">Open Life</button>
+      <button class="btn" onclick="setTab('learning')">Open study desk</button>
+      <button class="btn" onclick="setTab('system')">Check Telegram status</button></div>
+    <details class="card quiet-details" ><summary>Optional check-in</summary><div class="grid c2"><input id="h-sleep" class="input" type="number" step="0.5" min="0" max="14" placeholder="Sleep last night (hours)"><input id="h-note" class="input" maxlength="200" placeholder="Optional note for yourself"></div><div class="row"><span class="mono" style="align-self:center">Moved today</span><button class="tap ${ck.gym==='yes'?'on':''}" data-ck="gym" data-v="yes" onclick="setCk('gym','yes')">Yes</button><button class="tap ${ck.gym==='no'?'on':''}" data-ck="gym" data-v="no" onclick="setCk('gym','no')">No</button><span class="mono" style="align-self:center;margin-left:12px">Energy</span>${[1,2,3,4,5].map(n => `<button class="tap ${ck.energy===n?'on':''}" data-ck="energy" data-v="${n}" onclick="setCk('energy',${n})">${n}</button>`).join('')}</div><button class="btn" onclick="submitCheckin()">Save evening check-in</button></details></details>`;
 }
 function renderTasks(){
   const lanes = ['all','personal','study','lab','work'];
@@ -454,15 +446,15 @@ function firstAvailableCurriculumSource(curriculum,sources){
   const step = (curriculum.steps || []).find(step=>step.source_available !== false && sources.some(source=>source.path===step.source_path));
   return step ? sources.find(source=>source.path===step.source_path) : undefined;
 }
-function renderStudy(){
-  const s = DATA.study_engine;
-  const sources = s.sources || [];
-  const curricula = s.curricula || [];
-  const curriculum = curricula[state.selectedCurriculum] || curricula[0];
-  const candidate = sources[state.selectedSource];
-  const solo = state.soloSource ? sources.find(source=>source.path===state.soloSource) : null;
-  const selected = solo || ((candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path && step.source_available !== false))
+function currentStudySource(s=DATA.study_engine||{}){
+  const sources=s.sources||[], curricula=s.curricula||[], curriculum=curricula[state.selectedCurriculum]||curricula[0];
+  const candidate=sources[state.selectedSource], solo=state.soloSource?sources.find(source=>source.path===state.soloSource):null;
+  return solo || ((candidate && curriculum?.steps?.some(step=>step.source_path===candidate.path && step.source_available !== false))
     ? candidate : firstAvailableCurriculumSource(curriculum,sources));
+}
+function renderStudy(){
+  const s=DATA.study_engine, sources=s.sources||[], curricula=s.curricula||[];
+  const curriculum=curricula[state.selectedCurriculum]||curricula[0], selected=currentStudySource(s);
   if(state.studyReading && selected) return studyReader(selected);
   const bank = selected ? (s.banks||[]).find(b=>b.source && b.source.path===selected.path) : null;
   const steps = (curriculum?.steps || []).map((step,index)=>`<button class="journey-step ${esc(step.status)}" data-step="${String(index+1).padStart(2,'0')}" ${step.status === 'blocked' ? 'disabled' : ''} onclick="openJourneyStep(${esc(JSON.stringify(step.source_path))})"><b>${esc(step.title)}</b><small>${step.status === 'blocked' ? 'Source unavailable · restore the course note' : (step.outcomes||[]).map(esc).join(' · ')}</small></button>`).join('');
@@ -511,7 +503,7 @@ function renderExam(){
   if(state.examSession){
     const session=state.examSession, q=session.questions[session.index];
     if(!q) return quickExamReport(state.examResults);
-    return `<section class="hero"><div class="eyebrow">Interactive test · ${session.index+1} of ${session.questions.length}</div><h1>Commit before feedback.</h1><p>The answer stays sealed until submission. Each rubric-scored answer updates your gap and streak evidence.</p></section><section class="desk-paper" style="max-width:900px;margin:auto"><div class="bar"><b style="width:${Math.round(100*session.index/session.questions.length)}%"></b></div><div class="review-prompt" style="margin:30px 0">${esc(q.prompt)}</div><textarea id="exam-answer" class="input" rows="10" placeholder="Write the complete answer from memory..."></textarea><button class="btn primary" onclick="submitExamAnswer()">Lock answer and grade</button></section>`;
+    return `<section class="hero"><div class="eyebrow">Interactive test · ${session.index+1} of ${session.questions.length}</div><h1>Commit before feedback.</h1><p>The answer stays sealed until submission. Each rubric-scored answer updates your gap and streak evidence.</p></section><section class="desk-paper" style="max-width:900px;margin:auto"><div class="bar"><b style="width:${Math.round(100*session.index/session.questions.length)}%"></b></div><div class="review-prompt" style="margin:30px 0">${esc(q.prompt)}</div><textarea id="exam-answer" data-draft-key="${esc(quickExamDraftKey(session,q))}" class="input" rows="10" ${session.busy?'readonly':''} placeholder="Write the complete answer from memory..."></textarea><button id="exam-submit" class="btn primary" onclick="submitExamAnswer()" ${session.busy?'disabled':''}>Lock answer and grade</button></section>`;
   }
   return `
     <section class="hero"><div class="eyebrow">Exam Forge · blueprint before questions · separate sealed key</div><h1>Exams</h1><p>Only human-verified, source-grounded questions can enter a mock. The printable paper contains no answers; its answer key is kept apart from the questions.</p></section>
@@ -527,7 +519,6 @@ function renderExam(){
 function beginInterview(projectIndex, questionIndex){
   state.interviewProject = projectIndex; state.interviewQuestion = questionIndex; state.recOpen = true; setTab('build');
 }
-
 function nextInterviewQuestion(){
   const projects = (DATA.project_chamber || {}).projects || [];
   const p = projects[state.interviewProject] || {};
@@ -540,13 +531,12 @@ function saveInterviewAnswer(){
   const checks = [...document.querySelectorAll('.interview-check')].filter(x=>x.checked).length;
   if(answer.trim().length < 40){ toast('Explain with enough detail to show ownership (at least 40 characters).'); return; }
   const key = 'lifeos_project_interviews';
-  const rows = JSON.parse(localStorage.getItem(key) || '[]');
+  const rows = localArray(key);
   const projects = (DATA.project_chamber || {}).projects || [];
   rows.push({project:(projects[state.interviewProject]||{}).id || '', question:state.interviewQuestion, score:checks, answer, at:new Date().toISOString()});
-  localStorage.setItem(key, JSON.stringify(rows.slice(-50)));
-  toast('Interview answer saved locally · self-score '+checks+'/'+document.querySelectorAll('.interview-check').length);
+  const saved=writeLocal(key,JSON.stringify(rows.slice(-50)));
+  toast(saved?'Interview answer saved on this device.':'Interview answer temporary in this tab.');
 }
-
 function recoveryMode(){
   state.plannedMin = 10;
   state.timerSec = 10 * 60;
@@ -587,7 +577,7 @@ async function saveStudyNote(){
   const source_url = (document.getElementById('note-url') || {}).value || '';
   const content = (document.getElementById('note-content') || {}).value || '';
   if(!title.trim() || !content.trim()){ toast('Give the note a title and useful content first.'); return; }
-  const result = await apiPost('/api/study/note', {title, subject, source_url, content});
+  const result = await apiPost('/api/study/note', {title, subject, source_url, content},false,['note-title','note-subject','note-url','note-content']);
   if(result){ toast('Source saved · '+result.path); refreshState(); }
 }
 
@@ -665,11 +655,12 @@ async function forgeExam(){
   const subject = (document.getElementById('exam-subject') || {}).value || '';
   const count = Number((document.getElementById('exam-count') || {}).value || 10);
   const minutes = Number((document.getElementById('exam-minutes') || {}).value || 60);
-  const result = await apiPost('/api/study/exam', {title, subject, count, minutes});
+  const result = await apiPost('/api/study/exam',{title,subject,count,minutes},false,['exam-title','exam-subject','exam-count','exam-minutes']);
   if(result){ toast('Exam frozen · paper '+result.exam_path); refreshState(); }
 }
 
 function startQuickExam(){
+  if(state.examSession?.busy)return;
   const count=Math.max(1,Math.min(20,Number((document.getElementById('exam-count')||{}).value||10)));
   const subject=((document.getElementById('exam-subject')||{}).value||'').toLowerCase();
   const questions=[];
@@ -679,16 +670,9 @@ function startQuickExam(){
     for(const q of (bank.questions||[])) if(['verified','trusted'].includes(q.trust)) questions.push(q);
   }
   if(questions.length<count){ toast(`Only ${questions.length} verified questions match. Choose fewer or generate and verify more.`); return; }
-  state.examSession={questions:questions.slice(0,count),index:0,started:Date.now()}; state.examResults=[]; render();
+  state.examSession={questions:questions.slice(0,count),index:0,started:Date.now(),run:localAttemptId()}; state.examResults=[]; render();
 }
 
-async function submitExamAnswer(){
-  const session=state.examSession, q=session?.questions?.[session.index]; if(!q) return;
-  const response=((document.getElementById('exam-answer')||{}).value||'').trim();
-  if(response.length<12){toast('Write a complete attempt before grading.');return;}
-  const result=await apiPost('/api/study/submit',{question_id:q.id,response,elapsed_seconds:Math.round((Date.now()-session.started)/1000)});
-  if(result){state.examResults.push(result);session.index+=1;session.started=Date.now();render();}
-}
 
 async function copyText(value){
   try { await navigator.clipboard.writeText(value); toast('Path copied'); }
@@ -751,8 +735,8 @@ function renderLoops(){
 
 function saveCheckin(val){
   state.checkin = val;
-  localStorage.setItem('lifeos_checkin_'+isoLocal(new Date()), val);
-  toast('Check-in recorded: ' + val);
+  const saved=writeLocal('lifeos_checkin_'+isoLocal(new Date()),val);
+  toast((val==='low-energy'?'Gentle day is on.':'Gentle day is off.')+(saved?' On this device.':' Temporary in this tab.'));
   render();
 }
 
@@ -799,7 +783,7 @@ function renderCommunications(){
         <label class="mono" for="reply-draft">Your draft</label>
         <textarea class="input" id="reply-draft" rows="7" placeholder="Draft here, or ask your connected assistant to prepare one."></textarea>
         <div class="reply-actions"><button class="btn primary" onclick="copyReply()">Copy draft</button><button class="btn" onclick="saveReplyDraft()">Save on this device</button><button class="btn" onclick="clearReplyDraft()">Clear</button></div>
-        <div class="privacy-note"><b>PRIVATE</b><span>Drafts stay in this browser. They are not added to the static export or Git repository.</span></div>
+        <div class="privacy-note"><b>PRIVATE</b><span>Drafts are not sent. Save on this device or keep temporarily in this tab; they are not added to the static export or Git repository.</span></div>
       </section>
     </div>
     <section class="card" style="margin-top:15px">
@@ -811,13 +795,25 @@ function renderCommunications(){
 
 function replyDraftKey(){ return 'lifeos_reply_draft_v1'; }
 function restoreReplyDraft(){
-  const el=document.getElementById('reply-draft'); if(!el) return;
-  try { const d=JSON.parse(localStorage.getItem(replyDraftKey())||'{}'); el.value=d.draft||''; document.getElementById('reply-context').value=d.context||''; } catch(_e){}
+  const el=document.getElementById('reply-draft');if(!el)return;
+  try{
+    const d=JSON.parse(readLocal(replyDraftKey())||'{}');
+    el.value=state.replyDraftSession?.['reply-draft']??state.drafts['reply-draft']??(typeof d?.draft==='string'?d.draft:'');
+    document.getElementById('reply-context').value=state.replyDraftSession?.['reply-context']??
+      state.drafts['reply-context']??(typeof d?.context==='string'?d.context:'');
+  }catch(e){}
 }
 function saveReplyDraft(){
-  localStorage.setItem(replyDraftKey(),JSON.stringify({draft:document.getElementById('reply-draft').value,context:document.getElementById('reply-context').value,updated:new Date().toISOString()})); toast('Draft saved privately on this device.');
+  const draft=document.getElementById('reply-draft').value, context=document.getElementById('reply-context').value;
+  const saved=writeLocal(replyDraftKey(),JSON.stringify({draft,context,updated:new Date().toISOString()}));
+  toast(saved?'Draft saved on this device. Nothing sent.':'Draft temporary in this tab. Nothing sent.');
 }
-function clearReplyDraft(){ localStorage.removeItem(replyDraftKey()); document.getElementById('reply-draft').value=''; document.getElementById('reply-context').value=''; toast('Local draft cleared.'); }
+function clearReplyDraft(){
+  const removed=writeLocal(replyDraftKey(),null);
+  state.replyDraftSession={'reply-draft':'','reply-context':''};
+  for(const id of ['reply-draft','reply-context']){document.getElementById(id).value='';clearDraft(id);}
+  toast(removed&&!draftTemporary?'Local draft cleared.':'Cleared in this tab; an older saved copy may remain on this device.');
+}
 async function copyReply(){ const value=document.getElementById('reply-draft').value.trim(); if(!value){toast('Write or paste a draft first.');return;} try{await navigator.clipboard.writeText(value);toast('Draft copied. Nothing was sent.');}catch(_e){toast('Clipboard access was blocked; select the draft and copy it manually.');} }
 
 function setSessionLength(minutes){
@@ -860,21 +856,19 @@ async function finishStudySession(){
     }
   } finally { state.studioSaving=false; }
 }
-
 function markRecall(index, rating){
   const skill = ((DATA.learning.due_skills || [])[index] || {}).skill || 'skill';
   const key = 'lifeos_recall_' + isoLocal(new Date());
-  const rows = JSON.parse(localStorage.getItem(key) || '[]');
+  const rows = localArray(key);
   rows.push({skill, rating, at:new Date().toISOString()});
-  localStorage.setItem(key, JSON.stringify(rows));
-  toast('Recall rated ' + rating + '. Log a proof after solving or explaining it.');
+  const saved=writeLocal(key,JSON.stringify(rows));
+  toast((saved?'Recall rated on this device.':'Recall rating temporary in this tab.')+' Log a proof after solving or explaining it.');
 }
-
 async function submitHours(){
   const area = document.getElementById('q-area').value;
   const hours = document.getElementById('q-hours').value;
   const note = document.getElementById('q-note').value;
-  const res = await apiPost('/api/log', {action:'hours', area, hours, note});
+  const res = await apiPost('/api/log',{action:'hours',area,hours,note},false,['q-hours','q-note']);
   if(res){ toast('Logged to hours.csv: ' + res.line); refreshState(); }
 }
 
@@ -882,28 +876,35 @@ async function submitHealth(){
   const sleep = document.getElementById('h-sleep').value;
   const gym = document.getElementById('h-gym').value;
   const energy = document.getElementById('h-energy').value;
-  const res = await apiPost('/api/log', {action:'health', sleep, gym, energy});
+  const res = await apiPost('/api/log',{action:'health',sleep,gym,energy},false,['h-sleep']);
   if(res){ toast('Logged to health.csv: ' + res.line); refreshState(); }
 }
 
 async function submitNewTask(){
   const sentence = document.getElementById('t-sentence').value;
   const level = document.getElementById('t-level').value;
-  const res = await apiPost('/api/task', {sentence, level});
+  const res = await apiPost('/api/task',{sentence,level},false,['t-sentence']);
   if(res){ toast('Created ' + res.path); refreshState(); }
 }
 
 function render(){
-  const FOCUSABLE = '#view button,#view input,#view select,#view textarea,#view summary';
+  const FOCUSABLE = '#view button,#view a[href],#view input,#view select,#view textarea,#view summary';
   const active = document.activeElement, before = active && active.matches && active.matches(FOCUSABLE) ? [...document.querySelectorAll(FOCUSABLE)] : null;
   const index = before ? before.indexOf(active) : -1, tag = active && active.tagName, wasTab = state.tab;
-  const id=active?.id, key=id ? draftKey(active) : '', caret=active?.selectionStart, anchor=active?.selectionEnd;
+  const id=active?.id, key=id?draftKey(active):'', caret=active?.selectionStart, anchor=active?.selectionEnd;
+  const actionKey=active?.dataset?.key;
   renderView();
   const field=id && document.getElementById(id);
+  if(id==='today-main-action' && state.tab==='today' && (!field||field.dataset?.key!==actionKey||field.tagName!==tag)){
+    document.getElementById('today-main-heading')?.focus({preventScroll:true});return;
+  }
   if(field && state.tab===wasTab && key===draftKey(field) && field.tagName===tag){
     field.focus({preventScroll:true});
     if(Number.isFinite(caret) && typeof field.setSelectionRange==='function') field.setSelectionRange(caret,anchor);
     return;
+  }
+  if(id?.startsWith('today-') && state.tab==='today' && !field){
+    document.getElementById('today-main-heading')?.focus({preventScroll:true}); return;
   }
   if(index >= 0 && state.tab === wasTab){
     const after = [...document.querySelectorAll(FOCUSABLE)];

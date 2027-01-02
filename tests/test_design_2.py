@@ -117,7 +117,7 @@ draftSave({id:'free-note',value:'half a thought',tagName:'TEXTAREA',type:'textar
 draftSave({id:'pw',value:'secret',tagName:'INPUT',type:'password'});
 draftSave({id:'nothing',value:'',tagName:'INPUT',type:'text'});
 const before = JSON.stringify(state.drafts);
-draftsSent({note:'half a thought', other:1});
+draftsSent([{id:'free-note',key:'free-note',value:'half a thought'}]);
 console.log(JSON.stringify({before:JSON.parse(before), after:state.drafts}));""")
     got = json.loads(out)
     assert got["before"] == {"free-note": "half a thought"} and got["after"] == {}
@@ -163,8 +163,10 @@ def test_gentle_day_shrinks_today_to_one_move():
 
 def test_today_uses_the_shape_and_offers_a_way_back():
     page = cockpit_page_text()
-    assert "todayShape(state.checkin)" in page and "shape.moves" in page and "shape.week" in page
-    assert "Gentle day" in page and "saveCheckin('100%')" in page
+    from lifeos.priorityui import PRIORITY_JS
+    assert "todayShape(state.checkin)" in PRIORITY_JS and "todayMain(ctx)" in page
+    assert "Gentle day" in page and "saveCheckin(this.dataset.mode)" in page
+    assert "shape.moves" not in page and "shape.week" not in page
 
 def test_beyond_fields_never_enter_shared_drafts_and_only_legacy_prefix_is_purged():
     pre = """

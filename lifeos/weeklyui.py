@@ -13,6 +13,8 @@ function chooseWeeklyStep(rows, minutes){
 function weeklyBudget(){ return state.weeklyBudget || (todayShape(state.checkin).gentle ? 15 : 45); }
 function pickWeeklyBudget(n){
   state.weeklyBudget=n; render();
+  const options=document.getElementById('today-time-options');
+  if(options) options.open=true;
   document.querySelector('.week-budget [aria-pressed="true"]')?.focus();
 }
 function weeklyClock(){
@@ -44,7 +46,7 @@ function stopWeeklyFocus(){
   clearInterval(state.weeklyInterval); state.weeklyInterval=null; state.weeklyFocus=null;
   writeStudioRecord('weekly',null);
   state.focusMode=false; document.body.classList.remove('focus-mode');
-  render(); document.querySelector('.week-budget [aria-pressed="true"]')?.focus();
+  render(); document.getElementById('today-main-heading')?.focus({preventScroll:true});
 }
 function openWeeklyProof(id){
   state.focusMode=false; document.body.classList.remove('focus-mode');
@@ -52,20 +54,6 @@ function openWeeklyProof(id){
   setAgendaFilter('all');
   const details=document.getElementById('weekly-details-'+id);
   if(details){details.open=true; details.querySelector('input')?.focus();}
-}
-function fieldDesk(next, priority){
-  const minutes=weeklyBudget(), plan=chooseWeeklyStep(weeklyItems(),minutes);
-  const fallback=minutes===15 ? `<h2>Start with one small step</h2><p>Use 15 minutes for one recall question or an outline of your next task.</p><div><button class="btn" onclick="setTab('practice')">Open Recall</button></div>` :
-    next || `<h2>Choose what to move forward</h2><p>Set a weekly commitment or open your study desk.</p><div><button class="btn" onclick="setTab('learning')">Open study desk</button></div>`;
-  const commitment=plan ? `<h2>${esc(plan.title)}</h2><p>${esc(plan.detail)}</p><div><button class="btn primary" data-id="${esc(plan.item.id)}" onclick="startWeeklyFocus(this.dataset.id,${plan.minutes})">Start ${plan.minutes}-minute block</button></div>` : fallback;
-  const body=priority && next ? next + `<p>Use up to ${minutes} minutes on the first step.</p>${plan ? '<details class="quiet-details"><summary>Work on a weekly commitment</summary>'+commitment+'</details>' : ''}` : commitment;
-  const running=state.weeklyFocus, current=running && weeklyItems().find(item=>item.id===running.id && item.status==='open');
-  const focus=current ? `<div class="week-active"><p>Focus block for ${esc(current.title)}</p><p><b>Done when:</b> ${esc(current.outcome)}</p><p id="week-focus-clock" role="timer" tabindex="-1">${running.ends<=Date.now() ? 'Block finished' : 'Focus block running'}</p><div class="chips">
-    <button class="btn" data-id="${esc(current.id)}" onclick="openWeeklyProof(this.dataset.id)">Record proof</button>
-    <button class="btn" onclick="stopWeeklyFocus()">Close block</button></div></div>` : '';
-  return `<section class="week-focus" aria-label="Next action"><span class="week-label">Available time</span><div class="week-budget" role="group" aria-label="Available time">
-    ${WEEKLY_MINUTES.map(n=>`<button class="btn" aria-pressed="${n===minutes}" onclick="pickWeeklyBudget(${n})">${n} min</button>`).join('')}</div>
-    ${focus || body}</section>`;
 }
 function weeklySummary(){
   const rows=weeklyItems(), count=weeklyProgress(rows);

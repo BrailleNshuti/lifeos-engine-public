@@ -155,8 +155,10 @@ def test_cockpit_config_text_cannot_break_out_of_the_page(home):
                   "esc(course.code)", "esc(course.title)", "esc(course.focus)",
                   "esc(a.label)", "esc(a.id)"):
         assert field in template, field
-    for line in ("<p>${esc(r.detail)}</p>", "${esc(x)}</span><span class=\"pill clay\">Deadline"):
-        assert line in template
+    assert "${esc(x)}</span><span class=\"pill clay\">Deadline" in template
+    from lifeos.priorityui import PRIORITY_JS
+    assert "${esc(title)}" in PRIORITY_JS and "${esc(c.detail)}" in PRIORITY_JS
+    assert "${esc(c.key)}" in PRIORITY_JS
 
 
 def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsys):
@@ -172,7 +174,7 @@ def test_cockpit_export_creates_self_contained_html_and_passes_guard(home, capsy
     assert "location.hash.replace('#','') || 'today'" in html
     assert "<h1>Today</h1>" in html
     assert "Next action" in html
-    assert "Right now" in html and "Evening check-in" in html and "Your week" in html
+    assert "Known dates" in html and "Optional check-in" in html and "Your week" in html
     assert 'data-tab="life"' in html and "More tools" in html
     assert 'data-tab="learning"' in html and 'data-tab="study"' in html
     assert 'data-tab="practice"' in html and 'data-tab="exam"' in html and 'data-tab="mastery"' in html

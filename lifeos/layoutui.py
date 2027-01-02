@@ -159,3 +159,38 @@ LAYOUT_CSS += """
   #view .chip[aria-pressed="true"],.nav[aria-current="page"]{outline:1px solid Highlight;outline-offset:-2px}
 }
 """
+
+LAYOUT_CSS += """
+/* Today uses DOM order for both keyboard and responsive reading. */
+#view .today-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4);align-items:start}
+#view .today-layout>*{min-width:0;margin:0}
+#view .today-layout .today-main{background:color-mix(in srgb,var(--accent) 8%,var(--surface));
+  border-color:color-mix(in srgb,var(--accent) 30%,var(--line));gap:var(--sp-3);padding:var(--sp-6)}
+#view .today-main h2{font-size:clamp(1.35rem,3vw,2rem);line-height:1.2;overflow-wrap:anywhere}
+#view .today-main p{margin:0;overflow-wrap:anywhere}
+#view .today-main-cta,#view .today-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#view .today-main-cta:empty,#view .today-actions:empty{display:none}
+#view .today-main .btn,#view .today-layout summary,#view #today-gentle{min-height:44px;min-width:44px}
+#view .today-main .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#view .today-actions .btn{font-size:var(--fs-1);background:transparent;color:var(--ink)}
+#view .today-main [role=timer]{font-size:var(--fs-4);font-variant-numeric:tabular-nums}
+#view .today-work-links,#view .today-classes{padding:0;list-style:none;display:grid;gap:8px;margin:0}
+#view .today-work-links li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#view .today-classes li{overflow-wrap:anywhere}
+#view .today-dates .cap-list li{align-items:flex-start;flex-wrap:wrap;gap:6px 12px}
+#view .today-dates .up-text,#view .today-dates .up-text small{display:block;white-space:normal;overflow:visible}
+#view .today-dates .cap-act{flex-wrap:wrap;min-width:0;max-width:100%}
+#view .today-dates .cap-act b{white-space:normal;overflow-wrap:anywhere}
+#view .today-tools{min-width:0}
+#view .today-tools>details{margin-top:8px}
+#view .today-tools .primary{font-weight:500}
+@media(min-width:1100px){
+  #view .today-layout{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+  #view .today-capture,#view .today-tools{grid-column:1/-1}
+}
+@media(max-width:759px){
+  #view .today-page>.page-heading{margin-bottom:var(--sp-2)}
+  #view .today-layout .today-main{padding:var(--sp-4)}
+  #view .today-main-cta .primary{width:100%;justify-content:center}
+}
+"""

@@ -55,6 +55,21 @@ def _exam_rows(home, today):
     return sorted(rows, key=lambda r: (r["date"], r["topic"]))
 
 
+def confirmed_sittings(home, today):
+    """All dated written sittings, independent of practice coverage or ranking."""
+    out, seen = [], set()
+    for row in _exam_rows(home, today):
+        if row["approx"] or row["kind"] not in _WRITTEN or row["status"] not in _SITTING:
+            continue
+        key = (row["date"], row["topic"], row["kind"])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"date": row["date"].isoformat(), "topic": row["topic"], "kind": row["kind"],
+                    "status": row["status"], "approx": False})
+    return out
+
+
 def read_exams(home, today):
     """Upcoming assessments, nearest per topic, for ordinary weighted planning."""
     best = {}

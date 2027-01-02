@@ -1,5 +1,25 @@
 """Learn and Recall share the same source-checked study flow."""
 LEARN_JS = r"""
+function quickExamDraftKey(session,q){return 'quick-exam:'+(session.run||session.started)+':'+session.index+':'+q.id;}
+async function submitExamAnswer(){
+  const session=state.examSession,q=session?.questions?.[session.index];
+  if(!q||session.busy)return;
+  const index=session.index,field=document.getElementById('exam-answer'),key=quickExamDraftKey(session,q);
+  if(!field||draftKey(field)!==key){toast('Open the current question before submitting.');return;}
+  const original=field.value,response=original.trim();
+  if(response.length<12){toast('Write a complete attempt before grading.');return;}
+  const button=document.getElementById('exam-submit');session.busy=true;field.readOnly=true;if(button)button.disabled=true;
+  try{
+    const result=await apiPost('/api/study/submit',{question_id:q.id,response,elapsed_seconds:Math.round((Date.now()-session.started)/1000)});
+    if(!result||state.examSession!==session||session.index!==index||result.question_id!==q.id)return;
+    acknowledgeDraft(field,original);
+    if(draftTemporary)studioSaveStatus((result.recorded?'Saved locally':'Feedback received · not recorded')+' · older draft may remain on reload');
+    state.examResults.push(result);session.index+=1;session.started=Date.now();
+  }finally{
+    session.busy=false;field.readOnly=false;if(button)button.disabled=false;
+    if(state.examSession===session)render();
+  }
+}
 function careerMission(){
   const direction=DATA.career_direction || {}, tracks=direction.tracks || [];
   const track=tracks.find(row=>row.title===direction.weakest_track) || tracks[0];

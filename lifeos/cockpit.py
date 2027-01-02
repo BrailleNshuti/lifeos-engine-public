@@ -209,17 +209,18 @@ def _list_prompt_cards(home):
     return out
 
 
-def exam_radar(home, limit=10):
+def exam_radar(home, limit=10, today=None):
     """Dated courses (from life/exams.md), most in need first, for the Today view."""
     if not (Path(home) / "life" / "exams.md").is_file():
         return []
-    rows = [r for r in focus.ranked(home, clock.today()) if r["days_left"] is not None]
+    rows = [r for r in focus.ranked(home, today or clock.today()) if r["days_left"] is not None]
     keep = ("topic", "kind", "date", "approx", "status", "days_left", "score", "answers", "right")
     return [{k: r[k] for k in keep} for r in rows[:limit]]
 
 def build_cockpit_data(home, week=None, month=None):
     """Collect structured, privacy-guarded learning data for the LifeOS Cockpit."""
     home = Path(home)
+    day = clock.today()
     tasks_dir = home / "tasks"
     detailed_tasks = []
     if tasks_dir.is_dir():
@@ -237,12 +238,13 @@ def build_cockpit_data(home, week=None, month=None):
     packs = _list_study_packs(home)
     skills = _parse_skills(home)
     profile = _load_profile(home)
-    sprint = focus.sprint(home, clock.today())
+    sprint = focus.sprint(home, day)
     if sprint:
-        sprint = focus.sprint(home, clock.today(), only={q["topic"] for q in quizbank.load_bank(home)})
+        sprint = focus.sprint(home, day, only={q["topic"] for q in quizbank.load_bank(home)})
     return {
+        "as_of_date": day.isoformat(),
         "now": _parse_now_sections(home),
-        "plan_deadlines": deadlines.read(home, clock.today()),
+        "plan_deadlines": deadlines.read(home, day),
         "laws": _parse_laws(home),
         "profile": profile,
         "week": week_data,
@@ -256,37 +258,47 @@ def build_cockpit_data(home, week=None, month=None):
         "skill_proof": skillproof.lines(home),
         "learning": _learning_profile(home, detailed_tasks, packs, skills, week_data),
         "study_engine": study.study_snapshot(home, include_content=True),
-        "covered_recall": coveredrecall.display(home, clock.today()),
+        "covered_recall": coveredrecall.display(home, day),
         "project_chamber": _load_project_chamber(home),
         "communications": _load_communications(home),
         "life": load_life(home),
-        **private_state(home, clock.today()), "hourly_learning": hourlesson.summary(home, clock.today()),
-        "heat": heat.heat(home, clock.today()),
+        **private_state(home, day), "hourly_learning": hourlesson.summary(home, day),
+        "heat": heat.heat(home, day),
         "syllabus": syllabus.for_cockpit(home),
         "pulse": {"slots": [{"hour": h, "question": q} for h, q in load_pulse(home)]},
-        "scorecard": scorecard.day_card(home, clock.today()),
+        "scorecard": scorecard.day_card(home, day),
         "telegram_week": scorecard.telegram_week(home, week_data["from"], week_data["to"]),
         "telegram_receipts": scorecard.recent_telegram_receipts(home, week_data["from"], week_data["to"]),
-        "radar": radar.summary(home, clock.today()),
-        "exam_radar": exam_radar(home),
-        "applications": applications.summary(home, clock.today()),
+        "radar": radar.summary(home, day),
+        "exam_radar": exam_radar(home, today=day),
+        "confirmed_sittings": focus.confirmed_sittings(home, day),
+        "applications": applications.summary(home, day),
         "job_applications": applications.job_snapshot(home, clock.berlin_now(), display=True),
-        "sure_cal": surecal.summary(home, clock.today()),
+        "sure_cal": surecal.summary(home, day),
         "sprint": sprint,
         "item_flags": itemstats.summary(home),
-        "app_plan": appplan.plan(home, clock.today())[:6],
+        "app_plan": appplan.plan(home, day)[:6],
         "bot": bothealth.summary(home, clock.now()),
-        "best_hour": yieldplan.best_hour(home, clock.today()),
+        "best_hour": yieldplan.best_hour(home, day),
     }
+
+
+def cockpit_snapshot(home, week=None, month=None, live=False):
+    """Record generation time and the revision observed before reading, not an atomic source age."""
+    stamp = versions(home) if live else None
+    data = build_cockpit_data(home, week=week, month=month)
+    generated_at = clock.utc_now().isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    data["snapshot"] = {"kind": "live" if live else "saved", "generated_at": generated_at,
+                        "source_revision": stamp["data"] if stamp else None, "as_of_zone": clock.display_zone()}
+    if stamp:
+        data["live_version"] = stamp
+    return data
 
 
 def render_cockpit_html(home, week=None, month=None, write_nonce=""):
     """Render the self-contained LifeOS cockpit HTML after scanning embedded data with the privacy guard."""
     life_script = LIFE_JS + LIFE_OVERVIEW_JS
-    stamp = versions(home) if write_nonce else None
-    data = build_cockpit_data(home, week=week, month=month)
-    if stamp:
-        data["live_version"] = stamp
+    data = cockpit_snapshot(home, week=week, month=month, live=bool(write_nonce))
     payload_json = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     findings = scan_text(payload_json, private_patterns(), allow_mark=False)
     blocks = [f for f in findings if f[1] == "BLOCK"]
@@ -519,8 +531,7 @@ def make_cockpit_handler(home, allow_hosts=(), owner=""):
                 _send_private_chamber_read(self, home, owner, parsed.path)
                 return
             if parsed.path == "/api/state":
-                stamp = versions(home)
-                self._send_guarded({**build_cockpit_data(home), "live_version": stamp})
+                self._send_guarded(cockpit_snapshot(home, live=True))
                 return
             if parsed.path == "/manifest.webmanifest" or re.fullmatch(r"/icon-(180|192|512)\.png", parsed.path):
                 body, kind = (manifest_json().encode(), "application/manifest+json") if parsed.path.endswith("webmanifest") else (icon_png(int(parsed.path[6:-4])), "image/png")

@@ -4,6 +4,16 @@ Dates are release dates. Newest first.
 
 ## [Unreleased]
 
+- Find restores the actual opener, keeps focus inside while open, closes on route navigation, reports unavailable deep-link targets, and reselects an item hidden by the current filters or source picker.
+
+- Cockpit generation time and observed data version stay with the applied snapshot, separate from server reachability. Dated saved copies are read-only; engine reloads are explicit.
+
+- Cockpit drafts acknowledge only the submitted field; storage failures remain temporary and lost save responses are unconfirmed. Saved copies cannot send authoritative writes.
+
+- Contextual Life day lead shared with Today; optional weekend refill/prep, absolute read-only previews and truthful local status.
+
+- Today: one contextual action or open time, factual dates, reversible suggestion choices, and optional work and review tools.
+
 - Integrated Life overview: calendar navigation, focused detail panels and optional bilingual equipment reference; other dates are read-only.
 
 - Optional private home care and exercise guides with reversible checklists and neutral pause/rest.

@@ -47,9 +47,12 @@ def test_every_number_in_the_strip_comes_from_the_data():
 
 
 @NODE
-def test_a_low_sleep_or_energy_day_gets_the_gentle_line_without_targets():
-    out = run(data(week={"health": {"sleep_avg": 5.2, "energy_avg": 4}}), "console.log(whyStrip())")
-    assert "Lighter day" in out and "days" not in out
+def test_only_explicit_gentle_day_gets_the_lighter_line():
+    d = data(week={"health": {"sleep_avg": 5.2, "energy_avg": 4}})
+    ordinary = run(d, "console.log(whyStrip(1))")
+    explicit = run(d, "console.log(whyStrip(1,true))")
+    assert "Lighter day" not in ordinary
+    assert "Lighter day" in explicit and "days" not in explicit
 
 
 @NODE
@@ -103,7 +106,7 @@ def test_capture_request_reference_survives_reload_until_acknowledged():
 @NODE
 def test_page_places_the_strip_and_card_on_today(tmp_path):
     html = cockpit.render_cockpit_html(tmp_path)
-    assert "${whyStrip()}" in html and "${captureCard()}" in html
+    assert "${whyStrip(undefined,ctx.gentle)}" in html and "${captureCard()}" in html
 
 
 def upcoming_data():
@@ -138,15 +141,15 @@ def test_capture_controls_send_item_ids_and_conversion_uses_one_request():
                       "reminders": [{"date": "2000-01-01", "text": "Reminder", "id": "reminder-id"}]})
     out = run(d, """
       (async () => {
-        console.log(captureCard());
-        console.log(upcomingCard());
+        console.log(JSON.stringify([captureCard(), upcomingCard()]));
         await Promise.all([capTask('idea-id'), capTask('idea-id')]);
         await capClear('idea-id');
         await remindDone('reminder-id');
         console.log(JSON.stringify(posts));
       })();
     """).splitlines()
-    assert 'data-id="idea-id"' in out[0] and 'data-id="reminder-id"' in out[1]
+    capture, upcoming = json.loads(out[0])
+    assert 'data-id="idea-id"' in capture and 'data-id="reminder-id"' in upcoming
     assert json.loads(out[-1]) == [
         ["/api/capture", {"action": "convert", "id": "idea-id"}],
         ["/api/capture", {"action": "clear", "id": "idea-id"}],
@@ -156,7 +159,7 @@ def test_capture_controls_send_item_ids_and_conversion_uses_one_request():
 
 @NODE
 def test_page_places_the_upcoming_card_on_today(tmp_path):
-    assert "${upcomingCard()}" in cockpit.render_cockpit_html(tmp_path)
+    assert "${upcomingCard(ctx.entries,ctx)}" in cockpit.render_cockpit_html(tmp_path)
 
 
 @NODE
@@ -308,16 +311,12 @@ def test_deadline_rail_never_counts_down_targets_or_windows():
 
 
 @NODE
-def test_why_this_first_uses_actual_selected_card_and_mentions_deferral():
+def test_reason_comes_from_the_selected_candidate_and_deferrals_do_not_hide_facts():
     got = run(data(), """
-    function sprintCard(){return 'sprint';}
-    function commitmentCard(){return 'commitment';}
-    function nextCard(){return 'recall';}
-    const due={days:1,text:'Finish CV draft'}, sprint={days_left:1};
-    const normal=todayPriority(false,due,sprint), gentle=todayPriority(true,due,sprint);
-    console.log(JSON.stringify([normal, gentle, explainToday(normal,false,due,sprint,true,true)]));
+      const candidates=[{key:'s',rank:10,days:1,tie:0,title:'Exam practice',reason:'Confirmed sitting'},
+        {key:'d',rank:10,days:1,tie:1,title:'Finish CV draft',reason:'Dated task'}];
+      const selected=chooseToday(candidates,{},'2030-01-02');
+      const other=chooseToday(candidates,{date:'2030-01-02',skipped:['s']},'2030-01-02');
+      console.log(JSON.stringify([selected.reason,other.reason,candidates.length]));
     """)
-    normal, gentle, reason = json.loads(got)
-    assert normal == {"card": "sprint", "kind": "sprint", "priority": True}
-    assert gentle == {"card": "commitment", "kind": "commitment", "priority": True}
-    assert "Why this first?" in reason and "Next: Finish CV draft" in reason
+    assert json.loads(got) == ['Confirmed sitting','Dated task',2]

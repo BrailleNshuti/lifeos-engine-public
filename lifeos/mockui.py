@@ -174,9 +174,9 @@ function mockJump(part){
   if(heading){ heading.scrollIntoView({block:'start'}); heading.focus({preventScroll:true}); }
 }
 function renderMock(){
-  mockStyle(); const m = state.mock, live = typeof location === 'undefined' || location.protocol !== 'file:';
-  if(live) mockLoad();
-  mockRestore();
+  mockStyle();const m=state.mock, live=(typeof location==='undefined'||location.protocol!=='file:')&&
+    (typeof DATA==='undefined'||DATA.snapshot?.kind!=='saved')&&(typeof WRITE_NONCE==='undefined'||!!WRITE_NONCE);
+  if(live){mockLoad();mockRestore();}
   if(m.result) return mockResult(m.result);
   if(m.sheet){
     const parts = [['mc','Part A · multiple choice'],['sql','Part B · SQL'],['written','Part C · written']]
